@@ -14,7 +14,11 @@ import kotlinx.serialization.json.put
  */
 data class ExperimentDto(val key: String = "", val variants: List<ExperimentVariantDto> = emptyList())
 
-/** [defaultSku]: the plan this variant's paywall opens on (migration 221); null = the paywall's own default. */
+/**
+ * [defaultSku]: the plan this variant's paywall opens on (migration 221); null = the paywall's own default.
+ * What else an arm changes (design, win-back discount — migration 227) the SERVER resolves into this device's
+ * `/config` (`_shared/experiment-arm.ts`), so new kinds of test need no app release.
+ */
 data class ExperimentVariantDto(
     val key: String = "",
     val weight: Int = 0,
