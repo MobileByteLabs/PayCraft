@@ -41,6 +41,7 @@ import {
   SILENT_MIN_BASELINE,
   SILENT_WINDOW_MINUTES,
 } from "./analytics-rules.ts"
+import { CAUSE_LABEL, countryName, failureClassText, type FailureReason, failureReason } from "../_shared/failure-reason.ts"
 
 // deno-lint-ignore no-explicit-any
 type Any = any
@@ -178,7 +179,9 @@ export function spikeDraft(r: Any, now: Date): AlertDraft {
     body: [
       `${plural(r.failures, "purchase-attempt failure")} at the ${r.stage} stage between ${hhmm(r.window_start)} and ` +
       `${hhmm(r.window_end)} UTC, against a 7-day average of ${rate.toFixed(2)} an hour.`,
-      r.top_error_classes?.length ? `Most recent: ${r.top_error_classes.join(", ")}` : null,
+      r.top_error_classes?.length
+        ? `Most recent: ${r.top_error_classes.map((c: string) => `${failureClassText(c)} [${c}]`).join("; ")}`
+        : null,
     ].filter(Boolean).join("\n"),
     payload: {
       stage: r.stage, failures: r.failures, baseline_failures: r.baseline_failures, baseline_rate_per_hour: rate,
@@ -190,21 +193,64 @@ export function spikeDraft(r: Any, now: Date): AlertDraft {
 }
 
 export function digestDraft(kind: "abandon_digest" | "decline_digest", r: Any, now: Date): AlertDraft {
-  const noun = kind === "abandon_digest" ? plural(r.count, "checkout") + " abandoned" : plural(r.count, "payment") + " declined"
+  const reasons = explainReasons(r.reasons, kind === "abandon_digest")
+  // "Declined" only when every failure was a refused payment; a store or network error is not a decline.
+  const allDeclined = reasons.length > 0 && reasons.every((x) => x.cause === "declined")
+  const noun = kind === "abandon_digest"
+    ? plural(r.count, "checkout") + " abandoned"
+    : plural(r.count, "payment") + (allDeclined ? " declined" : " failed")
+  const top = kind === "decline_digest" && reasons[0] ? `: ${reasons[0].text}` : ""
   return {
     tenantId: r.tenant_id,
     kind,
     severity: "digest",
     dedupeKey: `hour-${new Date(r.window_start).toISOString().slice(0, 13)}`,
-    title: `${noun} between ${hhmm(r.window_start)} and ${hhmm(r.window_end)} UTC`,
-    body: [breakdown("By provider", r.by_provider), breakdown("By plan", r.by_plan), breakdown("Reasons", r.top_codes)]
-      .filter(Boolean).join("\n"),
+    title: `${noun} between ${hhmm(r.window_start)} and ${hhmm(r.window_end)} UTC${top}`,
+    body: [
+      reasons.length ? ["Why:", ...reasons.map(reasonLine)].join("\n") : breakdown("Reasons", r.top_codes),
+      breakdown("By provider", r.by_provider),
+      breakdown("By plan", r.by_plan),
+    ].filter(Boolean).join("\n"),
     payload: {
       count: r.count, window_start: r.window_start, window_end: r.window_end,
       by_provider: r.by_provider, by_plan: r.by_plan, top_codes: r.top_codes,
+      reasons: reasons.map(({ cause, text, fix, count, countries, error_class, error_code }) =>
+        ({ cause, text, fix, count, countries, error_class, error_code })),
     },
     at: now,
   }
+}
+
+type ExplainedReason = FailureReason & {
+  count: number
+  countries: string[]
+  error_class: string | null
+  error_code: string | null
+}
+
+/** The summary's (class, code, count, countries) rows → reasons in words, most frequent first. */
+export function explainReasons(rows: Any, abandoned = false): ExplainedReason[] {
+  if (!Array.isArray(rows)) return []
+  return rows.map((x: Any) => ({
+    // An abandon carries no code when the buyer simply never came back.
+    ...(abandoned && !x.error_class && !x.error_code
+      ? { cause: "buyer" as const, text: "The buyer started checkout and didn't finish" }
+      : failureReason(x.error_class, x.error_code)),
+    count: Number(x.count) || 0,
+    countries: Array.isArray(x.countries) ? x.countries : [],
+    error_class: x.error_class ?? null,
+    error_code: x.error_code ?? null,
+  }))
+}
+
+/** "• 1 × Google Play billing isn't available on the buyer's phone while loading the plan — Bhutan [query_3]". */
+export function reasonLine(x: ExplainedReason): string {
+  const where = x.countries.length ? ` — ${x.countries.map(countryName).join(", ")}` : ""
+  const code = x.error_code ?? x.error_class
+  return [
+    `• ${x.count} × ${x.text} (${CAUSE_LABEL[x.cause]})${where}${code ? ` [${code}]` : ""}`,
+    x.fix ? `  ${x.fix}` : null,
+  ].filter(Boolean).join("\n")
 }
 
 // ── Runs ────────────────────────────────────────────────────────────────────────────────────────────────

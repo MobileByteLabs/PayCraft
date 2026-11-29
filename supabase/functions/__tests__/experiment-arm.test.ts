@@ -23,7 +23,7 @@ Deno.test("armCoupon: an arm turns discounts off or swaps the coupon", () => {
 })
 
 const body = () => ({
-  paywall: { template: "branded-stack", workflow: { tree: 1 } },
+  paywall: { template: "branded-stack", workflow: { tree: 1 } as { tree: number } | null },
   exit_survey: {
     enabled: true,
     title: "Why?",

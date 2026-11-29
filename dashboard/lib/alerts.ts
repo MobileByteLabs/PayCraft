@@ -42,7 +42,7 @@ export const ALERT_KIND_LABEL: Record<string, string> = {
   webhook_proc_fail: "Webhook processing failures",
   failure_rate_spike: "Failure-rate spike",
   abandon_digest: "Abandoned checkouts",
-  decline_digest: "Declined payments",
+  decline_digest: "Failed payments",
   limit_warn: "Subscriber limit warning",
   limit_hit: "Subscriber limit reached",
   webhook_fail: "Webhook delivery failure",

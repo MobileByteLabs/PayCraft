@@ -184,6 +184,12 @@ tiers; `__tests__/lib/sku.test.ts` fails if the mirror drifts from the migration
   (offering, popular plan, exit offer, template — the published tree is unpublished, the draft kept) and stops the test.
   Dashboard templates: `EXPERIMENT_TEMPLATES` in `lib/experiments.ts`. Tests: `__tests__/lib/experiment-templates.test.ts`,
   `supabase/tests/227_experiment_templates_test.sql`.
+- **Failure reasons in alerts (229):** every alert explains a failure through `_shared/failure-reason.ts#failureReason`
+  (error_class + error_code → `cause` ∈ declined | store | network | buyer | setup | server | unknown, a sentence and a
+  fix). Play codes arrive as `<connect|query|launch|purchase>_<BillingResponseCode>`; card decline codes are Stripe's.
+  The hourly `decline_digest` is titled "payments failed" unless every reason is a real refusal, lists each reason
+  with its count and countries (the summary's `reasons`, country from the attempt's paywall events), and keeps its
+  kind for alert prefs. Add a code there, never a raw code in an alert. Tests: `__tests__/failure-reason.test.ts`.
 - **planSwitch:** `winback` moves an Android offer to a plan the coupon covers (`pickOfferPlan`) only when the app sends
   `planSwitch: true` (app SDK ≥ 3.0.17, which follows the returned `sku`); an older app on a plan without the coupon's
   Play offer gets no offer — its Play client would drop the foreign offer id and charge full price.
