@@ -273,17 +273,35 @@ const FINDING_KIND = /^[a-z0-9_]{1,64}$/
 const FINDING_SEVERITY = ["critical", "high", "medium", "low"] as const
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/
 export const FINDING_COLUMNS =
-  "id,kind,severity,title,summary,proposed_fix,status,fixed_note,fixed_at,source,window_start,window_end,evidence,created_at,updated_at"
+  "id,kind,severity,title,summary,proposed_fix,status,fixed_note,fixed_at,status_changed_at,source,window_start,window_end,evidence,created_at,updated_at"
+
+/** The AI audit lifecycle (migration 230). `open` / `fixed` are the pre-230 names, still accepted as inputs. */
+export const FINDING_STATUSES = ["suggested", "in_progress", "implemented", "verified", "dismissed"] as const
+export type FindingStatus = (typeof FINDING_STATUSES)[number]
+const LEGACY_STATUS: Record<string, FindingStatus> = { open: "suggested", fixed: "implemented" }
+/** Still to do: what the command drains, and what `status=active` (and the legacy `open`) lists. */
+export const ACTIVE_FINDING_STATUSES: FindingStatus[] = ["suggested", "in_progress"]
+
+/** A status as sent (`fixed`, `in_progress`, …) → its lifecycle name, or null when it isn't one. */
+export function findingStatus(s: string): FindingStatus | null {
+  const v = LEGACY_STATUS[s] ?? s
+  return (FINDING_STATUSES as readonly string[]).includes(v) ? (v as FindingStatus) : null
+}
 
 /**
- * GET /api/v1/analytics/findings — the AI audit's findings (migration 216): open ones by default, `status=all` for
- * every one. What /idea-paycraft-analytics drains: each open finding is fixed at its source and resolved.
+ * GET /api/v1/analytics/findings — the AI audit's findings (migrations 216, 230): the active ones (suggested + in
+ * progress) by default, one lifecycle status, or `status=all`. What /idea-paycraft-analytics drains: each active
+ * finding is fixed at its source and moved to implemented.
  */
 export async function findingsListResponse(sb: SupabaseClient, tenantId: string, url: URL): Promise<Response> {
-  const status = url.searchParams.get("status") ?? "open"
-  if (!["open", "fixed", "dismissed", "all"].includes(status)) return invalid("invalid_status", "status must be open, fixed, dismissed or all")
+  const asked = url.searchParams.get("status") ?? "active"
+  const one = asked === "open" ? null : findingStatus(asked)
+  if (!["active", "open", "all"].includes(asked) && !one) {
+    return invalid("invalid_status", `status must be active, all or one of ${FINDING_STATUSES.join(", ")}`)
+  }
   let q = sb.from("analytics_findings").select(FINDING_COLUMNS).eq("tenant_id", tenantId)
-  if (status !== "all") q = q.eq("status", status)
+  if (one) q = q.eq("status", one)
+  else if (asked !== "all") q = q.in("status", ACTIVE_FINDING_STATUSES)
   const { data, error } = await q.order("created_at", { ascending: false }).limit(200)
   if (error) return queryFailed("v1/analytics/findings", error)
   return NextResponse.json({ data: data ?? [] })
@@ -318,19 +336,23 @@ export async function findingsUpsertResponse(sb: SupabaseClient, tenantId: strin
   return NextResponse.json({ id: data }, { status: 201 })
 }
 
-/** PATCH /api/v1/analytics/findings — resolve one of the caller's findings with what was done. analytics:write. */
+/**
+ * PATCH /api/v1/analytics/findings — move one of the caller's findings along the lifecycle, with a note.
+ * analytics:write. Implemented, verified and dismissed need a note: what was done, how it was confirmed, or why not.
+ */
 export async function findingsResolveResponse(sb: SupabaseClient, tenantId: string, req: Request): Promise<Response> {
   const b = (await req.json().catch(() => null)) as Record<string, unknown> | null
   const id = String(b?.id ?? "")
   const status = String(b?.status ?? "")
   const note = String(b?.note ?? "").trim()
   if (!UUID.test(id)) return invalid("invalid_id", "id is the finding's UUID")
-  if (!["fixed", "dismissed", "open"].includes(status)) return invalid("invalid_status", "status is fixed, dismissed or open")
-  if (status !== "open" && !note) return invalid("note_required", "say what was done (or why it was dismissed)")
-  const { data, error } = await sb.rpc("analytics_finding_resolve", { p_tenant_id: tenantId, p_id: id, p_status: status, p_note: note })
+  const to = findingStatus(status)
+  if (!to) return invalid("invalid_status", `status is one of ${FINDING_STATUSES.join(", ")}`)
+  if (!ACTIVE_FINDING_STATUSES.includes(to) && !note) return invalid("note_required", "say what was done (or why it was dismissed)")
+  const { data, error } = await sb.rpc("analytics_finding_resolve", { p_tenant_id: tenantId, p_id: id, p_status: to, p_note: note })
   if (error) return queryFailed("v1/analytics/findings:resolve", error)
   if (data !== true) return NextResponse.json({ error: "not_found" }, { status: 404 })
-  return NextResponse.json({ id, status })
+  return NextResponse.json({ id, status: to })
 }
 
 /** GET /api/v1/funnel — distinct buyers per stage, plus the per-country and per-provider splits. */

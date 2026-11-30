@@ -190,6 +190,12 @@ tiers; `__tests__/lib/sku.test.ts` fails if the mirror drifts from the migration
   The hourly `decline_digest` is titled "payments failed" unless every reason is a real refusal, lists each reason
   with its count and countries (the summary's `reasons`, country from the attempt's paywall events), and keeps its
   kind for alert prefs. Add a code there, never a raw code in an alert. Tests: `__tests__/failure-reason.test.ts`.
+- **AI audit lifecycle (230):** `analytics_findings.status` is suggested → in_progress → implemented → verified, or
+  dismissed (`open` / `fixed` still accepted as inputs). A re-run refreshes suggested / in-progress findings only.
+  Implemented, verified and dismissed need a note; verified only when live data since the fix confirms it. Admins move
+  findings on the Analytics page (`analytics_finding_set_status`, admin-gated); the command and API keys use PATCH
+  `/v1/analytics/findings`. Tests: `supabase/tests/230_analytics_finding_lifecycle_test.sql`,
+  `__tests__/lib/analytics-findings-api.test.ts`.
 - **planSwitch:** `winback` moves an Android offer to a plan the coupon covers (`pickOfferPlan`) only when the app sends
   `planSwitch: true` (app SDK ≥ 3.0.17, which follows the returned `sku`); an older app on a plan without the coupon's
   Play offer gets no offer — its Play client would drop the foreign offer id and charge full price.

@@ -22,7 +22,7 @@ import { PaymentHealthPanel } from "@/components/analytics/payment-health"
 import { AnalyticsFilters } from "@/components/analytics/analytics-filters"
 import { JoinedFunnel } from "@/components/analytics/joined-funnel"
 import { SegmentTable } from "@/components/analytics/segment-tables"
-import { AiAuditPanel, type AuditFinding } from "@/components/analytics/ai-audit-panel"
+import { AiAuditPanel, type AuditFinding, type FindingStatus } from "@/components/analytics/ai-audit-panel"
 import type { Ga4Overview } from "@/lib/ga4"
 import { ga4ErrorMessage } from "@/lib/ga4-messages"
 import { Ga4ConnectCard, type Ga4ConnectionRow } from "@/components/analytics/ga4-connect-card"
@@ -116,14 +116,20 @@ export function AnalyticsView() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("analytics_findings")
-        .select("id,kind,severity,title,summary,proposed_fix,status,fixed_note,source,window_start,window_end,created_at")
+        .select("id,kind,severity,title,summary,proposed_fix,status,fixed_note,source,window_start,window_end,created_at,status_changed_at")
         .eq("tenant_id", tenantId)
         .order("created_at", { ascending: false })
-        .limit(20)
+        .limit(50)
       if (error) throw new Error(error.message)
       return (data ?? []) as AuditFinding[]
     },
   })
+  // An admin moves a finding along its lifecycle (migration 230 analytics_finding_set_status checks they are one).
+  const setFindingStatus = async (id: string, status: FindingStatus, note: string) => {
+    const { error } = await supabase.rpc("analytics_finding_set_status", { p_id: id, p_status: status, p_note: note })
+    if (error) throw new Error(error.code === "42501" ? "Only an admin of this app can change a finding." : error.message)
+    await queryClient.invalidateQueries({ queryKey: ["analytics", tenantId, "findings"] })
+  }
   const skusQuery = useQuery({
     queryKey: ["products", "skus", tenantId],
     queryFn: async () => {
@@ -239,7 +245,7 @@ export function AnalyticsView() {
       ) : findingsQuery.isError ? (
         <LoadError what="findings" error={findingsQuery.error} retry={() => findingsQuery.refetch()} />
       ) : (
-        <AiAuditPanel findings={findingsQuery.data} />
+        <AiAuditPanel findings={findingsQuery.data} onSetStatus={setFindingStatus} />
       )}
 
       {/* Payment health — where attempts fail and where buyers give up, under the same filters. */}

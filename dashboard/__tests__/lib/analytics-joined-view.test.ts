@@ -102,14 +102,30 @@ describe("AiAuditPanel", () => {
     expect(html(React.createElement(AiAuditPanel, { findings: [] }))).toContain("/idea-paycraft-analytics")
   })
 
-  it("lists open findings first and shows what was done for a fixed one", () => {
+  it("lists in-progress then suggested findings first, with each status and what was done", () => {
+    const base = { summary: "s", source: "command" as const, window_start: "2026-11-18", window_end: "2026-11-25" }
     const findings: AuditFinding[] = [
-      { id: "1", kind: "product_not_found", severity: "critical", title: "40 buyers could not buy", summary: "s", proposed_fix: "Check install source", status: "fixed", fixed_note: "SDK reports not_from_play", source: "command", window_start: "2026-11-18", window_end: "2026-11-25", created_at: "2026-11-25T10:00:00Z" },
-      { id: "2", kind: "indonesia_abandon", severity: "high", title: "Indonesia leaves at plan pick", summary: "s", proposed_fix: "Offer a weekly plan", status: "open", fixed_note: null, source: "digest", window_start: "2026-11-18", window_end: "2026-11-25", created_at: "2026-11-25T11:00:00Z" },
+      { ...base, id: "1", kind: "product_not_found", severity: "critical", title: "40 buyers could not buy", proposed_fix: "Check install source", status: "implemented", fixed_note: "SDK reports not_from_play", created_at: "2026-11-25T10:00:00Z", status_changed_at: "2026-11-26T10:00:00Z" },
+      { ...base, id: "2", kind: "indonesia_abandon", severity: "high", title: "Indonesia leaves at plan pick", proposed_fix: "Offer a weekly plan", status: "suggested", fixed_note: null, created_at: "2026-11-25T11:00:00Z" },
+      { ...base, id: "3", kind: "no_reason", severity: "medium", title: "Failures carry no reason", proposed_fix: "Ship the SDK", status: "in_progress", fixed_note: null, created_at: "2026-11-24T11:00:00Z" },
+      { ...base, id: "4", kind: "old", severity: "low", title: "Old idea", proposed_fix: "x", status: "dismissed", fixed_note: "not worth it", created_at: "2026-11-26T11:00:00Z" },
     ]
     const out = html(React.createElement(AiAuditPanel, { findings }))
+    expect(out.indexOf("Failures carry no reason")).toBeLessThan(out.indexOf("Indonesia leaves"))
     expect(out.indexOf("Indonesia leaves")).toBeLessThan(out.indexOf("40 buyers"))
+    expect(out.indexOf("40 buyers")).toBeLessThan(out.indexOf("Old idea"))
+    for (const label of ["Suggested", "In progress", "Implemented", "Dismissed"]) expect(out).toContain(label)
+    expect(out).toContain("1 suggested")
     expect(out).toContain("SDK reports not_from_play")
+    expect(out).toContain("Why not:")
     expect(out).toContain("Offer a weekly plan")
+    expect(out).not.toContain("<select") // read-only without onSetStatus
+  })
+
+  it("offers a status control when the viewer can change findings", () => {
+    const f: AuditFinding = { id: "1", kind: "k", severity: "low", title: "t", summary: null, proposed_fix: null, status: "suggested", fixed_note: null, source: "digest", window_start: "2026-11-18", window_end: "2026-11-25", created_at: "2026-11-25T10:00:00Z" }
+    const out = html(React.createElement(AiAuditPanel, { findings: [f], onSetStatus: async () => {} }))
+    expect(out).toContain("<select")
+    expect(out).toContain("Verified")
   })
 })
