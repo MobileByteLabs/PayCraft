@@ -12,8 +12,11 @@
 // Bucket: per-IP, 60 requests / 60 seconds (1 req/sec sustained, 60-burst).
 // Sliding window via timestamp pruning to keep memory bounded.
 
-const WINDOW_MS = 60_000
-const MAX_REQUESTS = 60
+import { knob } from "@/lib/rconfig"
+
+// Window and ceiling are rconfig knobs (dash_ratelimit_*); read per call.
+const WINDOW_MS = () => knob("dash_ratelimit_window_ms")
+const MAX_REQUESTS = () => knob("dash_ratelimit_max_requests")
 
 const buckets = new Map<string, number[]>()
 
@@ -25,12 +28,14 @@ export interface EdgeRateLimitOutcome {
 
 export function checkEdgeRateLimit(ip: string): EdgeRateLimitOutcome {
   const now = Date.now()
-  const windowStart = now - WINDOW_MS
+  const WINDOW = WINDOW_MS()
+  const MAX = MAX_REQUESTS()
+  const windowStart = now - WINDOW
 
   const recent = (buckets.get(ip) ?? []).filter((ts) => ts > windowStart)
 
-  if (recent.length >= MAX_REQUESTS) {
-    const resetAt = Math.ceil((recent[0] + WINDOW_MS) / 1000)
+  if (recent.length >= MAX) {
+    const resetAt = Math.ceil((recent[0] + WINDOW) / 1000)
     buckets.set(ip, recent)
     return { ok: false, remaining: 0, resetAt }
   }
@@ -40,14 +45,14 @@ export function checkEdgeRateLimit(ip: string): EdgeRateLimitOutcome {
 
   return {
     ok: true,
-    remaining: MAX_REQUESTS - recent.length,
-    resetAt: Math.ceil((now + WINDOW_MS) / 1000),
+    remaining: MAX - recent.length,
+    resetAt: Math.ceil((now + WINDOW) / 1000),
   }
 }
 
 export function rateLimitHeaders(outcome: EdgeRateLimitOutcome): Record<string, string> {
   return {
-    "X-RateLimit-Limit": String(MAX_REQUESTS),
+    "X-RateLimit-Limit": String(MAX_REQUESTS()),
     "X-RateLimit-Remaining": String(outcome.remaining),
     "X-RateLimit-Reset": String(outcome.resetAt),
   }

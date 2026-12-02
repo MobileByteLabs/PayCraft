@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs"
 import { join } from "node:path"
 
 import { detectSyncStuck, DRIFT_DETECTORS, DRIFT_KINDS, STUCK_AFTER_MS } from "@/lib/drift-detectors"
+import { DEFAULTS } from "@/lib/rconfig"
 
 /**
  * Class 9 — a provider left at `syncing` by a run the platform killed.
@@ -100,7 +101,9 @@ describe("the paths that create and clear a stuck sync", () => {
   it("App Store introductory offers are created with bounded concurrency, not one serial POST per territory", () => {
     const sync = src("lib/appstore-product-sync.ts")
     const body = sync.slice(sync.indexOf("async function ensureIntroductoryOffer("), sync.indexOf("async function ensureNoIntroductoryOffer("))
-    expect(body).toMatch(/OFFER_CONCURRENCY = 10/)
+    // The ceiling is the rconfig knob asc_concurrency; its shipped default is 10 (lib/rconfig.ts DEFAULTS).
+    expect(body).toMatch(/OFFER_CONCURRENCY = knob\("asc_concurrency"\)/)
+    expect(DEFAULTS.asc_concurrency).toBe(10)
     expect(body).toMatch(/Promise\.all\(missing\.slice\(i, i \+ OFFER_CONCURRENCY\)\.map\(createOffer\)\)/)
     expect(body).not.toMatch(/for \(const territory of missing\)/)
   })

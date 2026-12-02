@@ -30,28 +30,15 @@ import {
   recordAlert,
   retryDueDeliveries,
 } from "../_shared/alert-channels.ts"
-import {
-  paywallSilentDraft,
-  RELEASE_MIN_DEVICES,
-  RELEASE_WINDOW_DAYS,
-  releaseRegressionDraft,
-  SIGN_IN_MIN_FAILS,
-  SIGN_IN_WINDOW_MINUTES,
-  signInFailingDraft,
-  SILENT_MIN_BASELINE,
-  SILENT_WINDOW_MINUTES,
-} from "./analytics-rules.ts"
+import { paywallSilentDraft, releaseRegressionDraft, signInFailingDraft } from "./analytics-rules.ts"
 import { CAUSE_LABEL, countryName, failureClassText, type FailureReason, failureReason } from "../_shared/failure-reason.ts"
+import { knob } from "../_shared/rconfig.ts"
 
 // deno-lint-ignore no-explicit-any
 type Any = any
 
-export const SPIKE_MIN_FAILURES = 5
-export const SPIKE_MULTIPLIER = 3
-/** paid_not_granted attempts flagged within this many minutes are alerted (dedupe keeps it to one each). */
-export const PAID_NOT_GRANTED_LOOKBACK_MINUTES = 24 * 60
-/** Webhook failures counted per critical run. */
-export const WEBHOOK_WINDOW_MINUTES = 60
+// Thresholds are rconfig knobs (_shared/rconfig.ts DEFAULTS carries the shipped values): the spike floor and
+// multiplier, how far back a paid_not_granted is alerted, and the webhook-failure window per critical run.
 
 export type AlertMode = "critical" | "digest" | "retry"
 
@@ -151,9 +138,9 @@ export function webhookFailureDraft(r: Any, now: Date): AlertDraft {
     title: sig ? `Webhook signature check failing — ${provider}` : `Webhook processing failing — ${provider}`,
     body: [
       sig
-        ? `${n} refused in the last ${WEBHOOK_WINDOW_MINUTES} minutes because the signature did not verify. The webhook ` +
+        ? `${n} refused in the last ${knob("alerts_webhook_window_min")} minutes because the signature did not verify. The webhook ` +
           `secret saved in PayCraft does not match the one at ${provider}: buyers are charged but PayCraft cannot grant them.`
-        : `${n} could not be processed in the last ${WEBHOOK_WINDOW_MINUTES} minutes (${plural(r.attempts, "attempt")} affected). ` +
+        : `${n} could not be processed in the last ${knob("alerts_webhook_window_min")} minutes (${plural(r.attempts, "attempt")} affected). ` +
           `Purchases may be paid without access until this is fixed.`,
       r.error_codes?.length ? `Codes: ${r.error_codes.join(", ")}` : null,
       r.last_message ? `Last error: ${r.last_message}` : null,
@@ -269,12 +256,12 @@ export async function runCritical(db: Any, now: Date, deps: ChannelDeps = {}): P
   const result = newResult("critical", now)
   const iso = now.toISOString()
   await rule(result, "paid_not_granted", async () => {
-    for (const r of await rpcRows(db, "attempt_alert_paid_not_granted", { p_now: iso, p_lookback_minutes: PAID_NOT_GRANTED_LOOKBACK_MINUTES })) {
+    for (const r of await rpcRows(db, "attempt_alert_paid_not_granted", { p_now: iso, p_lookback_minutes: knob("alerts_paid_not_granted_lookback_min") })) {
       await raise(db, result, paidNotGrantedDraft(r, now), d)
     }
   })
   await rule(result, "webhook_failures", async () => {
-    for (const r of await rpcRows(db, "attempt_alert_webhook_failures", { p_now: iso, p_window_minutes: WEBHOOK_WINDOW_MINUTES })) {
+    for (const r of await rpcRows(db, "attempt_alert_webhook_failures", { p_now: iso, p_window_minutes: knob("alerts_webhook_window_min") })) {
       await raise(db, result, webhookFailureDraft(r, now), d)
     }
   })
@@ -282,8 +269,8 @@ export async function runCritical(db: Any, now: Date, deps: ChannelDeps = {}): P
     for (
       const r of await rpcRows(db, "attempt_failure_spikes_current_hour", {
         p_now: iso,
-        p_min_failures: SPIKE_MIN_FAILURES,
-        p_multiplier: SPIKE_MULTIPLIER,
+        p_min_failures: knob("alerts_spike_min_failures"),
+        p_multiplier: knob("alerts_spike_multiplier"),
       })
     ) {
       await raise(db, result, spikeDraft(r, now), d)
@@ -298,11 +285,11 @@ export async function runCritical(db: Any, now: Date, deps: ChannelDeps = {}): P
     })
   }
   await analytics("release_regression", "analytics_alert_release_regression",
-    { p_window_days: RELEASE_WINDOW_DAYS, p_min_devices: RELEASE_MIN_DEVICES }, releaseRegressionDraft)
+    { p_window_days: knob("alerts_release_window_days"), p_min_devices: knob("alerts_release_min_devices") }, releaseRegressionDraft)
   await analytics("sign_in_failing", "analytics_alert_sign_in_failing",
-    { p_window_minutes: SIGN_IN_WINDOW_MINUTES, p_min_fails: SIGN_IN_MIN_FAILS }, signInFailingDraft)
+    { p_window_minutes: knob("alerts_signin_window_min"), p_min_fails: knob("alerts_signin_min_fails") }, signInFailingDraft)
   await analytics("paywall_silent", "analytics_alert_paywall_silent",
-    { p_window_minutes: SILENT_WINDOW_MINUTES, p_min_baseline: SILENT_MIN_BASELINE }, paywallSilentDraft)
+    { p_window_minutes: knob("alerts_silent_window_min"), p_min_baseline: knob("alerts_silent_min_baseline") }, paywallSilentDraft)
   await retryInto(db, result, d)
   return result
 }

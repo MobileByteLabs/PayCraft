@@ -1,6 +1,7 @@
 import { serve } from "https://deno.land/std@0.177.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.106.1";
 import { type AlertKind, type AlertSeverity, deliverAlert } from "../_shared/alert-channels.ts";
+import { knob, ready as knobsReady } from "../_shared/rconfig.ts";
 import {
   limitWarningEmail,
   limitHitEmail,
@@ -33,12 +34,14 @@ const supabase = createClient(
   Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!
 );
 
-const LIMIT_WARN_THRESHOLD = 0.8;  // 80%
-const WEBHOOK_FAIL_THRESHOLD = 5;  // consecutive failures
-const EXPIRY_WARN_DAYS = 7;
-const DEDUP_HOURS = 24;            // don't re-send same alert within 24h
+// rconfig knobs (tenant_alerts_*): limit-warn ratio, consecutive webhook failures, expiry lead days, dedupe hours.
+const LIMIT_WARN_THRESHOLD = () => knob("tenant_alerts_limit_warn");
+const WEBHOOK_FAIL_THRESHOLD = () => knob("tenant_alerts_webhook_fail_threshold");
+const EXPIRY_WARN_DAYS = () => knob("tenant_alerts_expiry_warn_days");
+const DEDUP_HOURS = () => knob("tenant_alerts_dedup_hours");
 
 serve(async (_req) => {
+  await knobsReady();
   const results = { limit_warn: 0, limit_hit: 0, webhook_fail: 0, sub_expiry: 0, skipped: 0 };
 
   try {
@@ -81,7 +84,7 @@ serve(async (_req) => {
               { current, limit: tenant.subscriber_limit });
             if (sent) results.limit_hit++; else results.skipped++;
           } else { results.skipped++; }
-        } else if (ratio >= LIMIT_WARN_THRESHOLD && prefs.limit_warn) {
+        } else if (ratio >= LIMIT_WARN_THRESHOLD() && prefs.limit_warn) {
           if (await canSend(tenant.id, "limit_warn")) {
             const email = limitWarningEmail(tenant.name, current, tenant.subscriber_limit);
             const sent = await recordAndDispatch(tenant, "limit_warn", "digest", email.subject, email.html,
@@ -99,10 +102,10 @@ serve(async (_req) => {
           .select("status")
           .eq("tenant_id", tenant.id)
           .order("created_at", { ascending: false })
-          .limit(WEBHOOK_FAIL_THRESHOLD);
+          .limit(WEBHOOK_FAIL_THRESHOLD());
 
         const consecutive = recentLogs?.every((l: any) => l.status === "failed");
-        if (consecutive && recentLogs && recentLogs.length >= WEBHOOK_FAIL_THRESHOLD) {
+        if (consecutive && recentLogs && recentLogs.length >= WEBHOOK_FAIL_THRESHOLD()) {
           if (await canSend(tenant.id, "webhook_fail")) {
             // Get last error message
             const { data: lastFailed } = await supabase
@@ -115,10 +118,10 @@ serve(async (_req) => {
               .single();
 
             const lastError = lastFailed?.error_message || "Unknown error";
-            const email = webhookFailEmail(tenant.name, WEBHOOK_FAIL_THRESHOLD, lastError);
+            const email = webhookFailEmail(tenant.name, WEBHOOK_FAIL_THRESHOLD(), lastError);
             const sent = await recordAndDispatch(tenant, "webhook_fail", "critical", email.subject, email.html,
-              `The last ${WEBHOOK_FAIL_THRESHOLD} webhooks for ${tenant.name} all failed. Last error: ${lastError}`,
-              { consecutive_failures: WEBHOOK_FAIL_THRESHOLD, last_error: lastError });
+              `The last ${WEBHOOK_FAIL_THRESHOLD()} webhooks for ${tenant.name} all failed. Last error: ${lastError}`,
+              { consecutive_failures: WEBHOOK_FAIL_THRESHOLD(), last_error: lastError });
             if (sent) results.webhook_fail++; else results.skipped++;
           } else { results.skipped++; }
         }
@@ -130,7 +133,7 @@ serve(async (_req) => {
         const now = new Date();
         const daysLeft = Math.ceil((periodEnd.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
 
-        if (daysLeft > 0 && daysLeft <= EXPIRY_WARN_DAYS) {
+        if (daysLeft > 0 && daysLeft <= EXPIRY_WARN_DAYS()) {
           if (await canSend(tenant.id, "sub_expiry")) {
             const email = subscriptionExpiryEmail(tenant.name, daysLeft);
             const sent = await recordAndDispatch(tenant, "sub_expiry", "digest", email.subject, email.html,
@@ -176,7 +179,7 @@ async function recordAndDispatch(
 
 /** Check if we already sent this alert type to this tenant within DEDUP_HOURS. */
 async function canSend(tenantId: string, alertType: string): Promise<boolean> {
-  const cutoff = new Date(Date.now() - DEDUP_HOURS * 60 * 60 * 1000).toISOString();
+  const cutoff = new Date(Date.now() - DEDUP_HOURS() * 60 * 60 * 1000).toISOString();
   const { count } = await supabase
     .from("tenant_alert_log")
     .select("*", { count: "exact", head: true })

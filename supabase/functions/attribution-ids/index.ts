@@ -15,6 +15,7 @@ import { serve } from "https://deno.land/std@0.208.0/http/server.ts"
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.106.1"
 import { preflight, withCors } from "../_shared/cors.ts"
 import { RateLimitError, rateLimitResponse, requireRateLimit } from "../_shared/rate-limit.ts"
+import { knob } from "../_shared/rconfig.ts"
 
 const ID = /^[A-Za-z0-9._:-]{1,64}$/
 
@@ -45,7 +46,7 @@ serve(async (req: Request): Promise<Response> => {
 
   const ip = req.headers.get("x-forwarded-for")?.split(",")[0].trim() ?? "unknown"
   try {
-    await requireRateLimit(supabase, tenantId, ip, "attribution-ids", 30, 0.5)
+    await requireRateLimit(supabase, tenantId, ip, "attribution-ids", knob("ratelimit_attribution_ids_burst"), knob("ratelimit_attribution_ids_refill"))
   } catch (e) {
     if (e instanceof RateLimitError) return withCors(rateLimitResponse(e))
     throw e

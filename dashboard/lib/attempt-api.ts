@@ -7,7 +7,8 @@
 //   GET /api/v1/funnel            funnelResponse            the 4-stage paywall funnel by distinct buyers
 //
 // Callers: the /api/v1 routes (an API key, authenticated by withApiKey — what the `paycraft` MCP tools invoke)
-// and the dashboard AI (a signed-in member, through the same MCP tool rows — lib/ai/tools-bridge.ts). Each body
+// and the MCP tools' in-process `session` path (a caller authenticated another way). The dashboard AI calls the
+// same MCP tools with a short-lived API key (lib/ai/chat-runtime.ts). Each body
 // takes the tenant ALREADY RESOLVED by its caller's authentication plus the request URL as an API caller would
 // send it; the URL's own `tenant_id` is never read here, so no parameter can widen a caller's reach.
 //

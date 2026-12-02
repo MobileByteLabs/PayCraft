@@ -64,7 +64,8 @@ export interface McpTool {
   invoke: (args: Record<string, any>, auth: string, origin: string) => Promise<Response>
   /**
    * Read tools whose route body is a shared lib function also expose it for a caller ALREADY authenticated
-   * another way — the dashboard AI, a signed-in member whose tenant requireTenant() resolved (lib/ai/tools-bridge.ts).
+   * another way — e.g. a signed-in member whose tenant requireTenant() resolved. (The dashboard AI no longer uses
+   * it: it calls `invoke` with a short-lived API key, lib/ai/chat-runtime.ts, so every tool is reachable.)
    * It runs the identical body on the identical request URL `invoke` would send, with the caller's own client
    * (RLS applies) in place of the API key's service client, so the chat and an MCP agent cannot disagree.
    */

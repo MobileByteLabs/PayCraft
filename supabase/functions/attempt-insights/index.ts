@@ -4,8 +4,10 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.106.1"
 import { anthropicClient } from "./anthropic.ts"
 import { handleAttemptInsights } from "./handler.ts"
+import { ready as knobsReady } from "../_shared/rconfig.ts"
 
-export function serveAttemptInsights(req: Request): Promise<Response> {
+export async function serveAttemptInsights(req: Request): Promise<Response> {
+  await knobsReady() // the output budget and price table are rconfig knobs
   return handleAttemptInsights(req, {
     env: (name) => Deno.env.get(name),
     db: () =>

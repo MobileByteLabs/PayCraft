@@ -16,6 +16,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.106.1"
 import { runCritical } from "../attempt-alerts/engine.ts"
 import { parseStitchClock, stitchOnce } from "./stitch.ts"
+import { ready as knobsReady } from "../_shared/rconfig.ts"
 
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } })
@@ -40,6 +41,7 @@ export async function handleAttemptStitch(req: Request): Promise<Response> {
     auth: { persistSession: false, autoRefreshToken: false },
   })
   try {
+    await knobsReady() // cutoffs and alert thresholds are rconfig knobs; a stale or failed load serves the defaults
     const result = await stitchOnce(db, now)
     const alerts = await runCritical(db, now).catch((e) => ({ errors: [(e as Error).message] }))
     console.log(`[attempt-stitch] at=${now.toISOString()} ${JSON.stringify(result)} alerts=${JSON.stringify(alerts)}`)

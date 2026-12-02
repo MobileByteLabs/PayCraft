@@ -20,6 +20,7 @@ import { preflight, withCors } from "../_shared/cors.ts"
 import { redeemableNow } from "../_shared/exit-survey.ts"
 import { recordedCountry } from "../_shared/geo.ts"
 import { RateLimitError, rateLimitResponse, requireRateLimit } from "../_shared/rate-limit.ts"
+import { knob } from "../_shared/rconfig.ts"
 import {
   buyerRef,
   exitOfferCoupon,
@@ -61,7 +62,7 @@ serve(async (req: Request): Promise<Response> => {
 
   const ip = req.headers.get("x-forwarded-for")?.split(",")[0].trim() ?? "unknown"
   try {
-    await requireRateLimit(supabase, tenantId, ip, "winback", 30, 0.5)
+    await requireRateLimit(supabase, tenantId, ip, "winback", knob("ratelimit_winback_burst"), knob("ratelimit_winback_refill"))
   } catch (e) {
     if (e instanceof RateLimitError) return withCors(rateLimitResponse(e))
     throw e

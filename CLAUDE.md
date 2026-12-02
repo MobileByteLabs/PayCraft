@@ -196,6 +196,30 @@ tiers; `__tests__/lib/sku.test.ts` fails if the mirror drifts from the migration
   findings on the Analytics page (`analytics_finding_set_status`, admin-gated); the command and API keys use PATCH
   `/v1/analytics/findings`. Tests: `supabase/tests/230_analytics_finding_lifecycle_test.sql`,
   `__tests__/lib/analytics-findings-api.test.ts`.
+- **PayCraft AI chat (231):** `/ai` + the bubble run `lib/ai/agent.ts`. Every model call goes through the MBS AI router
+  (`mbs-ai-agents`, Service Binding `AGENTS`, reelexport `services/ai-agents`), which owns the provider keys and ALL
+  fallback (Claude → Workers AI) — PayCraft holds no model key, names no model and writes no fallback: one `text.json`
+  task per step (the router has no native tool calling) with `tier: "fast"` (floor) + `preferTier: "best"`, so the
+  router picks the model (Opus in practice) and can fall back to free lanes. The step schema must stay strict-mode
+  compatible (`additionalProperties:false`, all properties required) or an OpenAI-style lane refuses it as bad-input.
+  Each turn's router attempts land in `tenant_audit_log` (`paycraft_ai.ask` → `after_jsonb.route` / `.error`); reads run through the paycraft_* MCP tools with a 10-minute key minted per
+  turn (`tenant_api_key_create`, as the member) and deleted after; writes become proposals applied only by
+  `/api/ai/confirm` (owner/admin). Subscribers, entitlements, audit log, attach_provider and create_app are not
+  offered. Chats: `ai_conversations` / `ai_messages`, per user per app, written by the server only.
+  Tests: `__tests__/lib/ai-agent.test.ts`, `supabase/tests/231_ai_chat_test.sql`.
+- **Operational knobs come from rconfig (2026-12-02):** alert thresholds, rate limits, outbound timeouts/retries, store-sync
+  bounds, AI-chat limits, the insights price table and the Stage-B pricing switch are SERVER-ONLY parameters of the
+  PayCraft app in rconfig (app `129f39cb-…`, 72 keys, published prod v1). Edge functions read them through
+  `supabase/functions/_shared/rconfig.ts`, the Worker through `dashboard/lib/rconfig.ts`: `knob("key")` is synchronous
+  and answers the published value or the in-code DEFAULT; `ready()` is awaited once per cron-driven handler (alerts,
+  stitch, store-sync, insights, health, /api/ai/ask) and refreshes on age, because neither runtime keeps a timer alive
+  between invocations. No token → defaults, unreachable → defaults, failed refresh → last good snapshot. Adding a knob =
+  add the key + shipped value to DEFAULTS, read it with `knob()`, then create the parameter in rconfig (server-only) and
+  publish — an unpublished key is just its default. Token: vault alias `paycraft-rconfig-token` → `RCONFIG_TOKEN`
+  (supabase_edge + `cloudflare-secrets.map`); `RCONFIG_ENV` is a wrangler var (prod / staging). Per-tenant columns,
+  security lifetimes, provider API caps, published contracts and SQL-only values (pg_cron cadences, canary thresholds)
+  stay in code/DB on purpose. `/health` reports `rconfig_knobs` (version + age, or "defaults"). Tests:
+  `supabase/functions/__tests__/rconfig.test.ts`, `dashboard/__tests__/lib/rconfig.test.ts`.
 - **planSwitch:** `winback` moves an Android offer to a plan the coupon covers (`pickOfferPlan`) only when the app sends
   `planSwitch: true` (app SDK ≥ 3.0.17, which follows the returned `sku`); an older app on a plan without the coupon's
   Play offer gets no offer — its Play client would drop the foreign offer id and charge full price.

@@ -24,6 +24,7 @@ import {
   rateLimitResponse,
   requireRateLimit,
 } from "../_shared/rate-limit.ts"
+import { knob } from "../_shared/rconfig.ts"
 
 serve(async (req: Request): Promise<Response> => {
   if (req.method !== "POST") {
@@ -62,7 +63,7 @@ serve(async (req: Request): Promise<Response> => {
     // limit and the call delivered a one-token bucket that never refilled. It is also the fallback
     // key for a caller with no tenant, which a brute-force guard cannot do without.
     const ipAddress = req.headers.get("x-forwarded-for")?.split(",")[0].trim() ?? "unknown"
-    await requireRateLimit(supabase, tenantId, ipAddress, "coupon_validate", 60, 1)
+    await requireRateLimit(supabase, tenantId, ipAddress, "coupon_validate", knob("ratelimit_coupon_validate_burst"), knob("ratelimit_coupon_validate_refill"))
   } catch (e) {
     if (e instanceof RateLimitError) return rateLimitResponse(e)
     throw e

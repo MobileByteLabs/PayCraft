@@ -2,6 +2,7 @@ import { serve } from "https://deno.land/std@0.177.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.106.1";
 import { type Check, healthResponse, stripeCheck } from "../_shared/health.ts";
 import { alertOnTransitions } from "../_shared/ops-alerts.ts";
+import { knob, knobsSource, ready as knobsReady } from "../_shared/rconfig.ts";
 
 /**
  * GET /functions/v1/health — public, unauthenticated, for uptime monitors (.github/workflows/health-check.yml
@@ -38,7 +39,7 @@ async function liveStripeKeys(): Promise<string[]> {
 }
 
 async function webhookFailureCheck(): Promise<Check> {
-  const since = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+  const since = new Date(Date.now() - knob("health_webhook_fail_window_min") * 60 * 1000).toISOString();
   const { count, error } = await supabase
     .from("webhook_logs").select("id", { count: "exact", head: true })
     .eq("status", "failed").eq("mode", "live").gte("created_at", since);
@@ -46,13 +47,20 @@ async function webhookFailureCheck(): Promise<Check> {
   return count ? { ok: false, detail: `${count} live webhook(s) failed in the last hour` } : { ok: true, detail: "none in the last hour" };
 }
 
+/** Where the operational knobs come from. Always ok: in-code defaults are a valid state, not an outage. */
+function knobsCheck(): Check {
+  const k = knobsSource();
+  return { ok: true, detail: k.source === "rconfig" ? `rconfig v${k.version} (${k.age_s}s old)` : "defaults (rconfig not configured or unreachable)" };
+}
+
 serve(async () => {
+  await knobsReady();
   const [db, stripe_live, webhook_failures] = await Promise.all([
     dbCheck(),
     liveStripeKeys().then((k) => stripeCheck(k)),
     webhookFailureCheck(),
   ]);
-  const checks = { db, stripe_live, webhook_failures };
+  const checks = { db, stripe_live, webhook_failures, rconfig_knobs: knobsCheck() };
   await alertOnTransitions(checks);
   return healthResponse(checks);
 });

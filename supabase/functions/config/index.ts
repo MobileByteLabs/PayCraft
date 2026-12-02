@@ -21,6 +21,7 @@ import {
   rateLimitResponse,
   requireRateLimit,
 } from "../_shared/rate-limit.ts"
+import { knob } from "../_shared/rconfig.ts"
 import { toAlpha2 } from "../_shared/country-code.ts"
 import { effectiveTrial } from "../_shared/trial.ts"
 import { preflight, withCors } from "../_shared/cors.ts"
@@ -364,7 +365,7 @@ async function handleConfigRequestInner(req: Request): Promise<Response> {
   // Falls back to the caller IP when the tenant is anonymous.
   const ipAddress = req.headers.get("x-forwarded-for")?.split(",")[0].trim() ?? "unknown"
   try {
-    await requireRateLimit(supabase, tenantId, ipAddress, "config_fetch", 60, 1)
+    await requireRateLimit(supabase, tenantId, ipAddress, "config_fetch", knob("ratelimit_config_fetch_burst"), knob("ratelimit_config_fetch_refill"))
   } catch (e) {
     if (e instanceof RateLimitError) return rateLimitResponse(e)
     throw e
@@ -378,7 +379,9 @@ async function handleConfigRequestInner(req: Request): Promise<Response> {
   //
   // read_at is stamped only by `core/scripts/paycraft-record-shadow-read.sh`, never by hand.
   let stageBAdmissible = false
-  if (Deno.env.get("PAYCRAFT_PRICE_CUTOVER") === "1") {
+  // rconfig knob pricing_stage_b_enabled (server-only, default false); the PAYCRAFT_PRICE_CUTOVER env var is the
+  // legacy switch and still counts, so an existing deployment does not flip back to Stage A on this change.
+  if (knob("pricing_stage_b_enabled") || Deno.env.get("PAYCRAFT_PRICE_CUTOVER") === "1") {
     const { data: readOk, error: readErr } = await supabase.rpc("paycraft_shadow_read_recorded", {
       p_tenant_id: tenantId,
     })
