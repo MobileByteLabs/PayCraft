@@ -38,6 +38,7 @@
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.106.1";
 import { RateLimitError, rateLimitResponse, requireRateLimit } from "../_shared/rate-limit.ts";
+import { knob } from "../_shared/rconfig.ts"
 import { preflight, withCors } from "../_shared/cors.ts";
 import { pickByCurrency, returnUrls, stripeSessionForm } from "./stripe-session.ts";
 import { razorpaySubscriptionPayload } from "./razorpay-subscription.ts";
@@ -205,7 +206,7 @@ async function handleCheckoutInitiateInner(req: Request): Promise<Response> {
   try {
     // Deliberately tighter than /config's 60/s: this mints a real payment object at a PSP on every
     // call, so a loose limit would let one leaked publishable key spray subscriptions.
-    await requireRateLimit(supabase, tenantId, ipAddress, "checkout_initiate", 10, 0.2);
+    await requireRateLimit(supabase, tenantId, ipAddress, "checkout_initiate", knob("ratelimit_checkout_initiate_burst"), knob("ratelimit_checkout_initiate_refill"));
   } catch (e) {
     if (e instanceof RateLimitError) return rateLimitResponse(e);
     throw e;

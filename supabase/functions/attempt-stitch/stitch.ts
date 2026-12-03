@@ -12,14 +12,16 @@
 //      the abandon timeout → abandoned. Both land on the attempt's timeline through the table's trigger.
 
 import { appendEvent } from "../_shared/payment-attempts.ts"
+import { knob } from "../_shared/rconfig.ts"
 import { inferredAttemptId, stitchMatch } from "./match.ts"
 
 // deno-lint-ignore no-explicit-any
 type Any = any
 
-export const PAID_CUTOFF_MINUTES = 10
-export const ABANDON_MINUTES = 120
-const BATCH = 500
+// rconfig knobs (stitch_paid_cutoff_min / stitch_abandon_min / stitch_batch); _shared/rconfig.ts holds the shipped values.
+const PAID_CUTOFF_MINUTES = () => knob("stitch_paid_cutoff_min")
+const ABANDON_MINUTES = () => knob("stitch_abandon_min")
+const BATCH = () => knob("stitch_batch")
 
 export interface StitchResult {
   stitched: number
@@ -64,7 +66,7 @@ export async function stitchOnce(db: Any, now: Date): Promise<StitchResult> {
     .is("correlation", null)
     .is("match_rule", null)
     .order("occurred_at", { ascending: true })
-    .limit(BATCH)
+    .limit(BATCH())
   if (error) throw new Error(`stitch candidates: ${error.message}`)
 
   for (const row of (rows ?? []) as Array<{ id: string; tenant_id: string; provider: string; provider_session_id: string }>) {
@@ -86,8 +88,8 @@ export async function stitchOnce(db: Any, now: Date): Promise<StitchResult> {
 
   const { data: sm, error: smErr } = await db.rpc("attempt_stitch_run", {
     p_now: now.toISOString(),
-    p_paid_cutoff_minutes: PAID_CUTOFF_MINUTES,
-    p_abandon_minutes: ABANDON_MINUTES,
+    p_paid_cutoff_minutes: PAID_CUTOFF_MINUTES(),
+    p_abandon_minutes: ABANDON_MINUTES(),
   })
   if (smErr) throw new Error(`attempt_stitch_run: ${smErr.message}`)
   const counts = (Array.isArray(sm) ? sm[0] : sm) ?? {}

@@ -7,6 +7,9 @@ import Stripe from "https://esm.sh/stripe@14.0.0?target=deno";
 import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.106.1?target=deno";
 import { handleConsumablePurchase } from "../_shared/consumable-handler.ts";
 import { handleSubscriptionEvent } from "../_shared/subscription-handler.ts";
+import { onPaymentFailed, onPaymentRecovered, onSubscriptionEnded, supabaseIssueStore } from "../_shared/billing-issues.ts";
+import { deliverAlert } from "../_shared/alert-channels.ts";
+import { sendEmail } from "../_shared/email.ts";
 import {
   attemptBestEffort,
   closeAsFailed,
@@ -120,6 +123,7 @@ const ATTRIBUTED_EVENTS = new Set([
   "customer.subscription.updated",
   "customer.subscription.deleted",
   "invoice.paid",
+  "invoice.payment_failed",
   "charge.refunded",
   "checkout.session.expired",
   "checkout.session.async_payment_failed",
@@ -467,6 +471,12 @@ serve(withWebhookRateLimit({ bucket: "webhook:stripe" }, async (req) => {
           tenantId,
           eventType: event.type,
         });
+        // 233: the provider ended a subscription with an open billing issue (its own dunning gave up, or our
+        // cancel landed) — close the issue and tell the subscriber they are on Free.
+        if (event.type === "customer.subscription.deleted" && supabase) {
+          await attemptBestEffort(`billing issue ended ${sub.id}`, () =>
+            onSubscriptionEnded(supabaseIssueStore(supabase), "stripe", sub.id, { sendEmail }));
+        }
         break;
       }
 
@@ -488,6 +498,47 @@ serve(withWebhookRateLimit({ bucket: "webhook:stripe" }, async (req) => {
             tenantId,
             eventType: event.type,
           });
+          // 233: a retry paid — the billing issue is recovered; the app shows Pro again on its next sync.
+          if (supabase) {
+            await attemptBestEffort(`billing issue recovered ${invoiceSubId}`, () =>
+              onPaymentRecovered(supabaseIssueStore(supabase), "stripe", invoiceSubId));
+          }
+        }
+        break;
+      }
+
+      case "invoice.payment_failed": {
+        // 233: a renewal / trial-conversion charge failed. Access is already removed by the `past_due`
+        // subscription.updated that Stripe sends alongside; this is where the SUBSCRIBER is told, the owner is
+        // alerted, and (window 0) the subscription is cancelled at once. Everything is best-effort: a notification
+        // problem must never make Stripe retry the webhook.
+        const invoice = event.data.object as Stripe.Invoice;
+        const failedSubId = invoiceSubscriptionId(invoice);
+        if (failedSubId && tenantId && supabase) {
+          const { data: row } = await supabase.from("subscriptions").select("email, plan")
+            .eq("provider_subscription_id", failedSubId).eq("tenant_id", tenantId).maybeSingle();
+          const stripeForTenant = stripeClient;
+          await attemptBestEffort(`billing issue opened ${failedSubId}`, () =>
+            onPaymentFailed(supabaseIssueStore(supabase), {
+              tenantId: tenantId!,
+              provider: "stripe",
+              subscriptionId: failedSubId,
+              email: invoice.customer_email ?? (row?.email as string | null) ?? null,
+              plan: (row?.plan as string | null) ?? null,
+              mode: stripeMode,
+              hostedInvoiceUrl: invoice.hosted_invoice_url ?? null,
+            }, {
+              sendEmail,
+              alertOwner: (a) => deliverAlert(supabase, { tenantId: a.tenantId, kind: "billing_issue", severity: "critical", dedupeKey: a.dedupeKey, title: a.title, body: a.body, payload: a.payload }),
+              // stripeClient already holds THIS app's key (resolved above). Immediate cancel: the period was never paid.
+              cancelAtProvider: async (issue) => {
+                try { await stripeForTenant.subscriptions.cancel(issue.provider_subscription_id); return true; } catch (e) {
+                  const code = (e as { statusCode?: number }).statusCode;
+                  if (code === 404) return true; // already gone
+                  console.error(`[stripe-webhook] cancel ${issue.provider_subscription_id} failed: ${(e as Error).message}`); return false;
+                }
+              },
+            }));
         }
         break;
       }

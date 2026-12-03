@@ -19,6 +19,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.106.1"
 import { type Channel, CHANNELS } from "../_shared/alert-channels.ts"
 import { type AlertMode, runCritical, runDigest, runRetry, sendChannelTest } from "./engine.ts"
+import { ready as knobsReady } from "../_shared/rconfig.ts"
 
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } })
@@ -50,6 +51,7 @@ export async function handleAttemptAlerts(req: Request): Promise<Response> {
     auth: { persistSession: false, autoRefreshToken: false },
   })
   try {
+    await knobsReady() // every threshold below is an rconfig knob; a stale or failed load serves the defaults
     if (mode === "test") {
       const tenantId = q.get("tenant_id") ?? ""
       if (!UUID.test(tenantId)) return json(400, { error: "bad_tenant_id" })

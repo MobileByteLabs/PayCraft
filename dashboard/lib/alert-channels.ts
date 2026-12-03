@@ -24,7 +24,7 @@ export const ALERT_KINDS = [
   { key: "sign_in_failing", label: "Sign-in failing", severity: "critical", help: "5+ sign-in failures and over 30% of sign-ins failing in the last hour." },
   { key: "paywall_silent", label: "Paywall silent", severity: "critical", help: "No paywall views in the last hour when this hour usually has 5 or more." },
   { key: "abandon_digest", label: "Abandoned checkouts", severity: "digest", help: "Hourly count of buyers who left a checkout." },
-  { key: "decline_digest", label: "Declined payments", severity: "digest", help: "Hourly count of payments the provider declined." },
+  { key: "decline_digest", label: "Failed payments", severity: "digest", help: "Hourly summary of failed payments: each cause in words (a real decline, the store unavailable on the buyer's phone, a network or setup error) and where it happened." },
 ] as const
 export type AlertKind = (typeof ALERT_KINDS)[number]["key"]
 const KIND_KEYS = new Set<string>(ALERT_KINDS.map((k) => k.key))

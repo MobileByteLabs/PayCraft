@@ -1,3 +1,4 @@
+import { knob } from "@/lib/rconfig"
 // Paywall ▸ Experiments — A/B tests of which OFFERING a paywall sells, and (221) which plan it pre-selects.
 //
 // The database owns the rules — paywall_experiment_save() (migrations 206, 221) — and this mirrors them so the form can
@@ -145,7 +146,8 @@ function normalCdf(z: number): number {
   return z >= 0 ? (1 + erf) / 2 : (1 - erf) / 2
 }
 
-export const MIN_VIEWERS = 100
+/** Significance floor per arm — rconfig knob experiments_min_viewers. */
+const MIN_VIEWERS = () => knob("experiments_min_viewers")
 
 /**
  * Two-proportion z-test on buyers/viewers of [variant] vs [control]: the two-sided p-value, and `significant`
@@ -161,7 +163,7 @@ export function significance(
   const pooled = (control.buyers + variant.buyers) / (n1 + n2)
   const se = Math.sqrt(pooled * (1 - pooled) * (1 / n1 + 1 / n2))
   const p = se === 0 ? 1 : 2 * (1 - normalCdf(Math.abs(p2 - p1) / se))
-  return { p, significant: p < 0.05 && n1 >= MIN_VIEWERS && n2 >= MIN_VIEWERS }
+  return { p, significant: p < 0.05 && n1 >= MIN_VIEWERS() && n2 >= MIN_VIEWERS() }
 }
 
 /** How sure the difference is real: 1 − p of the two-sided z-test (0.95 = 95%). Null when an arm has no viewers. */

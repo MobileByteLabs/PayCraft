@@ -208,6 +208,9 @@ export async function handleSubscriptionEvent(data: SubscriptionEvent) {
       // partial (no-email) update does not clobber app_user_id with a fallback.
       const appUserId = (beforeRow?.email as string | undefined)?.toLowerCase() ??
         data.customerId ?? data.subscriptionId;
+      // A status-only event (renewal, past_due, cancel) names no plan; keep the row's, or the entitlement's
+      // product_id is overwritten with "unknown" on every renewal (seen live on a past_due row, 2026-12-02).
+      if (data.plan == null && typeof beforeRow?.plan === "string") data.plan = beforeRow.plan;
       await reconcileWebEntitlement(data, appUserId);
     }
   } catch (err: any) {

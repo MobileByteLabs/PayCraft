@@ -1,3 +1,4 @@
+import { knob } from "@/lib/rconfig"
 /**
  * Public store-liveness probes — "is this app actually LIVE on the store?"
  *
@@ -75,7 +76,8 @@ export function notPublishedGuidance(store: "google_play" | "app_store", id: str
  * Deliberately tiny: liveness changes at human speed, but an operator who just hit
  * "Publish" should not wait long to see it reflected.
  */
-const TTL_MS = 60_000
+
+const TTL_MS = () => knob("store_liveness_cache_ttl_ms")
 const cache = new Map<string, { at: number; value: StoreLiveness }>()
 
 /** Test seam — clears the memo. */
@@ -91,7 +93,7 @@ function memo(key: string, value: StoreLiveness): StoreLiveness {
 function cached(key: string): StoreLiveness | null {
   const hit = cache.get(key)
   if (!hit) return null
-  if (Date.now() - hit.at > TTL_MS) {
+  if (Date.now() - hit.at > TTL_MS()) {
     cache.delete(key)
     return null
   }
@@ -144,7 +146,7 @@ export async function checkPlayAppLive(
   }
 
   try {
-    const res = await getWithTimeout(url, opts.timeoutMs ?? 8_000)
+    const res = await getWithTimeout(url, opts.timeoutMs ?? knob("store_liveness_timeout_ms"))
     if (res.status === 200) {
       return memo(key, {
         store: "google_play",
@@ -215,7 +217,7 @@ export async function checkAppStoreAppLive(
   }
 
   try {
-    const res = await getWithTimeout(url, opts.timeoutMs ?? 8_000)
+    const res = await getWithTimeout(url, opts.timeoutMs ?? knob("store_liveness_timeout_ms"))
     if (!res.ok) {
       return {
         store: "app_store",

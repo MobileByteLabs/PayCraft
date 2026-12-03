@@ -6,8 +6,8 @@ import { AiChat } from "@/components/ai-chat"
 
 /**
  * Persistent PayCraft AI entry point — a floating bubble (bottom-right) on every dashboard
- * page that opens a slide-over chat panel. Shares the AiChat component + deterministic
- * /api/ai/ask endpoint with the full /ai page.
+ * page that opens a slide-over chat panel. Shares the AiChat component, the /api/ai/ask agent and the saved
+ * chats with the full /ai page.
  */
 export function AiBubble() {
   const [open, setOpen] = useState(false)

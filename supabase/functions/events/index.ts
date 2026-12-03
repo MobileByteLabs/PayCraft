@@ -36,6 +36,7 @@ import { EVENT_CATALOG } from "../_shared/event-catalog.ts"
 import { eventCountry } from "../_shared/geo.ts"
 import { releaseDims } from "./release-dims.ts"
 import { RateLimitError, rateLimitResponse, requireRateLimit } from "../_shared/rate-limit.ts"
+import { knob } from "../_shared/rconfig.ts"
 import {
   appendEvents,
   ATTEMPT_STAGES,
@@ -56,7 +57,7 @@ const CURRENCY = /^[A-Z]{3}$/
 const EXPERIMENT = /^[a-z0-9][a-z0-9-]{1,47}$/
 const VARIANT = /^[a-z0-9][a-z0-9-]{0,31}$/
 // An event dated far from now is a broken clock or a replay, not a funnel step.
-const MAX_SKEW_MS = 7 * 24 * 3600 * 1000
+const MAX_SKEW_MS = () => knob("events_max_skew_days") * 24 * 3600 * 1000
 
 type InEvent = {
   name?: unknown; step?: unknown; platform?: unknown; trigger?: unknown; sku?: unknown
@@ -132,7 +133,7 @@ serve(async (req: Request): Promise<Response> => {
     // 60-request burst, refilling 1/s, per tenant + device: an SDK sends a batch every few seconds at most.
     // rate_limit_check keys on the tenant UUID; the device goes in the bucket name, spread over 1024 buckets so
     // the limiter table stays bounded however many devices a tenant has.
-    await requireRateLimit(supabase, tenantId, ip, `events:${deviceBucket(deviceRef ?? ip)}`, 60, 1)
+    await requireRateLimit(supabase, tenantId, ip, `events:${deviceBucket(deviceRef ?? ip)}`, knob("ratelimit_events_burst"), knob("ratelimit_events_refill"))
   } catch (e) {
     if (e instanceof RateLimitError) return withCors(rateLimitResponse(e))
     throw e
@@ -152,7 +153,7 @@ serve(async (req: Request): Promise<Response> => {
     const step = str(e.step, 31)
     const platform = str(e.platform, 10)
     const at = typeof e.at === "number" ? e.at : NaN
-    if (!step || !STEP.test(step) || !platform || !PLATFORMS.has(platform) || !Number.isFinite(at) || Math.abs(at - now) > MAX_SKEW_MS) {
+    if (!step || !STEP.test(step) || !platform || !PLATFORMS.has(platform) || !Number.isFinite(at) || Math.abs(at - now) > MAX_SKEW_MS()) {
       return json(400, { error: "bad_event", name })
     }
     const ownAttempt = normaliseAttemptId(e.attempt_id)

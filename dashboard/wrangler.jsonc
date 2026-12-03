@@ -20,12 +20,21 @@
   },
 
   // OpenNext calls back into its own Worker; must match "name".
-  "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "paycraft-dashboard" }],
+  // AGENTS: the MBS AI router (mbs-ai-agents, reelexport/services/ai-agents) — PayCraft AI chat's only model path;
+  // it owns the provider keys and the Claude → Workers AI fallback (lib/ai/agent.ts).
+  "services": [
+    { "binding": "WORKER_SELF_REFERENCE", "service": "paycraft-dashboard" },
+    { "binding": "AGENTS", "service": "mbs-ai-agents", "entrypoint": "Agents" },
+  ],
 
   // Run next to the Supabase project (AWS ap-northeast-1, Tokyo) rather than at the visitor's edge: every /api
   // route makes several sequential database calls, ~190 ms each from the Delhi edge. Targeted, not "smart":
   // Smart Placement reported INSUFFICIENT_INVOCATIONS — a dashboard never has the traffic it needs to learn.
   "placement": { "mode": "targeted", "region": "aws:ap-northeast-1" },
+
+  // rconfig (lib/rconfig.ts): which environment's published knobs this Worker reads. The read token is a secret
+  // (RCONFIG_TOKEN in cloudflare-secrets.map); the app id is in code and these are not secrets.
+  "vars": { "RCONFIG_ENV": "prod" },
 
   "observability": { "enabled": true },
 
@@ -46,7 +55,11 @@
       "name": "paycraft-dashboard-staging",
       "workers_dev": true,
       "routes": [],
-      "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "paycraft-dashboard-staging" }],
+      "vars": { "RCONFIG_ENV": "staging" },
+      "services": [
+        { "binding": "WORKER_SELF_REFERENCE", "service": "paycraft-dashboard-staging" },
+        { "binding": "AGENTS", "service": "mbs-ai-agents", "entrypoint": "Agents" },
+      ],
     },
   },
 }

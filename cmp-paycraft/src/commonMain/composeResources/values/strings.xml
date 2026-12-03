@@ -271,6 +271,12 @@
     <string name="paycraft_payment_pending_title">Payment pending</string>
     <string name="paycraft_payment_pending_body">Your store is still processing this payment. It can take a few minutes, or up to a few days for cash and bank payments.</string>
     <string name="paycraft_payment_pending_reassurance">Premium unlocks automatically once it clears — you don’t need to buy again.</string>
+    <string name="paycraft_billing_issue_title">Payment failed</string>
+    <string name="paycraft_billing_issue_body">We couldn’t charge your card for %1$s. Update your card to keep it — premium is paused until the payment goes through.</string>
+    <string name="paycraft_billing_issue_body_generic">We couldn’t charge your card. Update your card to keep your subscription — premium is paused until the payment goes through.</string>
+    <string name="paycraft_billing_issue_deadline">If the payment still fails by %1$s, the subscription ends and you stay on the Free plan.</string>
+    <string name="paycraft_billing_issue_cta">Update payment method</string>
+    <string name="paycraft_billing_issue_reassurance">Already updated it? Access returns automatically once the payment succeeds.</string>
     <string name="paycraft_plan_save">SAVE %1$s</string>
     <string name="paycraft_period_week">/ week</string>
     <string name="paycraft_period_month">/ month</string>
@@ -324,6 +330,7 @@
     <string name="paycraft_strip_checking">Checking your subscription…</string>
     <string name="paycraft_strip_sync_failed">Couldn’t sync — tap to retry</string>
     <string name="paycraft_strip_payment_pending">Payment pending — premium unlocks automatically</string>
+    <string name="paycraft_strip_billing_issue">Payment failed — update your card to keep premium</string>
     <string name="paycraft_strip_verify_ownership">Verify ownership to continue</string>
     <string name="paycraft_strip_manage">Manage subscription</string>
     <!-- sdk-plan-card: test purchases renew in minutes -->

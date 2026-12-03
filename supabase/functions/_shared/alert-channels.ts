@@ -23,6 +23,7 @@
 // and the clock — the edge functions pass the real ones, tests pass fakes.
 
 import { type EmailParams, escapeHtml, type SendResult, sendEmail as resendSendEmail } from "./email.ts"
+import { knob } from "./rconfig.ts"
 
 // deno-lint-ignore no-explicit-any
 type Any = any
@@ -47,6 +48,7 @@ export type AlertKind =
   | "release_regression"
   | "sign_in_failing"
   | "paywall_silent"
+  | "billing_issue"
 
 /** An alert to store and deliver. */
 export interface AlertDraft {
@@ -119,7 +121,7 @@ interface SendAttempt {
   error: string | null
 }
 
-const DEFAULT_TIMEOUT_MS = 10_000
+const DEFAULT_TIMEOUT_MS = () => knob("alert_channel_timeout_ms")
 /** How old a signed webhook may be before a receiver should refuse it (replay window). */
 export const SIGNATURE_TOLERANCE_SECONDS = 300
 // env-optional: PAYCRAFT_DASHBOARD_URL — literal default on the same line.
@@ -245,7 +247,7 @@ async function postJson(deps: ChannelDeps, url: string, body: string, headers: R
       method: "POST",
       headers: { "Content-Type": "application/json", "User-Agent": "PayCraft-Alerts/1", ...headers },
       body,
-      signal: AbortSignal.timeout(deps.timeoutMs ?? DEFAULT_TIMEOUT_MS),
+      signal: AbortSignal.timeout(deps.timeoutMs ?? DEFAULT_TIMEOUT_MS()),
     })
     if (res.ok) {
       await res.body?.cancel()
@@ -428,7 +430,7 @@ export async function deliverAlert(
 }
 
 /** Re-send every failed delivery whose next_retry_at has come — only the channel that failed. */
-export async function retryDueDeliveries(db: Any, deps: ChannelDeps = {}, limit = 200): Promise<DeliveryOutcome[]> {
+export async function retryDueDeliveries(db: Any, deps: ChannelDeps = {}, limit = knob("alert_retry_batch")): Promise<DeliveryOutcome[]> {
   const now = (deps.now ?? (() => new Date()))()
   const { data, error } = await db.rpc("alert_deliveries_due", { p_now: now.toISOString(), p_limit: limit })
   if (error) throw new Error(`alert_deliveries_due: ${error.message}`)

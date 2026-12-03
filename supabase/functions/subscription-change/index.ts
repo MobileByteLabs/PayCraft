@@ -17,6 +17,7 @@
 // is resolved server-side and never returned.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.106.1";
 import { RateLimitError, rateLimitResponse, requireRateLimit } from "../_shared/rate-limit.ts";
+import { knob } from "../_shared/rconfig.ts"
 import { preflight, withCors } from "../_shared/cors.ts";
 import { pickByCurrency } from "../checkout-initiate/stripe-session.ts";
 import { changeKind, currencyOf, razorpayChangeBody, refusal, stripeChangeForm } from "./change.ts";
@@ -44,7 +45,7 @@ export async function handleSubscriptionChange(req: Request): Promise<Response> 
   if (!tenantId) return json({ error: "invalid_apiKey" }, 401);
   try {
     // Every call changes a real subscription at a PSP: as tight as checkout-initiate.
-    await requireRateLimit(supabase, tenantId, req.headers.get("x-forwarded-for")?.split(",")[0].trim() ?? "unknown", "subscription_change", 10, 0.2);
+    await requireRateLimit(supabase, tenantId, req.headers.get("x-forwarded-for")?.split(",")[0].trim() ?? "unknown", "subscription_change", knob("ratelimit_subscription_change_burst"), knob("ratelimit_subscription_change_refill"));
   } catch (e) {
     if (e instanceof RateLimitError) return rateLimitResponse(e);
     throw e;

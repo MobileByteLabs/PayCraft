@@ -8,6 +8,7 @@ import { processAppleNotification } from "../_shared/apple-notification.ts";
 import { reconcileEntitlement } from "../_shared/entitlement-reconcile.ts";
 import { alertOnTransitions } from "../_shared/ops-alerts.ts";
 import type { Check } from "../_shared/health.ts";
+import { knob, ready as knobsReady } from "../_shared/rconfig.ts";
 
 /**
  * POST /functions/v1/store-sync[?days=N] — daily pull from Google Play and the App Store for every app
@@ -48,7 +49,7 @@ async function syncPlay(app: { id: string; app_identifier: string }, days: numbe
     voidedTokens: () => voidedPurchaseTokens(app.app_identifier, jwt, Date.now() - Math.min(days, 29) * DAY),
     knownTokens: async (voided) => {
       // Not finished, or changed recently, plus every token Google just voided.
-      const since = new Date(Date.now() - 35 * DAY).toISOString();
+      const since = new Date(Date.now() - knob("store_sync_play_recency_days") * DAY).toISOString();
       const filters = [`canonical_state.not.in.(expired,refunded,cancelled)`, `updated_at.gte.${since}`];
       if (voided.length) filters.push(`stable_txn_id.in.(${voided.map((t) => `"${t}"`).join(",")})`);
       const { data, error } = await supabase
@@ -57,7 +58,7 @@ async function syncPlay(app: { id: string; app_identifier: string }, days: numbe
         .eq("tenant_id", app.id)
         .eq("provider", "google_play")
         .or(filters.join(","))
-        .limit(2000);
+        .limit(knob("store_sync_max_tokens"));
       if (error) throw new Error(`entitlement_records read failed: ${error.message}`);
       return (data ?? []).map((r) => ({ token: r.stable_txn_id, appUserId: r.app_user_id }));
     },
@@ -101,7 +102,8 @@ async function syncApple(app: { id: string }, days: number) {
 
 serve(async (req) => {
   if (!isServiceRole(req)) return new Response("service role only", { status: 403 });
-  const days = Math.max(1, Number(new URL(req.url).searchParams.get("days")) || 2);
+  await knobsReady();
+  const days = Math.max(1, Number(new URL(req.url).searchParams.get("days")) || knob("store_sync_default_days"));
   const result: Record<string, unknown> = {};
   for (const app of await appsWith("google_play")) {
     try {

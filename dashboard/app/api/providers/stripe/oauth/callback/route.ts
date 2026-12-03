@@ -11,6 +11,8 @@ const STRIPE_WEBHOOK_EVENTS: Stripe.WebhookEndpointCreateParams.EnabledEvent[] =
   "customer.subscription.created",
   "customer.subscription.updated",
   "customer.subscription.deleted",
+  // The webhook acts on `invoice.paid` (renewal → active, billing issue recovered), not payment_succeeded.
+  "invoice.paid",
   "invoice.payment_succeeded",
   "invoice.payment_failed",
   "checkout.session.completed",

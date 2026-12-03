@@ -21,12 +21,13 @@
 
 import { type AlertDraft, type ChannelDeps, deliverAlert } from "../_shared/alert-channels.ts"
 import type { Ga4Segment, Ga4Week } from "../_shared/ga4-report.ts"
+import { DEFAULTS, knob } from "../_shared/rconfig.ts"
 
 // deno-lint-ignore no-explicit-any
 type Any = any
 
 /** Output budget for one summary, thinking included (adaptive thinking at effort low). */
-export const MAX_TOKENS = 2048
+export const MAX_TOKENS = DEFAULTS.insights_max_tokens // the shipped value; the live one is knob("insights_max_tokens")
 
 /**
  * USD per million tokens, first-party Claude API rates. Only models a tenant may select (migration 212's
@@ -307,7 +308,7 @@ export function parseInsight(text: string): Insight | null {
   return { headline, findings, recommendations, summary, issues }
 }
 
-const priceOf = (model: string | undefined) => (model && PRICES[model]) || FALLBACK_CEILING
+const priceOf = (model: string | undefined) => (model && knob("insights_prices_usd_per_mtok")[model]) || FALLBACK_CEILING
 
 function usageCost(u: LlmUsage, rate: { input: number; output: number; cacheRead: number }): number {
   return (
@@ -346,7 +347,7 @@ const promptTokens = (chars: number) => Math.ceil(chars / 3) + 600
 export function estimateWorstCaseUsd(model: string, promptText: string): number {
   const inTok = promptTokens(promptText.length)
   const rate = priceOf(model)
-  const one = (r: { input: number; output: number }) => (inTok * r.input + MAX_TOKENS * r.output) / 1_000_000
+  const one = (r: { input: number; output: number }) => (inTok * r.input + knob("insights_max_tokens") * r.output) / 1_000_000
   return Math.ceil((one(rate) + one(FALLBACK_CEILING)) * 10_000) / 10_000
 }
 
@@ -433,7 +434,7 @@ async function runTenant(
 
   let answer: LlmResult
   try {
-    answer = await llm.complete({ model: tenant.model, system, prompt: user, maxTokens: MAX_TOKENS, schema: INSIGHT_SCHEMA })
+    answer = await llm.complete({ model: tenant.model, system, prompt: user, maxTokens: knob("insights_max_tokens"), schema: INSIGHT_SCHEMA })
   } catch (e) {
     // Nothing was billed for a request that failed; the budget it held goes back and the week stays open.
     await rpc<boolean>(db, "attempt_insights_release", { p_id: reserved.id })

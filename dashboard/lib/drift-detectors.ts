@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js"
 import { getConnectedStripeClient } from "./stripe-client"
+import { DEFAULTS, knob } from "@/lib/rconfig"
 
 /**
  * Drift detectors — reconcile, not flag-drain.
@@ -707,7 +708,7 @@ export async function detectTestLinksMissing(
  * A marker older than STUCK_AFTER_MS is treated as abandoned. Markers written before `started_at`
  * existed fall back to the row's `updated_at`, which the marker write itself bumped.
  */
-export const STUCK_AFTER_MS = 10 * 60 * 1000
+export const STUCK_AFTER_MS = DEFAULTS.drift_stuck_after_ms // shipped value; the live one is knob("drift_stuck_after_ms")
 const SYNC_PROVIDERS = ["stripe", "razorpay", "cashfree", "google_play", "app_store"] as const
 
 export async function detectSyncStuck(
@@ -732,7 +733,7 @@ export async function detectSyncStuck(
       const entry = row.sync_state?.[provider]
       if (entry?.status !== "syncing") continue
       const since = Date.parse(entry.started_at ?? row.updated_at ?? "")
-      if (Number.isNaN(since) || now - since < STUCK_AFTER_MS) continue
+      if (Number.isNaN(since) || now - since < knob("drift_stuck_after_ms")) continue
       const minutes = Math.round((now - since) / 60000)
       findings.push({
         kind: "sync-stuck",

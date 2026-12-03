@@ -14,6 +14,7 @@
 // server-side and never returned.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.106.1";
 import { RateLimitError, rateLimitResponse, requireRateLimit } from "../_shared/rate-limit.ts";
+import { knob } from "../_shared/rconfig.ts"
 import { preflight, withCors } from "../_shared/cors.ts";
 import { cancelRefusal, razorpayCancelBody, stripeCancelForm } from "./cancel.ts";
 
@@ -38,7 +39,7 @@ export async function handleSubscriptionCancel(req: Request): Promise<Response> 
   const { data: tenantId } = await supabase.rpc("resolve_tenant", { p_api_key: apiKey });
   if (!tenantId) return json({ error: "invalid_apiKey" }, 401);
   try {
-    await requireRateLimit(supabase, tenantId, req.headers.get("x-forwarded-for")?.split(",")[0].trim() ?? "unknown", "subscription_cancel", 10, 0.2);
+    await requireRateLimit(supabase, tenantId, req.headers.get("x-forwarded-for")?.split(",")[0].trim() ?? "unknown", "subscription_cancel", knob("ratelimit_subscription_cancel_burst"), knob("ratelimit_subscription_cancel_refill"));
   } catch (e) {
     if (e instanceof RateLimitError) return rateLimitResponse(e);
     throw e;

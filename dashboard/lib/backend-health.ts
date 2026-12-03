@@ -1,3 +1,4 @@
+import { knob } from "@/lib/rconfig"
 // The backend half of /health: supabase/functions/health checks what a paying customer feels —
 // database, Stripe delivering every live event, webhook failures — and records/alerts incidents
 // (migration 185). The dashboard folds those checks into its own answer so ONE public URL,
@@ -19,7 +20,7 @@ export function backendChecks(status: number, body: BackendBody | null, duration
 export async function checkBackend(supabaseUrl: string, fetchFn: typeof fetch = fetch): Promise<HealthCheck[]> {
   const start = Date.now()
   try {
-    const res = await fetchFn(`${supabaseUrl}/functions/v1/health`, { cache: "no-store", signal: AbortSignal.timeout(25_000) })
+    const res = await fetchFn(`${supabaseUrl}/functions/v1/health`, { cache: "no-store", signal: AbortSignal.timeout(knob("backend_health_timeout_ms")) })
     const body = (await res.json().catch(() => null)) as BackendBody | null
     return backendChecks(res.status, body, Date.now() - start)
   } catch (e) {

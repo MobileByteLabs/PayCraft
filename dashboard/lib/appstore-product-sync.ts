@@ -1,5 +1,6 @@
 import { appStoreConnectToken, type AppStoreConnectCreds } from "./store-jwt"
 import { checkAppStoreAppLive } from "@/lib/store-liveness"
+import { knob } from "@/lib/rconfig"
 
 /**
  * Create / update an App Store Connect subscription (+ subscription group,
@@ -710,7 +711,7 @@ async function ensureIntroductoryOffer(
   // serial loop at ~0.5s each runs past Cloudflare's 100s request limit: the platform kills the
   // run before its terminal write, leaving the product at `syncing` (reels-downloader, 2026-11-06,
   // when a 14-day trial was turned on). Ten at a time stays under App Store Connect's rate limit.
-  const OFFER_CONCURRENCY = 10
+  const OFFER_CONCURRENCY = knob("asc_concurrency")
   const createOffer = async (territory: string) => {
     const createRes = await ascFetch(token, `/v1/subscriptionIntroductoryOffers`, {
       method: "POST",
@@ -950,7 +951,7 @@ export async function resolveAscSubscriptionId(
  * Price creations attempted per sync run. Sized for a paid Cloudflare Worker (1000 subrequests);
  * on the free tier (50) the run truncates and the next one resumes, per the note in ensurePrice.
  */
-const MAX_PRICE_CREATES_PER_RUN = 200
+const MAX_PRICE_CREATES_PER_RUN = () => knob("asc_max_price_creates_per_run")
 
 async function ensurePrice(
   token: string,
@@ -1053,7 +1054,7 @@ async function ensurePrice(
   // recomputes `soldIn - pricedIn` and continues from where this one stopped, so repeated syncs
   // converge. The partial is reported as NOT ok, so an operator is never told pricing is complete
   // while territories remain unpriced.
-  const missing = allMissing.slice(0, MAX_PRICE_CREATES_PER_RUN)
+  const missing = allMissing.slice(0, MAX_PRICE_CREATES_PER_RUN())
   const deferred = allMissing.length - missing.length
   const unpriceable: string[] = []
   const failures: string[] = []
@@ -1061,7 +1062,7 @@ async function ensurePrice(
 
   // Bounded concurrency: ~174 calls per subscription, and a serial loop makes a routine sync crawl
   // while an unbounded fan-out trips App Store Connect's rate limiting.
-  const CONCURRENCY = 10
+  const CONCURRENCY = knob("asc_concurrency")
   for (let i = 0; i < missing.length; i += CONCURRENCY) {
     await Promise.all(
       missing.slice(i, i + CONCURRENCY).map(async (terr) => {

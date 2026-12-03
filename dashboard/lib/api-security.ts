@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server"
 import { extractIp } from "@/lib/edge-rate-limit"
+import { knob } from "@/lib/rconfig"
 
 /**
  * Transport-level hardening for the machine API.
@@ -80,8 +81,8 @@ export function withSecurityHeaders(res: Response, headers = SECURITY_HEADERS): 
 // what protects the data. This stops the cheap attacks: replaying a leaked key list at line rate,
 // and using the endpoint as free compute.
 
-const FAIL_WINDOW_MS = 60_000
-const FAIL_MAX = 20
+const FAIL_WINDOW_MS = () => knob("auth_fail_window_ms") // rconfig knobs auth_fail_*
+const FAIL_MAX = () => knob("auth_fail_max")
 
 const failures = new Map<string, number[]>()
 
@@ -95,15 +96,15 @@ export interface ThrottleOutcome {
 export function checkAuthAttempts(req: Request): ThrottleOutcome {
   const ip = extractIp(req.headers)
   const now = Date.now()
-  const recent = (failures.get(ip) ?? []).filter((t) => now - t < FAIL_WINDOW_MS)
+  const recent = (failures.get(ip) ?? []).filter((t) => now - t < FAIL_WINDOW_MS())
   if (recent.length) failures.set(ip, recent)
   else failures.delete(ip)
 
-  const allowed = recent.length < FAIL_MAX
+  const allowed = recent.length < FAIL_MAX()
   return {
     allowed,
-    remaining: Math.max(0, FAIL_MAX - recent.length),
-    retryAfterSec: allowed ? 0 : Math.ceil((FAIL_WINDOW_MS - (now - recent[0])) / 1000),
+    remaining: Math.max(0, FAIL_MAX() - recent.length),
+    retryAfterSec: allowed ? 0 : Math.ceil((FAIL_WINDOW_MS() - (now - recent[0])) / 1000),
   }
 }
 
@@ -111,14 +112,14 @@ export function checkAuthAttempts(req: Request): ThrottleOutcome {
 export function recordAuthFailure(req: Request): void {
   const ip = extractIp(req.headers)
   const now = Date.now()
-  const recent = (failures.get(ip) ?? []).filter((t) => now - t < FAIL_WINDOW_MS)
+  const recent = (failures.get(ip) ?? []).filter((t) => now - t < FAIL_WINDOW_MS())
   recent.push(now)
   failures.set(ip, recent)
 
   // Unbounded growth would be a memory-exhaustion vector of its own; sweep opportunistically.
   if (failures.size > 5_000) {
     for (const [k, v] of failures) {
-      if (!v.some((t) => now - t < FAIL_WINDOW_MS)) failures.delete(k)
+      if (!v.some((t) => now - t < FAIL_WINDOW_MS())) failures.delete(k)
     }
   }
 }

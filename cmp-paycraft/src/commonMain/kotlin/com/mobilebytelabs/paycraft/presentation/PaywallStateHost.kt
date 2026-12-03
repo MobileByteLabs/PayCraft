@@ -17,6 +17,7 @@ import com.mobilebytelabs.paycraft.presentation.tree.PaywallWorkflow
 import com.mobilebytelabs.paycraft.presentation.tree.RenderContext
 import com.mobilebytelabs.paycraft.presentation.tree.withV1Config
 import com.mobilebytelabs.paycraft.ui.PayCraftPaywallAction
+import com.mobilebytelabs.paycraft.ui.components.BillingIssueContent
 import com.mobilebytelabs.paycraft.ui.components.DeviceConflictContent
 import com.mobilebytelabs.paycraft.ui.components.OwnershipVerifiedContent
 import com.mobilebytelabs.paycraft.ui.components.PaymentPendingContent
@@ -169,6 +170,9 @@ fun PaywallStateHost(
                         )
                     }
                 is BillingState.PaymentPending -> PaymentPendingContent(state.productId)
+                // A failed renewal: say why premium is paused and offer the one fix. Without a provider payment
+                // page the button falls back to the paywall's restore path, which re-syncs the account.
+                is BillingState.BillingIssue -> BillingIssueContent(state, onManage = onRestore)
                 is BillingState.DeviceConflict -> DeviceConflictContent(state, onAction)
                 is BillingState.OwnershipVerified -> OwnershipVerifiedContent(state, onAction)
             }

@@ -52,6 +52,24 @@ data class SubscriptionDto(
 )
 
 /**
+ * An OPEN billing issue for this device's account — `get_billing_issue` (migration 233). Present only while a
+ * renewal charge is failing and the provider is still retrying; gone once a retry pays or the subscription ends.
+ */
+@Serializable
+data class BillingIssueDto(
+    val provider: String? = null,
+    val plan: String? = null,
+    @SerialName("hosted_invoice_url")
+    val hostedInvoiceUrl: String? = null,
+    @SerialName("first_failed_at")
+    val firstFailedAt: String? = null,
+    @SerialName("resolve_by")
+    val resolveBy: String? = null,
+    @SerialName("failure_count")
+    val failureCount: Int? = null,
+)
+
+/**
  * Server-authoritative reconciled entitlement record (Phase 2 reconciliation engine output),
  * keyed by the STABLE app-user-id (D5) — NOT the store account. This is what the Store5
  * cache's [com.mobilebytelabs.paycraft.persistence.EntitlementCache] fetches through and what
@@ -129,6 +147,12 @@ interface PayCraftService {
     // Server-token-based RPCs (Migration 013 — token replaces email in all queries)
     suspend fun isPremium(serverToken: String): Boolean
     suspend fun getSubscription(serverToken: String): SubscriptionDto?
+
+    /**
+     * The open billing issue for this device's account, or null. Asked only when the device is NOT premium, so a
+     * failed renewal renders as [com.mobilebytelabs.paycraft.model.BillingState.BillingIssue] instead of Free.
+     */
+    suspend fun getBillingIssue(serverToken: String): BillingIssueDto? = null
 
     /**
      * Server-derived trial eligibility (Migration 026 — TR-006).
@@ -362,6 +386,32 @@ class PayCraftServiceImpl(private val client: SupabaseClient, private val apiKey
     } catch (e: Exception) {
         PayCraftLogger.onRpcError("is_premium", e.message)
         false
+    }
+
+    override suspend fun getBillingIssue(serverToken: String): BillingIssueDto? = try {
+        PayCraftLogger.onRpcCall("get_billing_issue", "token=${serverToken.take(12)}...")
+        val issue = postgrest.rpc(
+            function = "get_billing_issue",
+            parameters = buildJsonObject {
+                put("p_server_token", serverToken)
+                apiKey?.let { put("p_api_key", it) }
+            },
+        ).decodeList<BillingIssueDto>().firstOrNull()
+        PayCraftLogger.onRpcResult(
+            "get_billing_issue",
+            if (issue !=
+                null
+            ) {
+                "plan=${issue.plan}, resolve_by=${issue.resolveBy}"
+            } else {
+                "null"
+            },
+        )
+        issue
+    } catch (e: Exception) {
+        // A missing RPC (server not yet on 233) or a network blip must never block the Free fallback.
+        PayCraftLogger.onRpcError("get_billing_issue", e.message)
+        null
     }
 
     override suspend fun getSubscription(serverToken: String): SubscriptionDto? = try {

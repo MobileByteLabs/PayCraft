@@ -12,6 +12,7 @@
 // No PII leaves: users are identified only by the ids the SDK posted (app_instance_id / appsflyer_id).
 
 import type { CanonicalState } from "./entitlement-reconcile.ts";
+import { knob } from "./rconfig.ts";
 
 export type LifecycleKind = "trial_start" | "purchase" | "renewal" | "refund";
 export interface Transition { kind: LifecycleKind; periodKey: string }
@@ -131,7 +132,7 @@ export interface LifecycleEvent {
 }
 
 type Integration = { platform: "ga4" | "appsflyer"; config: Record<string, string>; secret: string };
-const MAX_ATTEMPTS = 5;
+const MAX_ATTEMPTS = () => knob("attribution_max_attempts");
 
 /**
  * Forward [transition] (plus any earlier event of this transaction still owed — no ids yet, or a failed
@@ -148,7 +149,7 @@ export async function forwardLifecycle(db: any, ev: LifecycleEvent, transition: 
     const { data: owed } = await db.from("attribution_forwards")
       .select("integration,event_kind,period_key")
       .eq("provider", ev.provider).eq("stable_txn_id", ev.stableTxnId)
-      .in("status", ["failed", "no_ids"]).lt("attempts", MAX_ATTEMPTS);
+      .in("status", ["failed", "no_ids"]).lt("attempts", MAX_ATTEMPTS());
 
     const { data: ids } = await db.rpc("attribution_ids_for_user", { p_tenant_id: ev.tenantId, p_app_user_id: ev.appUserId })
       .maybeSingle();
@@ -187,7 +188,7 @@ async function claim(db: any, ev: LifecycleEvent, integration: string, t: Transi
     .select("id");
   if (inserted?.length) return true;
   const { data: row } = await db.from("attribution_forwards").select("id,attempts,status").match(key).maybeSingle();
-  if (!row || !["failed", "no_ids"].includes(row.status) || row.attempts >= MAX_ATTEMPTS) return false;
+  if (!row || !["failed", "no_ids"].includes(row.status) || row.attempts >= MAX_ATTEMPTS()) return false;
   // Compare-and-set on the attempt count: a concurrent retry that took it first wins.
   const { data: taken } = await db.from("attribution_forwards")
     .update({ status: "pending", attempts: row.attempts + 1, updated_at: new Date().toISOString() })
@@ -224,7 +225,7 @@ async function send(
       const appId = integ.config.firebase_app_id;
       if (!appId) return { ok: false, status: null, error: "firebase_app_id missing" };
       const url = `https://www.google-analytics.com/mp/collect?firebase_app_id=${encodeURIComponent(appId)}&api_secret=${encodeURIComponent(integ.secret)}`;
-      res = await fetch(url, { method: "POST", body: JSON.stringify(ga4Payload(kind, userId, a)), signal: AbortSignal.timeout(5000) });
+      res = await fetch(url, { method: "POST", body: JSON.stringify(ga4Payload(kind, userId, a)), signal: AbortSignal.timeout(knob("attribution_timeout_ms")) });
     } else {
       const appId = integ.config.app_id;
       if (!appId) return { ok: false, status: null, error: "app_id missing" };
@@ -232,7 +233,7 @@ async function send(
         method: "POST",
         headers: { "content-type": "application/json", authentication: integ.secret },
         body: JSON.stringify(appsFlyerPayload(kind, userId, { ...a, at: new Date() })),
-        signal: AbortSignal.timeout(5000),
+        signal: AbortSignal.timeout(knob("attribution_timeout_ms")),
       });
     }
     // GA4's MP answers 2xx even for a malformed hit (validation only on /debug/mp/collect).

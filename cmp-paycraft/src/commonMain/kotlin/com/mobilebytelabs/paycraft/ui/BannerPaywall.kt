@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.CreditCardOff
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.HourglassTop
 import androidx.compose.material.icons.filled.Key
@@ -36,6 +37,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.mobilebytelabs.paycraft.generated.resources.Res
+import com.mobilebytelabs.paycraft.generated.resources.paycraft_strip_billing_issue
 import com.mobilebytelabs.paycraft.generated.resources.paycraft_strip_checking
 import com.mobilebytelabs.paycraft.generated.resources.paycraft_strip_manage
 import com.mobilebytelabs.paycraft.generated.resources.paycraft_strip_payment_pending
@@ -74,6 +76,8 @@ fun BannerPaywall(state: BillingState, onTap: () -> Unit, modifier: Modifier = M
         is BillingState.Error -> stringResource(Res.string.paycraft_strip_sync_failed)
         // Not an error: the store is still collecting the money. Never invite a second purchase.
         is BillingState.PaymentPending -> stringResource(Res.string.paycraft_strip_payment_pending)
+        // A failed renewal: premium is paused until the card is fixed — the tap opens the paywall's fix surface.
+        is BillingState.BillingIssue -> stringResource(Res.string.paycraft_strip_billing_issue)
         is BillingState.DeviceConflict -> stringResource(Res.string.paycraft_strip_verify_ownership)
         is BillingState.OwnershipVerified -> stringResource(Res.string.paycraft_strip_manage)
     }
@@ -89,7 +93,7 @@ fun BannerPaywall(state: BillingState, onTap: () -> Unit, modifier: Modifier = M
             } else {
                 colors.primaryContainer to colors.onPrimaryContainer
             }
-        is BillingState.Error -> colors.errorContainer to colors.onErrorContainer
+        is BillingState.Error, is BillingState.BillingIssue -> colors.errorContainer to colors.onErrorContainer
         is BillingState.PaymentPending, is BillingState.Loading -> colors.surfaceVariant to colors.onSurfaceVariant
         else -> colors.secondaryContainer to colors.onSecondaryContainer
     }
@@ -100,6 +104,7 @@ fun BannerPaywall(state: BillingState, onTap: () -> Unit, modifier: Modifier = M
         is BillingState.Loading -> null
         is BillingState.Error -> Icons.Filled.ErrorOutline
         is BillingState.PaymentPending -> Icons.Filled.Sync
+        is BillingState.BillingIssue -> Icons.Filled.CreditCardOff
         is BillingState.DeviceConflict -> Icons.Filled.Key
         is BillingState.OwnershipVerified -> Icons.Filled.ManageAccounts
     }

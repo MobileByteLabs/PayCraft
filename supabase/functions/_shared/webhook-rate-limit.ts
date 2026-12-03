@@ -22,6 +22,7 @@ import {
   rateLimitResponse,
   requireRateLimit,
 } from "./rate-limit.ts"
+import { knob } from "./rconfig.ts"
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") || "http://kong:8000"
 const SERVICE_ROLE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || ""
@@ -65,8 +66,8 @@ export function withWebhookRateLimit(
   config: WebhookRateLimitConfig,
   handler: (req: Request) => Promise<Response>,
 ): (req: Request) => Promise<Response> {
-  const maxTokens = config.maxTokens ?? 60
-  const refillPerSec = config.refillPerSec ?? 1
+  // Read per request: the default burst/refill are rconfig knobs and may change between calls.
+  const limits = () => ({ maxTokens: config.maxTokens ?? knob("ratelimit_webhook_burst"), refillPerSec: config.refillPerSec ?? knob("ratelimit_webhook_refill") })
 
   return async (req: Request): Promise<Response> => {
     const supabase = client()
@@ -76,6 +77,7 @@ export function withWebhookRateLimit(
     }
 
     const ip = extractIp(req)
+    const { maxTokens, refillPerSec } = limits()
     try {
       const outcome = await requireRateLimit(
         supabase,

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 import { createClient } from "@/lib/supabase-server"
 import { DRIFT_DETECTORS, type DriftFinding } from "@/lib/drift-detectors"
 import { logRequest } from "@/lib/request-log"
+import { knob } from "@/lib/rconfig"
 
 /**
  * GET /api/sync/drift — what has actually diverged.
@@ -21,7 +22,7 @@ import { logRequest } from "@/lib/request-log"
 
 interface CacheEntry { at: number; findings: DriftFinding[] }
 const CACHE = new Map<string, CacheEntry>()
-const TTL_MS = 90_000
+const TTL_MS = () => knob("drift_cache_ttl_ms")
 
 export async function GET(req: Request) {
   const supabase = createClient()
@@ -44,7 +45,7 @@ export async function GET(req: Request) {
   const force = url.searchParams.get("force") === "1"
 
   const hit = CACHE.get(tenantId)
-  if (!force && hit && Date.now() - hit.at < TTL_MS) {
+  if (!force && hit && Date.now() - hit.at < TTL_MS()) {
     // Log the CACHE HIT explicitly. A cached report is indistinguishable from a fresh one in the
     // UI, so "I fixed it and the banner still says the same thing" has two very different causes —
     // the fix did not work, or the reader never re-ran. Without this line, telling them apart means
