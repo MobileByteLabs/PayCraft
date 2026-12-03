@@ -397,7 +397,16 @@ class PayCraftServiceImpl(private val client: SupabaseClient, private val apiKey
                 apiKey?.let { put("p_api_key", it) }
             },
         ).decodeList<BillingIssueDto>().firstOrNull()
-        PayCraftLogger.onRpcResult("get_billing_issue", if (issue != null) "plan=${issue.plan}, resolve_by=${issue.resolveBy}" else "null")
+        PayCraftLogger.onRpcResult(
+            "get_billing_issue",
+            if (issue !=
+                null
+            ) {
+                "plan=${issue.plan}, resolve_by=${issue.resolveBy}"
+            } else {
+                "null"
+            },
+        )
         issue
     } catch (e: Exception) {
         // A missing RPC (server not yet on 233) or a network blip must never block the Free fallback.

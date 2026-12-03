@@ -59,8 +59,11 @@ class BillingIssueStateTest {
         val service = FakePayCraftService().apply {
             serverPremium = false
             billingIssue = BillingIssueDto(
-                provider = "stripe", plan = "pro-monthly",
-                hostedInvoiceUrl = "https://invoice.stripe.com/i/abc", resolveBy = "2026-12-05T14:18:00Z", failureCount = 1,
+                provider = "stripe",
+                plan = "pro-monthly",
+                hostedInvoiceUrl = "https://invoice.stripe.com/i/abc",
+                resolveBy = "2026-12-05T14:18:00Z",
+                failureCount = 1,
             )
         }
         val manager = manager(service)
@@ -75,7 +78,12 @@ class BillingIssueStateTest {
 
     @Test
     fun no_open_issue_is_plain_free() = runTest {
-        val manager = manager(FakePayCraftService().apply { serverPremium = false; billingIssue = null })
+        val manager = manager(
+            FakePayCraftService().apply {
+                serverPremium = false
+                billingIssue = null
+            },
+        )
         assertIs<BillingState.Free>(manager.settled())
         assertFalse(manager.isPremium.value)
     }

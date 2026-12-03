@@ -43,15 +43,12 @@ import org.jetbrains.compose.resources.stringResource
  *
  * The copy is deliberate: it names the plan when known, says the subscription ENDS on the deadline (server-side
  * dunning window, migration 233), and that access returns by itself once a retry pays — so nobody buys a second
- * subscription to get back in. The button opens the provider's hosted payment page ([BillingState.BillingIssue.updateUrl]);
- * without one it falls back to [onManage] (the app's Manage subscription path).
+ * subscription to get back in. The button opens the provider's hosted payment page
+ * ([BillingState.BillingIssue.updateUrl]); without one it falls back to [onManage] (the app's Manage subscription
+ * path).
  */
 @Composable
-fun BillingIssueContent(
-    state: BillingState.BillingIssue,
-    onManage: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
+fun BillingIssueContent(state: BillingState.BillingIssue, onManage: () -> Unit, modifier: Modifier = Modifier) {
     val colors = PayCraftTheme.colors
     val uriHandler = LocalUriHandler.current
     Column(
@@ -61,20 +58,7 @@ fun BillingIssueContent(
             .testTag(PayCraftTestTags.BILLING_ISSUE),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(
-            modifier = Modifier
-                .size(72.dp)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.errorContainer),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = Icons.Filled.CreditCardOff,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onErrorContainer,
-                modifier = Modifier.size(36.dp),
-            )
-        }
+        BillingIssueEmblem()
         Spacer(Modifier.height(24.dp))
         Text(
             text = stringResource(Res.string.paycraft_billing_issue_title),
@@ -96,7 +80,7 @@ fun BillingIssueContent(
         state.resolveBy?.let { deadline ->
             Spacer(Modifier.height(8.dp))
             Text(
-                text = stringResource(Res.string.paycraft_billing_issue_deadline, deadline.take(10)),
+                text = stringResource(Res.string.paycraft_billing_issue_deadline, deadline.take(ISO_DATE_LENGTH)),
                 color = colors.onSurfaceVariant,
                 fontSize = 13.sp,
                 lineHeight = 18.sp,
@@ -120,3 +104,25 @@ fun BillingIssueContent(
         )
     }
 }
+
+/** The "card off" emblem in an error-tinted circle — the state's glyph, same footprint as the other paywall emblems. */
+@Composable
+private fun BillingIssueEmblem() {
+    Box(
+        modifier = Modifier
+            .size(72.dp)
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.errorContainer),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = Icons.Filled.CreditCardOff,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onErrorContainer,
+            modifier = Modifier.size(36.dp),
+        )
+    }
+}
+
+/** `resolve_by` arrives as an ISO-8601 instant; the first ten characters are the calendar date shown. */
+private const val ISO_DATE_LENGTH = 10

@@ -1449,7 +1449,12 @@ class PayCraftBillingManager(
             // not as a bare Free. Every isPremium gate stays off either way.
             val issue = DeviceTokenStore.getToken()?.let { t -> runCatching { service.getBillingIssue(t) }.getOrNull() }
             _billingState.value = if (issue != null) {
-                BillingState.BillingIssue(plan = issue.plan, updateUrl = issue.hostedInvoiceUrl, resolveBy = issue.resolveBy, provider = issue.provider)
+                BillingState.BillingIssue(
+                    plan = issue.plan,
+                    updateUrl = issue.hostedInvoiceUrl,
+                    resolveBy = issue.resolveBy,
+                    provider = issue.provider,
+                )
             } else {
                 BillingState.Free
             }

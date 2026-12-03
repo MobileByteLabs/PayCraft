@@ -37,9 +37,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.mobilebytelabs.paycraft.generated.resources.Res
+import com.mobilebytelabs.paycraft.generated.resources.paycraft_strip_billing_issue
 import com.mobilebytelabs.paycraft.generated.resources.paycraft_strip_checking
 import com.mobilebytelabs.paycraft.generated.resources.paycraft_strip_manage
-import com.mobilebytelabs.paycraft.generated.resources.paycraft_strip_billing_issue
 import com.mobilebytelabs.paycraft.generated.resources.paycraft_strip_payment_pending
 import com.mobilebytelabs.paycraft.generated.resources.paycraft_strip_premium_active
 import com.mobilebytelabs.paycraft.generated.resources.paycraft_strip_sync_failed

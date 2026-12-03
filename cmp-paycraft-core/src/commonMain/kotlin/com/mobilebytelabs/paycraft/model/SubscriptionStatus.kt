@@ -67,12 +67,8 @@ sealed interface BillingState {
      * @param resolveBy ISO-8601 instant after which the subscription is ended if still unpaid
      * @param provider "stripe" | "razorpay" | …
      */
-    data class BillingIssue(
-        val plan: String?,
-        val updateUrl: String?,
-        val resolveBy: String?,
-        val provider: String?,
-    ) : BillingState
+    data class BillingIssue(val plan: String?, val updateUrl: String?, val resolveBy: String?, val provider: String?) :
+        BillingState
 
     /**
      * Subscription exists but is bound to a different (active) device.
