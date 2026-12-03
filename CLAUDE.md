@@ -220,6 +220,17 @@ tiers; `__tests__/lib/sku.test.ts` fails if the mirror drifts from the migration
   security lifetimes, provider API caps, published contracts and SQL-only values (pg_cron cadences, canary thresholds)
   stay in code/DB on purpose. `/health` reports `rconfig_knobs` (version + age, or "defaults"). Tests:
   `supabase/functions/__tests__/rconfig.test.ts`, `dashboard/__tests__/lib/rconfig.test.ts`.
+- **Failed renewals are billing issues (233, SDK 3.0.19):** `invoice.payment_failed` (Stripe) opens ONE
+  `billing_issues` row per subscription (`_shared/billing-issues.ts`): the subscriber is emailed once ("Payment failed.
+  Update your card to keep <plan>.", hosted invoice link), the owner gets a `billing_issue` alert, and the deadline is
+  now + rconfig knob `billing_dunning_window_days` (default 3; 0 = cancel at once). Access is already gone — `past_due`
+  → on_billing_retry is not entitled. `invoice.paid` resolves it `recovered`; `billing-dunning` (pg_cron hourly) cancels
+  at Stripe past the deadline (`cancelled`, "ended" email); `subscription.deleted` with an open issue → `provider_ended`.
+  The SDK asks `get_billing_issue` when the device is NOT premium and renders `BillingState.BillingIssue` (plan, updateUrl,
+  resolveBy) through `BillingIssueContent` / the banner strip instead of a bare Free; `isPremium` stays false. A
+  status-only Stripe event now keeps the row's plan (`subscription-handler.ts`) — it used to write product "unknown".
+  Tests: `__tests__/billing-issues.test.ts`, `supabase/tests/233_billing_issues_test.sql`, `BillingIssueStateTest.kt`,
+  `PaywallStateMatrixTest.billing_issue_render` (golden `paywall_billing_issue.png`).
 - **planSwitch:** `winback` moves an Android offer to a plan the coupon covers (`pickOfferPlan`) only when the app sends
   `planSwitch: true` (app SDK ≥ 3.0.17, which follows the returned `sku`); an older app on a plan without the coupon's
   Play offer gets no offer — its Play client would drop the foreign offer id and charge full price.

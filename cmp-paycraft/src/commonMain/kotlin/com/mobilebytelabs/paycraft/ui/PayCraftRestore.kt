@@ -254,6 +254,9 @@ internal fun PayCraftRestoreContent(
             is BillingState.DeviceConflict, is BillingState.OwnershipVerified -> onSuccess()
             // The server answered: no subscription for this account.
             is BillingState.Free -> outcome = RestoreOutcome.NotFound
+            // The account has a subscription, but its renewal failed: nothing active to restore. The host's
+            // billingState observer shows the billing-issue surface with the fix.
+            is BillingState.BillingIssue -> outcome = RestoreOutcome.NotFound
             // The lookup itself failed (network / server) — retryable, not "nothing found".
             is BillingState.Error -> outcome = RestoreOutcome.Failed
         }

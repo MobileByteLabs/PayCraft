@@ -48,6 +48,7 @@ export type AlertKind =
   | "release_regression"
   | "sign_in_failing"
   | "paywall_silent"
+  | "billing_issue"
 
 /** An alert to store and deliver. */
 export interface AlertDraft {

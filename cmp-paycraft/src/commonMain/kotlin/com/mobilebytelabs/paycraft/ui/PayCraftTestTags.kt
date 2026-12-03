@@ -18,6 +18,10 @@ object PayCraftTestTags {
     /** The "you don't need to buy again" line — the anti-duplicate-purchase guarantee. */
     const val PAYMENT_PENDING_REASSURANCE = "paycraft_payment_pending_reassurance"
 
+    /** BillingState.BillingIssue surface — a renewal charge failed; the card needs updating. */
+    const val BILLING_ISSUE = "paycraft_billing_issue"
+    const val BILLING_ISSUE_CTA = "paycraft_billing_issue_cta"
+
     // Plan selection
     const val PLAN_SELECTOR_ROW = "paycraft_plan_selector_row"
     const val PLAN_CARD_PREFIX = "paycraft_plan_card_" // append plan.id

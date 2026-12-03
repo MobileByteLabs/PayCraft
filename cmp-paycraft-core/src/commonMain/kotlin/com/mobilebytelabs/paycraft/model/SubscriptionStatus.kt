@@ -53,6 +53,28 @@ sealed interface BillingState {
     data class PaymentPending(val productId: String) : BillingState
 
     /**
+     * A renewal (or the first charge after a trial) FAILED and the provider is retrying — access is
+     * suspended, so this is NOT [Premium], but it is not a bare [Free] either: the user had a plan and
+     * can keep it by fixing their card. Server-side this is an open `billing_issues` row (migration 233):
+     * the provider keeps retrying until [resolveBy]; then PayCraft cancels the subscription and the
+     * state becomes [Free] with the user told by email. A successful retry returns [Premium].
+     *
+     * Every `isPremium` gate stays false while in this state. UI shows "Payment failed. Update your
+     * card to keep <plan>." with [updateUrl] (the provider's hosted invoice / payment page) when known.
+     *
+     * @param plan the sku that lapsed, for the message (null when unknown)
+     * @param updateUrl where the user fixes the payment method; null → point at Manage subscription
+     * @param resolveBy ISO-8601 instant after which the subscription is ended if still unpaid
+     * @param provider "stripe" | "razorpay" | …
+     */
+    data class BillingIssue(
+        val plan: String?,
+        val updateUrl: String?,
+        val resolveBy: String?,
+        val provider: String?,
+    ) : BillingState
+
+    /**
      * Subscription exists but is bound to a different (active) device.
      *
      * Resolution priority:

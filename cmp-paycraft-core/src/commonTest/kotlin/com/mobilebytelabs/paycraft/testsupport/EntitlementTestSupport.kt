@@ -6,6 +6,7 @@ import com.mobilebytelabs.paycraft.billing.NativePurchase
 import com.mobilebytelabs.paycraft.billing.NativePurchaseResult
 import com.mobilebytelabs.paycraft.model.Entitlement
 import com.mobilebytelabs.paycraft.model.OAuthProvider
+import com.mobilebytelabs.paycraft.network.BillingIssueDto
 import com.mobilebytelabs.paycraft.network.EntitlementDto
 import com.mobilebytelabs.paycraft.network.PayCraftService
 import com.mobilebytelabs.paycraft.network.PremiumCheckResult
@@ -117,6 +118,11 @@ class FakePayCraftService(
     // ─── Unused surface for these tests — minimal deterministic stubs ─────────
     override suspend fun isPremium(serverToken: String): Boolean = false
     override suspend fun getSubscription(serverToken: String): SubscriptionDto? = null
+
+    /** What `get_billing_issue` answers for a non-premium device (233): null = no failed renewal. */
+    var billingIssue: BillingIssueDto? = null
+    override suspend fun getBillingIssue(serverToken: String): BillingIssueDto? = billingIssue
+
     override suspend fun isTrialEligible(serverToken: String): Boolean = true
     override suspend fun registerDevice(
         email: String,

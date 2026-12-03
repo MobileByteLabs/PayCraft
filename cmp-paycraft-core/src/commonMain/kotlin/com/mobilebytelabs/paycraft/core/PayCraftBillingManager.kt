@@ -1445,7 +1445,14 @@ class PayCraftBillingManager(
             _isInTrial.value = false
             _trialEndsAt.value = null
             _subscriptionStatus.value = status
-            _billingState.value = BillingState.Free
+            // Not premium — but WHY? A renewal that failed (233) is shown as a billing issue the user can fix,
+            // not as a bare Free. Every isPremium gate stays off either way.
+            val issue = DeviceTokenStore.getToken()?.let { t -> runCatching { service.getBillingIssue(t) }.getOrNull() }
+            _billingState.value = if (issue != null) {
+                BillingState.BillingIssue(plan = issue.plan, updateUrl = issue.hostedInvoiceUrl, resolveBy = issue.resolveBy, provider = issue.provider)
+            } else {
+                BillingState.Free
+            }
             store.cacheSubscriptionStatus(status)
             PayCraftLogger.onStatusResult(
                 email = email,

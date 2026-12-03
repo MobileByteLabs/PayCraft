@@ -173,6 +173,47 @@ export function subscriptionExpiryEmail(appName: string, daysLeft: number): Emai
   };
 }
 
+// ── End-user billing emails (233) — sent to the SUBSCRIBER, not the app owner ─────────────────────────────────
+
+const wrap = (inner: string) =>
+  `<div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; max-width: 600px; margin: 0 auto; padding: 24px;">${inner}</div>`;
+
+/** The first failed charge after a trial or at renewal. `to` is filled by the caller. */
+export function paymentFailedEmail(appName: string, plan: string | null, updateUrl: string | null, windowDays: number): EmailParams {
+  const planName = plan ? escapeHtml(plan) : "subscription";
+  const keep = windowDays > 0
+    ? `Update your card within <strong>${windowDays} day${windowDays === 1 ? "" : "s"}</strong> to keep it. If the payment still fails after that, the subscription ends and you stay on the Free plan.`
+    : `Your subscription has been ended and you are on the Free plan. Subscribe again any time once your card is updated.`;
+  const button = updateUrl
+    ? `<a href="${escapeHtml(updateUrl)}" style="display: inline-block; background: #4f46e5; color: white; padding: 10px 20px; border-radius: 6px; text-decoration: none; margin-top: 8px;">Update payment method</a>`
+    : `<p>Open ${escapeHtml(appName)} and choose Manage subscription to update your card.</p>`;
+  return {
+    to: "",
+    subject: `${appName}: payment failed — update your card to keep ${plan ?? "your subscription"}`,
+    html: wrap(`
+      <h2 style="color: #b91c1c;">Payment failed</h2>
+      <p>We couldn't charge your card for <strong>${planName}</strong> in <strong>${escapeHtml(appName)}</strong>, so premium features are paused.</p>
+      <p>${keep}</p>
+      ${button}
+      <p style="color: #6b7280; font-size: 13px; margin-top: 24px;">If you already updated your card, no action is needed — access returns automatically once the payment goes through.</p>
+    `),
+  };
+}
+
+/** The subscription is over: the dunning window passed, or the provider ended it. */
+export function subscriptionEndedEmail(appName: string, plan: string | null): EmailParams {
+  const planName = plan ? escapeHtml(plan) : "subscription";
+  return {
+    to: "",
+    subject: `${appName}: your ${plan ?? "subscription"} ended — payment failed`,
+    html: wrap(`
+      <h2 style="color: #374151;">Your ${planName} has ended</h2>
+      <p>The payment for <strong>${planName}</strong> in <strong>${escapeHtml(appName)}</strong> could not be completed, so the subscription was ended. You're on the <strong>Free plan</strong> now — nothing else changes, and no further charges will be made.</p>
+      <p>You can subscribe again any time from inside ${escapeHtml(appName)}.</p>
+    `),
+  };
+}
+
 export function escapeHtml(str: string): string {
   return str
     .replace(/&/g, "&amp;")

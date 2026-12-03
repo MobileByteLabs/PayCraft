@@ -89,6 +89,9 @@ export const DEFAULTS = {
   } as Record<string, { input: number; output: number; cacheRead: number }>,
   // config/index.ts — Stage B pricing cutover (the shadow-read DB check still applies)
   pricing_stage_b_enabled: false,
+  // _shared/billing-issues.ts — days a failed renewal may keep retrying before PayCraft cancels the subscription
+  // itself; 0 = cancel on the first failure. The user is told either way.
+  billing_dunning_window_days: 3,
 }
 
 export type KnobKey = keyof typeof DEFAULTS

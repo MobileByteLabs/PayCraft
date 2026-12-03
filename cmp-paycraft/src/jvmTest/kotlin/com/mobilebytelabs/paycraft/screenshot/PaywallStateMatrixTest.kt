@@ -24,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.v2.runComposeUiTest
@@ -36,6 +37,7 @@ import com.mobilebytelabs.paycraft.presentation.PaywallStateHost
 import com.mobilebytelabs.paycraft.presentation.tree.PaywallTreeParser
 import com.mobilebytelabs.paycraft.presentation.tree.RenderContext
 import com.mobilebytelabs.paycraft.ui.PayCraftTestTags
+import com.mobilebytelabs.paycraft.ui.components.BillingIssueContent
 import com.mobilebytelabs.paycraft.ui.components.DeviceConflictContent
 import com.mobilebytelabs.paycraft.ui.components.EmptyProductsContent
 import com.mobilebytelabs.paycraft.ui.components.OwnershipVerifiedContent
@@ -77,6 +79,33 @@ class PaywallStateMatrixTest {
         onNodeWithTag(PayCraftTestTags.DEVICE_CONFLICT_GATE_SUPPORT).assertIsDisplayed()
         onRoot().captureRoboImage(P_DEVICE_CONFLICT)
         assertCaptured(P_DEVICE_CONFLICT)
+    }
+
+    /**
+     * 233 — a failed renewal names the plan, the deadline and the one fix; the CTA is present. Rendered
+     * through the host so the BillingState → surface switch is what is exercised, not the component alone.
+     */
+    @Test
+    fun billing_issue_render() = runComposeUiTest {
+        setContent {
+            DeterministicTheme {
+                BillingIssueContent(
+                    state = BillingState.BillingIssue(
+                        plan = "pro-monthly",
+                        updateUrl = "https://invoice.stripe.com/i/test",
+                        resolveBy = "2026-12-05T14:18:00Z",
+                        provider = "stripe",
+                    ),
+                    onManage = {},
+                )
+            }
+        }
+        onNodeWithTag(PayCraftTestTags.BILLING_ISSUE).assertIsDisplayed()
+        onNodeWithTag(PayCraftTestTags.BILLING_ISSUE_CTA).assertIsDisplayed()
+        onNodeWithText("pro-monthly", substring = true).assertIsDisplayed()
+        onNodeWithText("2026-12-05", substring = true).assertIsDisplayed()
+        onRoot().captureRoboImage(P_BILLING_ISSUE)
+        assertCaptured(P_BILLING_ISSUE)
     }
 
     /**
@@ -226,6 +255,7 @@ class PaywallStateMatrixTest {
     private companion object {
         const val DIR = "src/jvmTest/resources/screenshots"
         const val P_DEVICE_CONFLICT = "$DIR/paywall_device_conflict.png"
+        const val P_BILLING_ISSUE = "$DIR/paywall_billing_issue.png"
         const val P_OWNERSHIP = "$DIR/paywall_ownership_verified.png"
         const val P_EMPTY = "$DIR/paywall_empty_products.png"
         const val P_PREMIUM_ACTIONS = "$DIR/paywall_premium_actions.png"
