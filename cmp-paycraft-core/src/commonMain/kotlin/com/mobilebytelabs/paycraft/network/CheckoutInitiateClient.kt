@@ -58,6 +58,7 @@ class CheckoutInitiateClient(private val httpClient: HttpClient, private val bac
         phone: String? = null,
         currency: String? = null,
         attemptId: String? = null,
+        provider: String? = null,
     ): Result = initiateWithOffer(
         apiKey,
         sku,
@@ -68,6 +69,7 @@ class CheckoutInitiateClient(private val httpClient: HttpClient, private val bac
         offerId = null,
         deviceRef = null,
         attemptId = attemptId,
+        provider = provider,
     )
 
     /**
@@ -85,6 +87,8 @@ class CheckoutInitiateClient(private val httpClient: HttpClient, private val bac
         offerId: String?,
         deviceRef: String?,
         attemptId: String? = null,
+        /** The buyer's pick from "Choose how to pay" (`stripe` / `razorpay`); null = the server's bound provider. */
+        provider: String? = null,
     ): Result {
         val url = PayCraftContract.checkoutInitiateUrl(backend.supabaseUrl, apiKey)
         return try {
@@ -100,7 +104,7 @@ class CheckoutInitiateClient(private val httpClient: HttpClient, private val bac
                         name = name,
                         phone = phone,
                         currency = currency,
-                        provider = null,
+                        provider = provider,
                         returnUrl = null,
                         offerId = offerId,
                         deviceRef = deviceRef,

@@ -237,7 +237,7 @@ fun PayCraftPaywallComposable(
                 sheetTarget != null -> {
                     {
                         ProviderPickerContent(
-                            providers = state.suiteProviders,
+                            providers = state.providerSheetProviders,
                             selectedPlan = sheetTarget,
                             maxVisible = 4,
                             onProviderPicked = { provider ->
@@ -283,7 +283,7 @@ fun PayCraftPaywallComposable(
                 // FullScreen or Banner mode surfaces the picker uniformly.
                 if (sheetTarget != null) {
                     ProviderBottomSheet(
-                        providers = state.suiteProviders,
+                        providers = state.providerSheetProviders,
                         selectedPlan = sheetTarget,
                         maxVisible = 4,
                         onProviderPicked = { provider ->

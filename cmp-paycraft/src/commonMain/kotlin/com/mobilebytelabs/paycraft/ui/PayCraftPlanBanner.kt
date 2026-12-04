@@ -55,7 +55,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mobilebytelabs.paycraft.PayCraft
-import com.mobilebytelabs.paycraft.PayCraftPlatform
 import com.mobilebytelabs.paycraft.config.PaywallDto
 import com.mobilebytelabs.paycraft.core.BillingManager
 import com.mobilebytelabs.paycraft.generated.resources.Res
@@ -521,7 +520,7 @@ internal fun PremiumBannerCard(
                     .clip(RoundedCornerShape(12.dp))
                     .background(Color.White.copy(alpha = 0.06f))
                     .border(1.dp, Color.White.copy(alpha = 0.15f), RoundedCornerShape(12.dp))
-                    .clickable { PayCraftPlatform.openUrl("mailto:$supportEmail") }
+                    .clickable { PayCraft.openUrlReporting("mailto:$supportEmail") }
                     .padding(12.dp),
             ) {
                 Icon(

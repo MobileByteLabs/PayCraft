@@ -273,6 +273,39 @@ object PayCraft {
         ) { analytics.emit(it) }
     }
 
+    // ── Opening a URL ────────────────────────────────────────────────────────────────────────────
+
+    /** A page the OS refused to open. [sku] is the plan being bought, null for a link that is not a checkout. */
+    @PayCraftInternalApi
+    data class UrlOpenRefused(val url: String, val sku: String?)
+
+    private val _urlOpenRefusals = MutableSharedFlow<UrlOpenRefused>(extraBufferCapacity = 8)
+
+    /**
+     * Every refusal [PayCraftPlatform.openUrl] reported. The paywall collects it to show an error and fail the
+     * attempt — before this existed, iOS declined the deprecated `openURL(_:)` for every Stripe checkout and the
+     * SDK reported a launched checkout while the buyer saw the sheet close and nothing else (Reels Downloader,
+     * 2026-12-04: zero Stripe attempts since late November).
+     */
+    @PayCraftInternalApi
+    val urlOpenRefusals: SharedFlow<UrlOpenRefused> = _urlOpenRefusals.asSharedFlow()
+
+    /** The browser launcher. A test replaces it to decide what the OS answers. */
+    @PayCraftInternalApi
+    var urlOpener: (url: String, onResult: (Boolean) -> Unit) -> Unit =
+        { url, onResult -> PayCraftPlatform.openUrl(url, onResult) }
+
+    /** Open [url] in the browser and publish a refusal on [urlOpenRefusals]. Every browser-bound link uses this. */
+    @PayCraftInternalApi
+    fun openUrlReporting(url: String, sku: String? = null) {
+        urlOpener(url) { opened ->
+            if (!opened) {
+                PayCraftLogger.onError("openUrl", "the OS refused to open the page for ${sku ?: "a link"}")
+                _urlOpenRefusals.tryEmit(UrlOpenRefused(url, sku))
+            }
+        }
+    }
+
     private val nudgeScheduler: ResumeNudgeScheduler by lazy { ResumeNudgeScheduler() }
     private val nudgeEligibility: ResumeNudgeEligibility by lazy {
         ResumeNudgeEligibility(
@@ -1557,25 +1590,80 @@ object PayCraft {
      */
     @PayCraftInternalApi
     fun requiresServerCheckout(plan: BillingPlan): Boolean {
-        if (resolveCheckoutLane(PlatformInfo.platform, plan) !is CheckoutLane.Web) return false
         val binding = plan.storeBinding ?: return false
-        if (binding.provider in setOf("google_play", "app_store")) return false
-        return PayCraftContract.paymentLinks(
-            suiteConfig,
-            binding.provider,
-            plan.sku,
-            test = mode == Mode.Test,
-        ).isEmpty()
+        return requiresServerCheckout(plan, binding.provider)
     }
+
+    /**
+     * [requiresServerCheckout] for the provider the BUYER picked in "Choose how to pay".
+     *
+     * The primary-binding check above answered only for the provider `/config` bound first, so a Razorpay pick
+     * from the sheet went down the static-link path, found the empty link map a subscription plan always has,
+     * and failed with the generic "Couldn't start checkout with that provider" (Reels Downloader iOS,
+     * 2026-12-04). The question is per provider: whichever one is chosen, no static link means the server
+     * mints the page.
+     */
+    @PayCraftInternalApi
+    fun requiresServerCheckout(plan: BillingPlan, provider: String): Boolean {
+        if (resolveCheckoutLane(PlatformInfo.platform, plan) !is CheckoutLane.Web) return false
+        if (provider in NATIVE_STORES) return false
+        return PayCraftContract.paymentLinks(suiteConfig, provider, plan.sku, test = mode == Mode.Test).isEmpty()
+    }
+
+    /**
+     * The web providers that can charge [plan] in the currency the buyer is shown ([activeCurrency]): a payment
+     * link in it, a Stripe price / Razorpay plan for it, or the one `/config` bound for this platform. This is
+     * the "Choose how to pay" list — Razorpay plans exist only in INR, so a US buyer never sees Razorpay, and an
+     * Indian buyer sees Stripe and Razorpay. Native stores never appear; the picker is a web-lane surface.
+     */
+    @PayCraftInternalApi
+    fun providersForPlan(plan: BillingPlan): List<ProviderDto> {
+        val suite = suiteConfig ?: return emptyList()
+        val test = mode == Mode.Test
+        val currency = activeCurrency.uppercase()
+        val product = suite.products.firstOrNull { it.sku == plan.sku }
+        val chargeable = product?.let { PayCraftContract.chargeableCurrencies(it, test) }.orEmpty()
+        val bound = product?.storeBinding?.provider?.takeUnless { it in NATIVE_STORES }?.substringBefore('_')
+        return suite.providers.filter { p ->
+            p.provider !in NATIVE_STORES &&
+                (
+                    p.provider == bound ||
+                        PayCraftContract.paymentLinks(suite, p.provider, plan.sku, test).keys.any {
+                            it.equals(currency, true)
+                        } ||
+                        currency in chargeable[p.provider].orEmpty()
+                    )
+        }
+    }
+
+    private val NATIVE_STORES = setOf("google_play", "app_store")
+
+    /**
+     * Replaces the checkout-initiate call in tests: `(plan, email, provider) -> Result`. Null in production.
+     */
+    @PayCraftInternalApi
+    var serverCheckoutOverride: (suspend (BillingPlan, String?, String?) -> CheckoutInitiateClient.Result)? = null
 
     /**
      * Ask the server for a customer-specific checkout URL.
      *
      * [email] is required by the providers this serves — Razorpay binds an auth link to a contact —
-     * so a blank one is refused here rather than sent on to fail at the PSP.
+     * so a blank one is refused here rather than sent on to fail at the PSP. [provider] is the buyer's
+     * pick from "Choose how to pay"; null lets the server use the one bound for the buyer's currency.
      */
     @PayCraftInternalApi
-    suspend fun serverCheckoutUrl(plan: BillingPlan, email: String?): CheckoutInitiateClient.Result {
+    suspend fun serverCheckoutUrl(
+        plan: BillingPlan,
+        email: String?,
+        provider: String? = null,
+    ): CheckoutInitiateClient.Result =
+        serverCheckoutOverride?.invoke(plan, email, provider) ?: initiateServerCheckout(plan, email, provider)
+
+    private suspend fun initiateServerCheckout(
+        plan: BillingPlan,
+        email: String?,
+        provider: String?,
+    ): CheckoutInitiateClient.Result {
         val key = apiKey
             ?: return CheckoutInitiateClient.Result.Error("PayCraft is not initialized with an API key")
         if (email.isNullOrBlank()) {
@@ -1596,6 +1684,7 @@ object PayCraft {
                 offerId = offer.id,
                 deviceRef = deviceId,
                 attemptId = attemptId,
+                provider = provider,
             )
             if (withOffer !is CheckoutInitiateClient.Result.Rejected ||
                 !withOffer.message.contains("offer_not_usable")
@@ -1610,6 +1699,7 @@ object PayCraft {
             email = email,
             currency = plan.currency.takeIf { it.isNotBlank() },
             attemptId = attemptId,
+            provider = provider,
         )
     }
 
@@ -1687,7 +1777,7 @@ object PayCraft {
             is CheckoutLane.Web -> {
                 val baseUrl = requireConfig().provider.getCheckoutUrl(plan, email)
                 val url = appendCouponParam(baseUrl, appliedCoupons[plan.id]?.code)
-                PayCraftPlatform.openUrl(url)
+                openUrlReporting(url, plan.sku)
             }
             // NativePlay/NativeStoreKit/Misconfigured all delegate to the billing manager: it
             // purchases via the store lane, or (misconfigured product id) sets BillingState.Error
@@ -1716,7 +1806,7 @@ object PayCraft {
                 val adapter = SuiteProviderAdapter(provider)
                 val baseUrl = adapter.getCheckoutUrl(plan, email)
                 val url = appendCouponParam(baseUrl, appliedCoupons[plan.id]?.code)
-                PayCraftPlatform.openUrl(url)
+                openUrlReporting(url, plan.sku)
             }
             is CheckoutLane.NativePlay,
             is CheckoutLane.NativeStoreKit,
@@ -1818,7 +1908,7 @@ object PayCraft {
     fun manageSubscription(email: String? = null) {
         val url = resolveManageUrl(email)
         PayCraftLogger.onManageSubscription(mode = "cloud", url = url)
-        if (url != null) PayCraftPlatform.openUrl(url)
+        if (url != null) openUrlReporting(url)
     }
 
     /**
@@ -2258,5 +2348,11 @@ private class SuiteProviderAdapter(private val dto: ProviderDto?) : PaymentProvi
 }
 
 expect object PayCraftPlatform {
-    fun openUrl(url: String)
+    /**
+     * Open [url] in the system browser. [onResult] says whether the OS ACCEPTED the request — `false` is a
+     * refusal (iOS declining a deprecated call, no handler for the scheme, a blocked popup), and it is a
+     * failure the caller must surface: a buyer who tapped Continue and saw nothing has no other signal.
+     * A platform that cannot know (Android fires an Intent) reports `true` once the Intent was accepted.
+     */
+    fun openUrl(url: String, onResult: (Boolean) -> Unit = {})
 }

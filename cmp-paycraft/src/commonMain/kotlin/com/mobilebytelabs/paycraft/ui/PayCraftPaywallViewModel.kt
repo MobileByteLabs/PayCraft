@@ -3,7 +3,6 @@ package com.mobilebytelabs.paycraft.ui
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mobilebytelabs.paycraft.PayCraft
-import com.mobilebytelabs.paycraft.PayCraftPlatform
 import com.mobilebytelabs.paycraft.analytics.PayCraftFailure
 import com.mobilebytelabs.paycraft.analytics.PayCraftFailureStage
 import com.mobilebytelabs.paycraft.billing.CheckoutLane
@@ -31,6 +30,9 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 private const val TAG = "PayCraftPaywallViewModel"
+
+/** Error class of a checkout the OS would not open a page for — distinct from a provider or server refusal. */
+internal const val URL_OPEN_ERROR_CLASS = "url_open"
 
 internal class PayCraftPaywallViewModel(private val billingManager: BillingManager) : ViewModel() {
 
@@ -146,6 +148,7 @@ internal class PayCraftPaywallViewModel(private val billingManager: BillingManag
         observeBillingState()
         fetchTrialEligibility()
         observeCheckoutReturns()
+        observeUrlOpenRefusals()
     }
 
     /**
@@ -169,6 +172,36 @@ internal class PayCraftPaywallViewModel(private val billingManager: BillingManag
         code = code,
         rawMessage = message.orEmpty(),
     )
+
+    /**
+     * The OS refused to open a page the SDK asked for. A checkout link (`sku` set) fails the attempt under its
+     * own error class, so the dashboard can tell "the browser never opened" from a provider refusal; every
+     * refusal becomes a visible error — the sheet closing on a silent no-op is exactly what hid the iOS defect.
+     */
+    private fun observeUrlOpenRefusals() {
+        viewModelScope.launch {
+            PayCraft.urlOpenRefusals.collect { refused ->
+                logE(TAG) { "the OS refused to open a page (sku=${refused.sku})" }
+                if (refused.sku != null) {
+                    funnel.purchaseFailed(
+                        PayCraftFailure(
+                            PayCraftFailureStage.Sdk,
+                            errorClass = URL_OPEN_ERROR_CLASS,
+                            code = "os_refused",
+                            rawMessage = "the OS refused to open the payment page",
+                        ),
+                    )
+                }
+                val what = if (refused.sku != null) "the payment page" else "that link"
+                _state.update {
+                    it.copy(
+                        isSubmitting = false,
+                        errorMessage = "Couldn't open $what. Check that a browser is available and try again.",
+                    )
+                }
+            }
+        }
+    }
 
     /**
      * Server-derived trial eligibility (TR-006). Result flows into
@@ -379,20 +412,40 @@ internal class PayCraftPaywallViewModel(private val billingManager: BillingManag
     }
 
     private fun continueSubscribe(plan: BillingPlan, email: String, currentState: PayCraftPaywallState) {
-        // AutoSkipWhenSingle: show the web-provider picker only when 2+ providers are configured.
+        // AutoSkipWhenSingle: show the web-provider picker only when 2+ providers can take this purchase.
         // ANTI-STEERING (Payments policy): on Android for a digital product the pick is irrelevant —
         // checkout MUST go through Google Play Billing, never a web provider — so never surface the
-        // web-provider sheet there. PayCraft.checkout() routes Android+digital to the Play lane.
+        // web-provider sheet there. PayCraft.checkout() routes Android+digital to the Play lane. The same
+        // holds for any native-store lane: the picker is a web-lane surface.
+        //
+        // CURRENCY GATE: a provider that cannot charge the currency the buyer sees is not offered —
+        // PayCraft.providersForPlan keeps the ones with a link or a price/plan in it. Razorpay plans exist
+        // in INR only, so a US buyer sees Stripe alone (and, being single, no sheet), an Indian buyer both.
         val isAndroidDigital = PlatformInfo.platform.equals("android", ignoreCase = true) && plan.isDigital
-        val providers = currentState.suiteProviders
-        if (!isAndroidDigital && providers.size >= 2) {
+        val lane = resolveCheckoutLane(PlatformInfo.platform, plan)
+        val eligible = if (isAndroidDigital ||
+            lane !is CheckoutLane.Web
+        ) {
+            emptyList()
+        } else {
+            PayCraft.providersForPlan(plan)
+        }
+        if (eligible.size >= 2) {
+            _state.update { it.copy(providerSheetProviders = eligible) }
             dispatch(PayCraftPaywallAction.ShowProviderSheet(plan))
             return
         }
+        // Exactly one provider can take the buyer's currency: that is the pick, made for them — never the
+        // primary binding, which may be the provider the gate just removed.
+        if (eligible.size == 1 && currentState.suiteProviders.size >= 2) {
+            dispatch(PayCraftPaywallAction.CheckoutWithProvider(plan, eligible.single()))
+            return
+        }
+        val providers = currentState.suiteProviders
 
         _state.update { it.copy(isSubmitting = true, emailError = null) }
         if (email.isNotBlank()) billingManager.logIn(email)
-        funnel.checkoutStarted(plan, checkoutProviderFor(resolveCheckoutLane(PlatformInfo.platform, plan), providers))
+        funnel.checkoutStarted(plan, checkoutProviderFor(lane, providers))
 
         // SERVER-MINTED CHECKOUT.
         //
@@ -405,51 +458,7 @@ internal class PayCraftPaywallViewModel(private val billingManager: BillingManag
         // "no checkout URL for currency INR" and the buyer got nothing — while the plan id needed to
         // create the subscription sat in the very config the paywall had just rendered from.
         if (PayCraft.requiresServerCheckout(plan)) {
-            // `email` is the TEXT FIELD; `userEmail` is the address the SDK already knows for this
-            // subscriber. A tenant-authored paywall need not contain an email input at all — cappy's
-            // does not — so demanding the typed field asks for something the buyer has no way to
-            // give, which is a dead button wearing a helpful message. Prefer what was typed (a buyer
-            // correcting the address means it), fall back to who we know they are.
-            val checkoutEmail = email.ifBlank { currentState.userEmail.orEmpty().trim() }
-            if (checkoutEmail.isBlank()) {
-                // Razorpay needs a contact to bind the mandate to. Ask for it rather than sending a
-                // request that can only fail at the PSP.
-                _state.update {
-                    it.copy(
-                        isSubmitting = false,
-                        emailError = "Enter your email to start this subscription",
-                    )
-                }
-                return
-            }
-            viewModelScope.launch {
-                when (val r = PayCraft.serverCheckoutUrl(plan, checkoutEmail)) {
-                    is CheckoutInitiateClient.Result.Ok -> {
-                        PayCraftPlatform.openUrl(r.url)
-                        funnel.hostedCheckoutLaunched()
-                        _state.update { it.copy(isSubmitting = false) }
-                        _events.send(PayCraftPaywallEvent.CheckoutLaunched(url = r.url))
-                    }
-                    // The server's refusal is written for a human ("no Razorpay plan for currency
-                    // USD — this product has plans for INR"), so it reaches the buyer as-is instead
-                    // of being flattened into "please try again".
-                    is CheckoutInitiateClient.Result.Rejected -> {
-                        logE(TAG) { "checkout rejected for ${plan.sku}: ${r.message}" }
-                        funnel.purchaseFailed(checkoutFailure("checkout_rejected", r.message))
-                        _state.update { it.copy(isSubmitting = false, errorMessage = r.message) }
-                    }
-                    is CheckoutInitiateClient.Result.Error -> {
-                        logE(TAG) { "checkout error for ${plan.sku}: ${r.message}" }
-                        funnel.purchaseFailed(checkoutFailure("checkout_error", r.message))
-                        _state.update {
-                            it.copy(
-                                isSubmitting = false,
-                                errorMessage = "Couldn't start checkout. Please try again or contact support.",
-                            )
-                        }
-                    }
-                }
-            }
+            startServerCheckout(plan, email, provider = null)
             return
         }
         // A missing/misconfigured checkout URL (no payment link for this plan+mode
@@ -471,16 +480,71 @@ internal class PayCraftPaywallViewModel(private val billingManager: BillingManag
         if (resolveCheckoutLane(PlatformInfo.platform, plan) is CheckoutLane.Web) funnel.hostedCheckoutLaunched()
         // Browser launches asynchronously — reset isSubmitting immediately so the
         // Continue button is interactive again when the user returns to the app.
-        // (PayCraftPlatform.openUrl returns immediately after firing the Intent;
-        // there's no completion callback to await.)
+        // (A refusal arrives later through PayCraft.urlOpenRefusals and sets the error then.)
         _state.update { it.copy(isSubmitting = false) }
         viewModelScope.launch {
             _events.send(PayCraftPaywallEvent.CheckoutLaunched(url = plan.id))
         }
     }
 
+    /**
+     * The one server-minted checkout, for the primary binding ([provider] null) and for a provider picked in
+     * "Choose how to pay" alike — both resolve the email the same way and show the server's refusal as-is.
+     */
+    private fun startServerCheckout(plan: BillingPlan, typedEmail: String, provider: String?) {
+        // `typedEmail` is the TEXT FIELD; `userEmail` is the address the SDK already knows for this
+        // subscriber. A tenant-authored paywall need not contain an email input at all — cappy's
+        // does not — so demanding the typed field asks for something the buyer has no way to
+        // give, which is a dead button wearing a helpful message. Prefer what was typed (a buyer
+        // correcting the address means it), fall back to who we know they are.
+        val checkoutEmail = typedEmail.ifBlank { _state.value.userEmail.orEmpty().trim() }
+        if (checkoutEmail.isBlank()) {
+            // Razorpay needs a contact to bind the mandate to. Ask for it rather than sending a
+            // request that can only fail at the PSP.
+            _state.update {
+                it.copy(
+                    isSubmitting = false,
+                    emailError = "Enter your email to start this subscription",
+                )
+            }
+            return
+        }
+        viewModelScope.launch {
+            when (val r = PayCraft.serverCheckoutUrl(plan, checkoutEmail, provider)) {
+                is CheckoutInitiateClient.Result.Ok -> {
+                    PayCraft.openUrlReporting(r.url, plan.sku)
+                    funnel.hostedCheckoutLaunched()
+                    _state.update { it.copy(isSubmitting = false) }
+                    _events.send(PayCraftPaywallEvent.CheckoutLaunched(url = r.url))
+                }
+                // The server's refusal is written for a human ("no Razorpay plan for currency
+                // USD — this product has plans for INR"), so it reaches the buyer as-is instead
+                // of being flattened into "please try again".
+                is CheckoutInitiateClient.Result.Rejected -> {
+                    logE(TAG) { "checkout rejected for ${plan.sku}: ${r.message}" }
+                    funnel.purchaseFailed(checkoutFailure("checkout_rejected", r.message))
+                    _state.update { it.copy(isSubmitting = false, errorMessage = r.message) }
+                }
+                is CheckoutInitiateClient.Result.Error -> {
+                    logE(TAG) { "checkout error for ${plan.sku}: ${r.message}" }
+                    funnel.purchaseFailed(checkoutFailure("checkout_error", r.message))
+                    _state.update {
+                        it.copy(
+                            isSubmitting = false,
+                            errorMessage = "Couldn't start checkout. Please try again or contact support.",
+                        )
+                    }
+                }
+            }
+        }
+    }
+
     private fun onShowProviderSheet(action: PayCraftPaywallAction.ShowProviderSheet) {
-        _state.update { it.copy(providerSheetTarget = action.plan) }
+        _state.update { current ->
+            // Dispatched directly (a host, a test) without the gate having run: offer every web provider.
+            val sheet = current.providerSheetProviders.ifEmpty { current.suiteProviders }
+            current.copy(providerSheetTarget = action.plan, providerSheetProviders = sheet)
+        }
         funnel.providerSheetShown(action.plan)
     }
 
@@ -495,6 +559,12 @@ internal class PayCraftPaywallViewModel(private val billingManager: BillingManag
         if (email.isNotBlank()) billingManager.logIn(email)
         funnel.providerChosen(action.plan, action.provider.provider)
         funnel.checkoutStarted(action.plan, action.provider.provider)
+        // The picked provider has no static link for this plan (a Razorpay subscription never does): the
+        // server mints the page — the SAME path the primary binding takes, not a second one.
+        if (PayCraft.requiresServerCheckout(action.plan, action.provider.provider)) {
+            startServerCheckout(action.plan, email, action.provider.provider)
+            return
+        }
         try {
             PayCraft.checkoutWithProvider(action.plan, action.provider, email.ifBlank { null })
         } catch (t: Throwable) {

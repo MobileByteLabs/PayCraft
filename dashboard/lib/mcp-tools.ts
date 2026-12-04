@@ -185,7 +185,9 @@ export const MCP_TOOLS: McpTool[] = [
     description:
       "Whether every payment provider can transact, live and in test. Rows that need human work " +
       "carry ordered manual_steps — Google Play and App Store test mode cannot be enabled through " +
-      "any API and turn green only after a real sandbox purchase. Start here when asked 'can we " +
+      "any API and turn green only after a real sandbox purchase. paywall_gaps lists active products " +
+      "the PUBLISHED paywall tree has no package card for — sellable and invisible; fix with " +
+      "paycraft_paywall_save_workflow + paycraft_paywall_publish. Start here when asked 'can we " +
       "test payments yet'. Requires scope readiness:read.",
     inputSchema: obj({ ...TENANT }),
     invoke: (_a, auth, origin) => call(readinessGET, "GET", "/api/v1/readiness", auth, origin),

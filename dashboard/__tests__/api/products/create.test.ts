@@ -150,6 +150,33 @@ beforeEach(() => {
 
 // ---- Tests ---------------------------------------------------------------
 
+describe("POST /api/products — paywall coverage (migration 234)", () => {
+  it("flags a product the PUBLISHED paywall tree has no package card for, by its role", async () => {
+    // Reels Downloader's weekly plan: active, synced everywhere, and on no paywall — the create response is
+    // where the operator learns it, before leaving the form.
+    const gap = {
+      product_id: "new-product-id",
+      sku: "pro-weekly",
+      display_name: "Pro Weekly",
+      interval: "week",
+      role_identifier: "$rc_weekly",
+      reason: "pro-weekly is sellable but not on your paywall — the published tree has no $rc_weekly package card.",
+    }
+    supabaseRpc.mockImplementation((fn: string, args: any) => {
+      supabaseRpcCalls.push({ fn, args })
+      if (fn === "tenant_products_upsert") return Promise.resolve({ data: "new-product-id", error: null })
+      // Another gap for another product must not be pinned on the one just created.
+      if (fn === "tenant_paywall_coverage") return Promise.resolve({ data: [{ ...gap, product_id: "other" }, gap], error: null })
+      return Promise.resolve({ data: null, error: null })
+    })
+    const res = await POST(makeReq({ display_name: "Pro Weekly", sku: "pro-weekly", type: "subscription", interval: "week" }))
+    expect(res.status).toBe(200)
+    expect((await res.json()).paywall_gap).toEqual(gap)
+    const coverageCall = supabaseRpcCalls.find((c) => c.fn === "tenant_paywall_coverage")
+    expect(coverageCall!.args).toEqual({ p_tenant_id: "tenant-abc" })
+  })
+})
+
 describe("POST /api/products — happy path", () => {
   it("upserts product + invokes Stripe sync + persists payment_links via RPC", async () => {
     const body = {
@@ -173,6 +200,8 @@ describe("POST /api/products — happy path", () => {
         razorpay: { status: "ok" },
         cashfree: { status: "ok" },
       },
+      // The published paywall renders this product (no coverage row for it): nothing to flag.
+      paywall_gap: null,
     })
 
     // Upsert was called with tenant_id stamped + pricing_rows stripped.

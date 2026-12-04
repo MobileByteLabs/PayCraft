@@ -2,6 +2,32 @@
 
 ## Unreleased
 
+- **(3.0.20) Stripe checkout opens on iOS again.** Tapping Stripe from the paywall on iOS closed the sheet and did
+  nothing — no browser, no error, no attempt recorded — because the SDK called the deprecated
+  `UIApplication.openURL(_:)`, which current iOS refuses ("BUG IN CLIENT OF UIKIT … Force returning false"). The SDK
+  now calls `open(_:options:completionHandler:)` on the main thread and READS the answer: a refused open shows
+  "Couldn't open the payment page" and records a failed attempt under its own error class (`url_open` /
+  `os_refused`), so a silent no-op can no longer look like a launched checkout. Every browser-bound link (checkout,
+  Manage subscription, support mail) reports the same way on every platform; `PayCraftPlatform.openUrl` gains an
+  optional result callback. Reproduced on Reels Downloader 2026-12-04 (zero Stripe attempts since late November).
+- **(3.0.20) Razorpay from "Choose how to pay" works, and the sheet offers only providers that can charge you.**
+  Picking Razorpay from the provider sheet always failed with "Couldn't start checkout with that provider": a
+  Razorpay subscription has no reusable link by design, and the sheet's path was link-only. A picked provider with
+  no static link now takes the same server-minted checkout the primary binding takes (`checkout-initiate`, the
+  buyer's typed email, else the known account email, else a prompt for one) and shows the server's refusal as
+  written. The sheet hides a provider with neither a payment link nor a Stripe price / Razorpay plan in the
+  buyer's currency — Razorpay plans exist in INR only, so a US buyer sees Stripe alone (no sheet, AutoSkipWhenSingle)
+  and an Indian buyer sees Stripe and Razorpay. `ProductDto` now carries the per-currency price / plan id maps
+  `/config` already served. Android digital purchases are unchanged: never a sheet, always Play Billing.
+- **(3.0.20) A plan the paywall can't show is flagged (migration 234).** Reels Downloader's weekly plan was active
+  and synced to Stripe, Razorpay and Google Play, yet no paywall showed it: the product had no package in the
+  default offering, and the published tree had no `$rc_weekly` card. New subscription / lifetime products are now
+  packaged at insert (and the rows created since migration 151 are backfilled), and `tenant_paywall_coverage`
+  lists active products the PUBLISHED tree has no package card for. It is reported in `/api/v1/readiness`
+  (`paywall_gaps`), as a banner on the Paywall page ("pro-weekly is sellable but not on your paywall"), and in the
+  product-create response — the form says so before leaving. The product form can now create weekly plans.
+  Tests: `supabase/tests/234_paywall_coverage_test.sql`, `__tests__/lib/paywall-coverage.test.ts`.
+
 - **Every paywall event says which release it came from.** Each event now carries the app's version name
   (`app_version`), build number (`app_build`) and OS version (`os_version`). Your app's analytics get them as
   event params, and PayCraft's dashboard uses them to compare releases side by side. Android and iOS read them

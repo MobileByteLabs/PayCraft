@@ -31,6 +31,11 @@ data class PayCraftPaywallState(
     /** Non-null while the provider-picker bottom sheet is open; carries the plan the user tapped. */
     val providerSheetTarget: BillingPlan? = null,
     /**
+     * What the picker offers for [providerSheetTarget]: [suiteProviders] minus the ones that cannot charge the
+     * buyer's currency (`PayCraft.providersForPlan`). Empty until a Subscribe runs the gate.
+     */
+    val providerSheetProviders: List<ProviderDto> = emptyList(),
+    /**
      * Server-derived trial eligibility. Defaults to `true` (optimistic — suppress
      * the trial CTA only after the server explicitly says the user is ineligible,
      * never block first-time users behind a network roundtrip). The ViewModel
