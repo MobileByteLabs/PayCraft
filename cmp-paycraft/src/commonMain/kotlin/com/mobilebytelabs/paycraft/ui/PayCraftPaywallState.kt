@@ -36,6 +36,12 @@ data class PayCraftPaywallState(
      */
     val providerSheetProviders: List<ProviderDto> = emptyList(),
     /**
+     * Non-null while the paywall asks for an email a server-minted checkout needs (a Razorpay subscription binds
+     * its mandate to a contact) and neither a typed nor a known address exists — a tenant-authored tree need not
+     * carry an email field, so the SDK asks here rather than failing with a message nobody can act on.
+     */
+    val checkoutEmailPrompt: CheckoutEmailPrompt? = null,
+    /**
      * Server-derived trial eligibility. Defaults to `true` (optimistic — suppress
      * the trial CTA only after the server explicitly says the user is ineligible,
      * never block first-time users behind a network roundtrip). The ViewModel
@@ -55,3 +61,6 @@ data class PayCraftPaywallState(
     fun isPlanActive(plan: BillingPlan): Boolean = isPremium && plan.rank == currentPlanRank
     fun canUpgrade(plan: BillingPlan): Boolean = !isPremium || plan.rank > currentPlanRank
 }
+
+/** The checkout waiting on an email: the plan, and the provider the buyer picked (null = the primary binding). */
+data class CheckoutEmailPrompt(val plan: BillingPlan, val provider: String?)

@@ -320,6 +320,9 @@ internal class PayCraftPaywallViewModel(private val billingManager: BillingManag
             is PayCraftPaywallAction.Subscribe -> onSubscribe()
             is PayCraftPaywallAction.ShowProviderSheet -> onShowProviderSheet(action)
             is PayCraftPaywallAction.DismissProviderSheet -> onDismissProviderSheet()
+            is PayCraftPaywallAction.SubmitCheckoutEmail -> onSubmitCheckoutEmail(action.email)
+            is PayCraftPaywallAction.DismissCheckoutEmailPrompt ->
+                _state.update { it.copy(checkoutEmailPrompt = null, emailError = null, isSubmitting = false) }
             is PayCraftPaywallAction.CheckoutWithProvider -> onCheckoutWithProvider(action)
             is PayCraftPaywallAction.ManageSubscription -> onManageSubscription()
             is PayCraftPaywallAction.LogIn -> onLogIn()
@@ -499,16 +502,19 @@ internal class PayCraftPaywallViewModel(private val billingManager: BillingManag
         // correcting the address means it), fall back to who we know they are.
         val checkoutEmail = typedEmail.ifBlank { _state.value.userEmail.orEmpty().trim() }
         if (checkoutEmail.isBlank()) {
-            // Razorpay needs a contact to bind the mandate to. Ask for it rather than sending a
-            // request that can only fail at the PSP.
+            // Razorpay needs a contact to bind the mandate to. ASK for it — a tree without an email field (Reels
+            // Downloader's) left the old "Enter your email" message with nothing to type into — rather than
+            // sending a request that can only fail at the PSP.
             _state.update {
                 it.copy(
                     isSubmitting = false,
-                    emailError = "Enter your email to start this subscription",
+                    emailError = null,
+                    checkoutEmailPrompt = CheckoutEmailPrompt(plan, provider),
                 )
             }
             return
         }
+        _state.update { it.copy(checkoutEmailPrompt = null) }
         viewModelScope.launch {
             when (val r = PayCraft.serverCheckoutUrl(plan, checkoutEmail, provider)) {
                 is CheckoutInitiateClient.Result.Ok -> {
@@ -537,6 +543,20 @@ internal class PayCraftPaywallViewModel(private val billingManager: BillingManag
                 }
             }
         }
+    }
+
+    /** The email the prompt collected: validated, remembered as the typed address, and the checkout resumed. */
+    private fun onSubmitCheckoutEmail(email: String) {
+        val prompt = _state.value.checkoutEmailPrompt ?: return
+        val typed = email.trim()
+        _state.update { it.copy(email = typed) }
+        if (!_state.value.isEmailValid) {
+            _state.update { it.copy(emailError = "Please enter a valid email address") }
+            return
+        }
+        billingManager.logIn(typed)
+        _state.update { it.copy(isSubmitting = true, emailError = null) }
+        startServerCheckout(prompt.plan, typed, prompt.provider)
     }
 
     private fun onShowProviderSheet(action: PayCraftPaywallAction.ShowProviderSheet) {

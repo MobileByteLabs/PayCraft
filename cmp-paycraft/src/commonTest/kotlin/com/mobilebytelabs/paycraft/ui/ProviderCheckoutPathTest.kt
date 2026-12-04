@@ -205,12 +205,39 @@ class ProviderCheckoutPathTest {
         val v = vm(billing)
         v.onShown()
         v.dispatch(PayCraftPaywallAction.CheckoutWithProvider(plan, razorpay))
-        assertEquals("Enter your email to start this subscription", v.state.value.emailError)
+        // A tree without an email field (Reels Downloader's) gets a PROMPT, not a message with nothing to type into.
+        assertEquals(CheckoutEmailPrompt(plan, "razorpay"), v.state.value.checkoutEmailPrompt)
+        assertFalse(v.state.value.isSubmitting)
         assertEquals("unset", email, "no request without a contact to bind the mandate to")
 
+        // A bad address keeps the prompt open with a validation message; a good one resumes THIS checkout.
+        v.dispatch(PayCraftPaywallAction.SubmitCheckoutEmail("not-an-email"))
+        assertEquals("Please enter a valid email address", v.state.value.emailError)
+        assertEquals("unset", email)
+        v.dispatch(PayCraftPaywallAction.SubmitCheckoutEmail("typed@x.test"))
+        assertEquals("typed@x.test", email)
+        assertNull(v.state.value.checkoutEmailPrompt)
+        assertEquals(listOf("https://rzp.io/i/known"), opened)
+
+        // Once the SDK knows the account, nothing is asked.
+        email = "unset"
         billing.emitEmail("known@x.test")
+        v.dispatch(PayCraftPaywallAction.UpdateEmail(""))
         v.dispatch(PayCraftPaywallAction.CheckoutWithProvider(plan, razorpay))
         assertEquals("known@x.test", email)
+        assertNull(v.state.value.checkoutEmailPrompt)
+    }
+
+    @Test fun cancelling_the_email_prompt_leaves_the_paywall_idle() {
+        boot("INR")
+        PayCraft.serverCheckoutOverride = { _, _, _ -> error("never asked") }
+        val v = vm()
+        v.onShown()
+        v.dispatch(PayCraftPaywallAction.CheckoutWithProvider(plan, razorpay))
+        v.dispatch(PayCraftPaywallAction.DismissCheckoutEmailPrompt)
+        assertNull(v.state.value.checkoutEmailPrompt)
+        assertFalse(v.state.value.isSubmitting)
+        assertNull(v.state.value.errorMessage)
     }
 
     @Test fun stripe_from_the_sheet_still_opens_its_link_directly() {
