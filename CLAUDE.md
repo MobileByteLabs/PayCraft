@@ -244,8 +244,12 @@ tiers; `__tests__/lib/sku.test.ts` fails if the mirror drifts from the migration
   `PayCraftContract.chargeableCurrencies(ProductDto, test)`), or the one `/config` bound. One eligible → no sheet, checkout
   with that provider; a picked provider with no static link → `PayCraft.serverCheckoutUrl(plan, email, provider)`
   (the SAME server-minted path as the primary binding; `checkout-initiate` receives `provider`). Test seam:
-  `PayCraft.serverCheckoutOverride`. Android digital never shows the sheet (anti-steering unchanged).
-  Tests: `ProviderCheckoutPathTest`, `ChargeableCurrenciesDtoTest`.
+  `PayCraft.serverCheckoutOverride`. Android digital never shows the sheet (anti-steering unchanged). A binding's
+  `provider` is a METHOD (`stripe_card`); `providerIdFor` maps it to the configured provider before any link lookup.
+  Tests: `ProviderCheckoutPathTest`, `ChargeableCurrenciesDtoTest`. **Attempts for the web lane** are opened by the
+  `events` function from `paycraft_checkout_start` and closed by `paycraft_purchase_fail`
+  (`_shared/payment-attempts.ts#syncAttemptFromFunnelEvent`, `__tests__/funnel-attempts.test.ts`). **Sample app
+  (iOS)** launch args: `paycraft_api_key`, `paycraft_locale`, `paycraft_break_links=1`.
 - **Paywall coverage (234):** a subscription / lifetime product is packaged into the current offering at insert
   (`tenant_products_default_package` trigger, `tenant_products_assign_package`; 151's mapping). `tenant_paywall_coverage(tenant)`
   lists active products whose role has no `package` node in `published_workflow` — served as `/api/v1/readiness`

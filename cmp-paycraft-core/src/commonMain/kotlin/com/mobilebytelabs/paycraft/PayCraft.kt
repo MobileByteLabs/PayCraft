@@ -1596,8 +1596,18 @@ object PayCraft {
     @PayCraftInternalApi
     fun requiresServerCheckout(plan: BillingPlan): Boolean {
         val binding = plan.storeBinding ?: return false
-        return requiresServerCheckout(plan, binding.provider)
+        return requiresServerCheckout(plan, providerIdFor(binding.provider))
     }
+
+    /**
+     * A `store_binding` names the routing METHOD (`stripe_card`, `razorpay_upi`); payment links are keyed by the
+     * PROVIDER (`stripe`, `razorpay`). Looking the method up as a provider found no links for every Stripe-bound
+     * product, which sent a plan WITH a payment link to the server lane — and, on a tree without an email field,
+     * to an email prompt — instead of opening the link (PayCraft sample on iOS, 2026-12-04).
+     */
+    private fun providerIdFor(method: String): String =
+        suiteConfig?.providers?.firstOrNull { method == it.provider || method.startsWith("${it.provider}_") }?.provider
+            ?: method
 
     /**
      * [requiresServerCheckout] for the provider the BUYER picked in "Choose how to pay".
@@ -1628,7 +1638,7 @@ object PayCraft {
         val currency = activeCurrency.uppercase()
         val product = suite.products.firstOrNull { it.sku == plan.sku }
         val chargeable = product?.let { PayCraftContract.chargeableCurrencies(it, test) }.orEmpty()
-        val bound = product?.storeBinding?.provider?.takeUnless { it in NATIVE_STORES }?.substringBefore('_')
+        val bound = product?.storeBinding?.provider?.takeUnless { it in NATIVE_STORES }?.let(::providerIdFor)
         return suite.providers.filter { p ->
             p.provider !in NATIVE_STORES &&
                 (

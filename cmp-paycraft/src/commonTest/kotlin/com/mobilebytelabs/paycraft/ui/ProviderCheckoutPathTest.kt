@@ -121,6 +121,14 @@ class ProviderCheckoutPathTest {
         assertFalse(PayCraft.requiresServerCheckout(plan, "stripe"))
     }
 
+    @Test fun a_binding_naming_the_method_stripe_card_resolves_to_the_stripe_links() {
+        // `/config` binds by METHOD (`stripe_card`); links are keyed by PROVIDER (`stripe`). The primary path must
+        // open the link, not ask the server (and the buyer for an email) because "stripe_card" has no links.
+        boot("USD")
+        assertEquals("stripe_card", plan.storeBinding?.provider)
+        assertFalse(PayCraft.requiresServerCheckout(plan))
+    }
+
     @Test fun one_eligible_provider_skips_the_sheet_and_checks_out_with_that_provider() {
         boot("USD")
         val v = vm()
