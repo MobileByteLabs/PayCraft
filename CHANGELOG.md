@@ -9,7 +9,10 @@
   "Couldn't open the payment page" and records a failed attempt under its own error class (`url_open` /
   `os_refused`), so a silent no-op can no longer look like a launched checkout. Every browser-bound link (checkout,
   Manage subscription, support mail) reports the same way on every platform; `PayCraftPlatform.openUrl` gains an
-  optional result callback. Reproduced on Reels Downloader 2026-12-04 (zero Stripe attempts since late November).
+  optional result callback. The event queue is also flushed the moment a browser hand-off begins: iOS suspends the
+  app before the 5-second flush timer fires, so a `checkout_start` emitted right before a payment link opened was
+  lost — which is why even a working Stripe checkout left no attempt behind. Reproduced on Reels Downloader
+  2026-12-04 (zero Stripe attempts since late November).
 - **(3.0.20) Razorpay from "Choose how to pay" works, and the sheet offers only providers that can charge you.**
   Picking Razorpay from the provider sheet always failed with "Couldn't start checkout with that provider": a
   Razorpay subscription has no reusable link by design, and the sheet's path was link-only. A picked provider with

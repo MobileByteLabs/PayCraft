@@ -235,8 +235,10 @@ tiers; `__tests__/lib/sku.test.ts` fails if the mirror drifts from the migration
   → `PayCraftPlatform.openUrl(url, onResult)`; a refusal is published on `PayCraft.urlOpenRefusals` and the paywall
   shows an error + fails the attempt (error class `url_open` / `os_refused`). iOS uses
   `UIApplication.open(_:options:completionHandler:)` on the main thread — the deprecated `openURL(_:)` is refused by
-  current iOS ("Force returning false") and silently killed every Stripe checkout. Never call `PayCraftPlatform.openUrl`
-  from a checkout path directly. Test seam: `PayCraft.urlOpener`. Tests: `UrlOpenRefusedTest`.
+  current iOS ("Force returning false") and silently killed every Stripe checkout. `openUrlReporting` also flushes the
+  analytics queue first — the browser suspends the app before the 5 s flush timer, so an unflushed `checkout_start`
+  was lost on every immediate hand-off. Never call `PayCraftPlatform.openUrl` from a checkout path directly.
+  Test seam: `PayCraft.urlOpener`. Tests: `UrlOpenRefusedTest`.
 - **"Choose how to pay" (SDK 3.0.20):** the sheet lists `PayCraft.providersForPlan(plan)` — web providers with a payment
   link OR a Stripe price / Razorpay plan in `PayCraft.activeCurrency` (`ProductDto` now carries the per-currency id maps;
   `PayCraftContract.chargeableCurrencies(ProductDto, test)`), or the one `/config` bound. One eligible → no sheet, checkout

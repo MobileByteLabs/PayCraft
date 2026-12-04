@@ -298,6 +298,11 @@ object PayCraft {
     /** Open [url] in the browser and publish a refusal on [urlOpenRefusals]. Every browser-bound link uses this. */
     @PayCraftInternalApi
     fun openUrlReporting(url: String, sku: String? = null) {
+        // Send what is queued NOW. The browser takes the foreground at once and iOS suspends this app before the
+        // 5 s flush timer can fire; a queue persists only after a flush, so the `checkout_start` emitted a moment
+        // ago was lost whenever the hand-off was immediate (a Stripe payment link). Razorpay was reported because
+        // its server round-trip kept the app awake past the timer — measured on the simulator, 2026-12-04.
+        applicationScope.launch { runCatching { analytics.flush() } }
         urlOpener(url) { opened ->
             if (!opened) {
                 PayCraftLogger.onError("openUrl", "the OS refused to open the page for ${sku ?: "a link"}")
