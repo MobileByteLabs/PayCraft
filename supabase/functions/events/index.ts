@@ -43,9 +43,11 @@ import {
   attemptBestEffort,
   type AttemptFailure,
   type AttemptStage,
+  type FunnelAttemptEvent,
   normaliseAttemptId,
   sanitiseCode,
   sanitiseMessage,
+  syncAttemptFromFunnelEvent,
 } from "../_shared/payment-attempts.ts"
 
 const MAX_BYTES = 32_768
@@ -146,7 +148,7 @@ serve(async (req: Request): Promise<Response> => {
   const now = Date.now()
   const rows = []
   // The attempt timeline rows these events produce — beside, not inside, the paywall_events rows.
-  const timeline: Array<{ attemptId: string; event: string; failure: AttemptFailure | null; at: string }> = []
+  const timeline: FunnelAttemptEvent[] = []
   for (const e of body.events) {
     const name = str(e?.name, 40)
     if (!name || !EVENT_CATALOG.has(name)) return json(400, { error: "unknown_event", name: e?.name ?? null })
@@ -179,7 +181,16 @@ serve(async (req: Request): Promise<Response> => {
       ...releaseDims(e as Record<string, unknown>, body as Record<string, unknown>),
       occurred_at: new Date(at).toISOString(),
     })
-    if (attemptId) timeline.push({ attemptId, event: name, failure, at: new Date(at).toISOString() })
+    if (attemptId) {
+      timeline.push({
+        attemptId,
+        event: name,
+        provider: str(e.provider, 40),
+        sku: str(e.sku, 100),
+        failure,
+        at: new Date(at).toISOString(),
+      })
+    }
   }
   if (rows.length === 0) return json(202, { stored: 0 })
 
@@ -205,6 +216,14 @@ serve(async (req: Request): Promise<Response> => {
   // request promised; a timeline write that fails is logged and the batch still counts as stored (a retry
   // would duplicate the funnel rows).
   if (timeline.length) {
+    // The web lane's attempt ROW follows the funnel (a payment-link checkout has no server call that could open
+    // it): checkout_start opens, purchase_fail closes. Identity is the buyer hash when the device is signed in,
+    // else the device — the same key record_store_attempt uses for an anonymous store buyer.
+    const who = userRef ?? deviceRef
+    for (const t of timeline) {
+      await attemptBestEffort(`events attempt ${t.attemptId} ${t.event}`, () =>
+        syncAttemptFromFunnelEvent(supabase, tenantId, mode, who, t))
+    }
     await attemptBestEffort(`events timeline (${timeline.length} rows)`, () =>
       appendEvents(supabase, tenantId, timeline.map((t) => ({
         attemptId: t.attemptId,

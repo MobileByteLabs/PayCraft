@@ -22,6 +22,11 @@ object PayCraftTestTags {
     const val BILLING_ISSUE = "paycraft_billing_issue"
     const val BILLING_ISSUE_CTA = "paycraft_billing_issue_cta"
 
+    /** The email prompt a server-minted checkout opens when no address is known. */
+    const val CHECKOUT_EMAIL_PROMPT = "paycraft_checkout_email_prompt"
+    const val CHECKOUT_EMAIL_FIELD = "paycraft_checkout_email_field"
+    const val CHECKOUT_EMAIL_SUBMIT = "paycraft_checkout_email_submit"
+
     // Plan selection
     const val PLAN_SELECTOR_ROW = "paycraft_plan_selector_row"
     const val PLAN_CARD_PREFIX = "paycraft_plan_card_" // append plan.id

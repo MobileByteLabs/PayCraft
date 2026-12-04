@@ -231,6 +231,31 @@ tiers; `__tests__/lib/sku.test.ts` fails if the mirror drifts from the migration
   status-only Stripe event now keeps the row's plan (`subscription-handler.ts`) — it used to write product "unknown".
   Tests: `__tests__/billing-issues.test.ts`, `supabase/tests/233_billing_issues_test.sql`, `BillingIssueStateTest.kt`,
   `PaywallStateMatrixTest.billing_issue_render` (golden `paywall_billing_issue.png`).
+- **Opening a URL reports its result (SDK 3.0.20):** every browser-bound link goes through `PayCraft.openUrlReporting`
+  → `PayCraftPlatform.openUrl(url, onResult)`; a refusal is published on `PayCraft.urlOpenRefusals` and the paywall
+  shows an error + fails the attempt (error class `url_open` / `os_refused`). iOS uses
+  `UIApplication.open(_:options:completionHandler:)` on the main thread — the deprecated `openURL(_:)` is refused by
+  current iOS ("Force returning false") and silently killed every Stripe checkout. `openUrlReporting` also flushes the
+  analytics queue first — the browser suspends the app before the 5 s flush timer, so an unflushed `checkout_start`
+  was lost on every immediate hand-off. Never call `PayCraftPlatform.openUrl` from a checkout path directly.
+  Test seam: `PayCraft.urlOpener`. Tests: `UrlOpenRefusedTest`.
+- **"Choose how to pay" (SDK 3.0.20):** the sheet lists `PayCraft.providersForPlan(plan)` — web providers with a payment
+  link OR a Stripe price / Razorpay plan in `PayCraft.activeCurrency` (`ProductDto` now carries the per-currency id maps;
+  `PayCraftContract.chargeableCurrencies(ProductDto, test)`), or the one `/config` bound. One eligible → no sheet, checkout
+  with that provider; a picked provider with no static link → `PayCraft.serverCheckoutUrl(plan, email, provider)`
+  (the SAME server-minted path as the primary binding; `checkout-initiate` receives `provider`). Test seam:
+  `PayCraft.serverCheckoutOverride`. Android digital never shows the sheet (anti-steering unchanged). A binding's
+  `provider` is a METHOD (`stripe_card`); `providerIdFor` maps it to the configured provider before any link lookup.
+  Tests: `ProviderCheckoutPathTest`, `ChargeableCurrenciesDtoTest`. **Attempts for the web lane** are opened by the
+  `events` function from `paycraft_checkout_start` and closed by `paycraft_purchase_fail`
+  (`_shared/payment-attempts.ts#syncAttemptFromFunnelEvent`, `__tests__/funnel-attempts.test.ts`). **Sample app
+  (iOS)** launch args: `paycraft_api_key`, `paycraft_locale`, `paycraft_break_links=1`.
+- **Paywall coverage (234):** a subscription / lifetime product is packaged into the current offering at insert
+  (`tenant_products_default_package` trigger, `tenant_products_assign_package`; 151's mapping). `tenant_paywall_coverage(tenant)`
+  lists active products whose role has no `package` node in `published_workflow` — served as `/api/v1/readiness`
+  `paywall_gaps`, the Paywall page banner, and `POST /api/products` `paywall_gap` (the form shows it before leaving).
+  `dashboard/lib/paywall-coverage.ts`. Tests: `supabase/tests/234_paywall_coverage_test.sql`,
+  `__tests__/lib/paywall-coverage.test.ts`, `__tests__/api/products/create.test.ts`.
 - **planSwitch:** `winback` moves an Android offer to a plan the coupon covers (`pickOfferPlan`) only when the app sends
   `planSwitch: true` (app SDK ≥ 3.0.17, which follows the returned `sku`); an older app on a plan without the coupon's
   Play offer gets no offer — its Play client would drop the foreign offer id and charge full price.

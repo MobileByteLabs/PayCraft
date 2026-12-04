@@ -1,6 +1,7 @@
 package com.mobilebytelabs.paycraft.platform
 
 import platform.Foundation.NSBundle
+import platform.Foundation.NSFileManager
 import platform.Foundation.NSLocale
 import platform.Foundation.countryCode
 import platform.Foundation.currentLocale
@@ -36,7 +37,14 @@ actual object PlatformInfo {
         get() = runCatching {
             val hasProfile = NSBundle.mainBundle
                 .pathForResource("embedded", ofType = "mobileprovision") != null
-            val receipt = NSBundle.mainBundle.appStoreReceiptURL?.lastPathComponent
+            // The receipt URL is a PATH the system always answers; the file behind it exists only once the
+            // store (or sandbox) issued a receipt. A simulator or a sideloaded debug build has the path
+            // `…/receipt` and no file, and was read as an App Store build — so every simulator run resolved
+            // LIVE mode, used live keys and live payment links, and reported `mode=live` events (2026-12-04).
+            val receiptUrl = NSBundle.mainBundle.appStoreReceiptURL
+            val receiptPath = receiptUrl?.path
+            val receiptExists = receiptPath != null && NSFileManager.defaultManager.fileExistsAtPath(receiptPath)
+            val receipt = receiptUrl?.lastPathComponent?.takeIf { receiptExists }
             when {
                 hasProfile -> BuildKind.Debug to "ios:embedded-provisioning-profile"
                 receipt == "sandboxReceipt" -> BuildKind.Debug to "ios:sandbox-receipt"

@@ -19,6 +19,11 @@ sealed interface PayCraftPaywallAction {
 
     /** User selected [provider] in the sheet; proceed to checkout for [plan]. */
     data class CheckoutWithProvider(val plan: BillingPlan, val provider: ProviderDto) : PayCraftPaywallAction
+
+    /** The buyer typed the email a server-minted checkout asked for ([PayCraftPaywallState.checkoutEmailPrompt]). */
+    data class SubmitCheckoutEmail(val email: String) : PayCraftPaywallAction
+
+    data object DismissCheckoutEmailPrompt : PayCraftPaywallAction
     data object ManageSubscription : PayCraftPaywallAction
     data object LogIn : PayCraftPaywallAction
     data object LogOut : PayCraftPaywallAction

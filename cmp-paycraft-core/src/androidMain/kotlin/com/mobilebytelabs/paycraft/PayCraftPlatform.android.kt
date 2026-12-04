@@ -116,17 +116,22 @@ actual object PayCraftPlatform {
         return SharedPreferencesSettings(prefs)
     }
 
-    actual fun openUrl(url: String) {
+    actual fun openUrl(url: String, onResult: (Boolean) -> Unit) {
         val context = appContext ?: run {
             logE("PayCraftPlatform") {
                 "Android context not initialized. Call PayCraftPlatform.init(context) first."
             }
+            onResult(false)
             return
         }
         val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        context.startActivity(intent)
+        // No browser (or no handler for the scheme) throws here; that is the only refusal Android reports.
+        val accepted = runCatching { context.startActivity(intent) }
+            .onFailure { logE("PayCraftPlatform") { "no activity can open $url: ${it.message}" } }
+            .isSuccess
+        onResult(accepted)
     }
 }
 

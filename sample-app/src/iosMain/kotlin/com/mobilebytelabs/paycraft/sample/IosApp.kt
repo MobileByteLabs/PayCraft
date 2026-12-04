@@ -4,11 +4,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.window.ComposeUIViewController
+import com.mobilebytelabs.paycraft.InitOptions
 import com.mobilebytelabs.paycraft.PayCraft
 import com.mobilebytelabs.paycraft.PayCraftBackend
 import com.mobilebytelabs.paycraft.config.PaywallDto
 import com.mobilebytelabs.paycraft.config.ProductDto
 import com.mobilebytelabs.paycraft.config.ProviderDto
+import com.mobilebytelabs.paycraft.config.StoreBinding
 import com.mobilebytelabs.paycraft.config.SuiteConfig
 import com.mobilebytelabs.paycraft.di.PayCraftModule
 import com.mobilebytelabs.paycraft.model.SubscriptionStatus
@@ -68,10 +70,27 @@ private fun bootstrapPayCraft() {
     if (bootstrapped) return
     bootstrapped = true
 
-    PayCraft.initialize(
-        apiKey = "pk_test_sample",
-        backend = PayCraftBackend.Mock(staticConfig = sampleSuiteConfig()),
-    )
+    // Launch arguments, so one build covers every verification (passed by maestro / `simctl launch`):
+    //  - paycraft_api_key=pk_…   boot against the REAL control plane with that publishable key (else the Mock below)
+    //  - paycraft_locale=IN      the storefront country to resolve prices and providers for
+    //  - paycraft_break_links=1  Mock only: payment links use a scheme nothing on the device handles, so the OS
+    //                            refuses to open them — the "a failed open is an error, never a no-op" check
+    val cloudKey = readLaunchArg("paycraft_api_key")
+    val options = InitOptions(localeOverride = readLaunchArg("paycraft_locale"))
+    if (cloudKey != null) {
+        PayCraft.initialize(apiKey = cloudKey, backend = PayCraftBackend.Cloud, options = options)
+    } else {
+        PayCraft.initialize(
+            apiKey = "pk_test_sample",
+            backend = PayCraftBackend.Mock(
+                staticConfig = sampleSuiteConfig(
+                    brokenLinks =
+                    readLaunchArg("paycraft_break_links") == "1",
+                ),
+            ),
+            options = options,
+        )
+    }
 
     val koinApp = startKoin {
         modules(PayCraftModule)
@@ -125,7 +144,15 @@ private fun readLaunchArg(key: String): String? {
     return null
 }
 
-private fun sampleSuiteConfig(): SuiteConfig = SuiteConfig(
+/** `{sku: {INR: link}}`; [brokenLinks] uses a scheme no app handles, so `UIApplication.open` answers false. */
+private fun sampleLinks(brokenLinks: Boolean): Map<String, Map<String, String>> =
+    listOf("monthly", "quarterly", "yearly").associateWith { sku ->
+        val base = if (brokenLinks) "paycraft-nowhere://checkout" else "https://buy.stripe.com/test_sample"
+        mapOf("INR" to "${base}_$sku")
+    }
+
+/** [brokenLinks] swaps every payment link for a scheme no app handles, so `UIApplication.open` answers false. */
+private fun sampleSuiteConfig(brokenLinks: Boolean = false): SuiteConfig = SuiteConfig(
     tenantId = "sample-tenant",
     plan = "free",
     products = listOf(
@@ -138,6 +165,9 @@ private fun sampleSuiteConfig(): SuiteConfig = SuiteConfig(
             basePriceCents = 9900,
             baseCurrency = "INR",
             displayOrder = 0,
+            // `/config` always binds a product to the platform's provider; a Mock without one fails closed to
+            // the StoreKit lane ("App Store product not configured") and never reaches the web link at all.
+            storeBinding = StoreBinding("stripe_card", "price_sample_monthly"),
         ),
         ProductDto(
             id = "quarterly",
@@ -148,6 +178,7 @@ private fun sampleSuiteConfig(): SuiteConfig = SuiteConfig(
             basePriceCents = 24900,
             baseCurrency = "INR",
             displayOrder = 1,
+            storeBinding = StoreBinding("stripe_card", "price_sample_quarterly"),
         ),
         ProductDto(
             id = "yearly",
@@ -158,16 +189,17 @@ private fun sampleSuiteConfig(): SuiteConfig = SuiteConfig(
             basePriceCents = 79900,
             baseCurrency = "INR",
             displayOrder = 2,
+            storeBinding = StoreBinding("stripe_card", "price_sample_yearly"),
         ),
     ),
     providers = listOf(
         ProviderDto(
             provider = "stripe",
-            testPaymentLinksBySku = mapOf(
-                "monthly" to mapOf("INR" to "https://buy.stripe.com/test_sample_monthly"),
-                "quarterly" to mapOf("INR" to "https://buy.stripe.com/test_sample_quarterly"),
-                "yearly" to mapOf("INR" to "https://buy.stripe.com/test_sample_yearly"),
-            ),
+            // The SAME links for both modes: the SDK picks test vs live from the host build kind, and a static
+            // Mock has no second set — with test-only links a build the SDK reads as live found none and fell
+            // to the server lane instead of opening anything.
+            testPaymentLinksBySku = sampleLinks(brokenLinks),
+            livePaymentLinksBySku = sampleLinks(brokenLinks),
         ),
     ),
     paywall = PaywallDto(

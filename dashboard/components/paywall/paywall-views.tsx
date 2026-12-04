@@ -18,6 +18,7 @@ import { type EditorCoupon as ExperimentCoupon, type EditorOffering, Experiments
 import { TemplateGallery, type GalleryTemplate } from "@/components/paywall/template-gallery"
 import { DEFAULT_REASONS, type SurveyDraft } from "@/lib/exit-survey-config"
 import type { Experiment } from "@/lib/experiments"
+import { paywallGapHeadline, type PaywallGap } from "@/lib/paywall-coverage"
 
 type PaywallRow = {
   workflow?: Json | null
@@ -44,6 +45,41 @@ function useInvalidatePaywall() {
   const { tenantId } = useDashboard()
   const queryClient = useQueryClient()
   return () => queryClient.invalidateQueries({ queryKey: ["paywall", tenantId] })
+}
+
+/** `tenant_paywall_coverage` (234) — active products the PUBLISHED tree has no package card for. */
+function usePaywallGaps() {
+  const { tenantId, supabase } = useDashboard()
+  return useQuery({
+    queryKey: ["paywall-coverage", tenantId],
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("tenant_paywall_coverage", { p_tenant_id: tenantId })
+      if (error) throw new Error(error.message)
+      return (data ?? []) as PaywallGap[]
+    },
+  })
+}
+
+/**
+ * The paywall-health banner: products that are synced, active and invisible to buyers. Shown on every Paywall page
+ * because the fix (a package card, then publish) lives in the tree editor — the one place the gap is not obvious.
+ */
+function PaywallGapsBanner({ gaps }: { gaps: PaywallGap[] }) {
+  const headline = paywallGapHeadline(gaps)
+  if (!headline) return null
+  return (
+    <div role="alert" className="mb-6 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+      <p className="font-semibold">{headline}</p>
+      <ul className="mt-1 list-disc pl-5">
+        {gaps.map((g) => (
+          <li key={g.product_id}>{g.reason}</li>
+        ))}
+      </ul>
+      <Link href="/paywall/designer" className="mt-2 inline-block font-semibold underline">
+        Add the card in the tree editor and publish →
+      </Link>
+    </div>
+  )
 }
 
 const linkClass =
@@ -85,6 +121,8 @@ export function PaywallView() {
     },
   })
   const invalidate = useInvalidatePaywall()
+  // Advisory: a failed coverage read hides the banner rather than blocking the designer.
+  const gapsQuery = usePaywallGaps()
 
   // The tier read only gates "remove attribution"; a failed read leaves it off, as the server page did.
   const queries = [tenantQuery, paywallQuery, productsQuery]
@@ -122,6 +160,7 @@ export function PaywallView() {
           Experiments →
         </Link>
       </div>
+      <PaywallGapsBanner gaps={gapsQuery.data ?? []} />
       {failed ? (
         <LoadError what="the paywall" error={failed.error!} retry={() => queries.forEach((q) => q.isError && q.refetch())} />
       ) : pending ? (

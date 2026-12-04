@@ -434,6 +434,65 @@ export async function appendEvents(db: Any, tenantId: string, items: TimelineIte
   if (error) throw new Error(`attempt_events append (${items.length} rows): ${error.message}`)
 }
 
+/** A paywall funnel event that names an attempt, as the `events` function sees it. */
+export interface FunnelAttemptEvent {
+  attemptId: string
+  event: string
+  provider: string | null
+  sku: string | null
+  failure: AttemptFailure | null
+  at: string
+}
+
+const NATIVE_STORES = new Set(["google_play", "app_store"])
+
+/**
+ * Keep `checkout_attempts` in step with the paywall funnel for the WEB lane.
+ *
+ * A payment-link checkout (Stripe) has no server call of its own — the SDK opens the link itself — so nothing
+ * ever opened an attempt row for it and `paycraft_attempts` listed none. Measured 2026-12-04 on the same SDK:
+ * Razorpay (through checkout-initiate) appeared, Stripe never did, while both had identical funnel events.
+ *
+ *  - `paycraft_checkout_start` for a web provider opens the row as `started`, keyed on the SDK's attempt id.
+ *    checkout-initiate's own open is insert-or-nothing and its `opened` transition still moves the row to
+ *    `checkout_opened`, so a Razorpay attempt reads the same whichever request lands first.
+ *  - `paycraft_purchase_fail` with a structured failure closes the row `failed` under that class and code —
+ *    the OS refusing to open the page lands here as `url_open` / `os_refused`. A row that already moved on is
+ *    left alone; the timeline row the caller appends beside it still records the failure.
+ *
+ * Store lanes are left to `record_store_attempt` (188), which already keys on the attempt id.
+ */
+export async function syncAttemptFromFunnelEvent(
+  db: Any,
+  tenantId: string,
+  mode: "live" | "test",
+  appUserId: string | null,
+  e: FunnelAttemptEvent,
+): Promise<"opened" | "failed" | "none"> {
+  if (e.event === "paycraft_checkout_start" && e.provider && !NATIVE_STORES.has(e.provider)) {
+    if (!appUserId) return "none"
+    const created = await openAttempt(db, {
+      attempt_id: e.attemptId,
+      tenant_id: tenantId,
+      provider: e.provider,
+      mode,
+      app_user_id: appUserId,
+      plan: e.sku,
+      state: "started",
+    })
+    return created ? "opened" : "none"
+  }
+  if (e.event === "paycraft_purchase_fail" && e.failure) {
+    const moved = await transitionAttempt(db, e.attemptId, "failed", {
+      outcome: "payment_failed",
+      closed_at: e.at,
+      ...failureColumns(e.failure),
+    })
+    return moved ? "failed" : "none"
+  }
+  return "none"
+}
+
 /**
  * Run attempt bookkeeping without ever failing the payment path it rides on: a webhook must still grant,
  * and a checkout must still open, when the attempt record cannot be written. The error is logged with its

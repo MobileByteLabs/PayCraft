@@ -191,4 +191,5 @@ private fun BillingState.label(): String = when (this) {
     is BillingState.OwnershipVerified -> "OwnershipVerified"
     is BillingState.Error -> "Error"
     is BillingState.PaymentPending -> "PaymentPending(${'$'}productId)"
+    is BillingState.BillingIssue -> "BillingIssue(${plan ?: "?"})"
 }
