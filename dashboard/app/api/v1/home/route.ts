@@ -37,6 +37,8 @@ const ENDPOINTS: [string, string, string, string][] = [
   ["GET", "/v1/products/store-readiness", "products:read", "Are store products sellable"],
   ["GET", "/v1/webhooks", "webhooks:read", "Inbound webhook deliveries"],
   ["GET", "/v1/audit", "audit:read", "Who changed what, including this API"],
+  ["GET", "/v1/security", "security:read", "Identity enforcement, would-refuse counts, installs by SDK"],
+  ["PUT", "/v1/security", "security:write", "Set off / warn / enforce (confirm_would_refuse when enforcing)"],
 ]
 
 const rows = ENDPOINTS.map(

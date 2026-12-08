@@ -259,6 +259,33 @@ kotlin {
     }
 }
 
+// The runtime SDK version (`x-paycraft-sdk` header, paycraft-device-identity-hardening AC-7) is GENERATED from
+// paycraft.version, so the header can never disagree with the published artifact. Config-cache safe: the task
+// captures providers only, never Project. Output lives under build/ and is never committed.
+val sdkVersionDir = layout.buildDirectory.dir("generated/paycraftSdkVersion/commonMain/kotlin")
+val generatePayCraftSdkVersion by tasks.registering {
+    val v = providers.gradleProperty("paycraft.version")
+    val outDir = sdkVersionDir
+    inputs.property("version", v)
+    outputs.dir(outDir)
+    doLast {
+        val f =
+            outDir
+                .get()
+                .file("com/mobilebytelabs/paycraft/PayCraftSdkVersion.kt")
+                .asFile
+        f.parentFile.mkdirs()
+        f.writeText(
+            "package com.mobilebytelabs.paycraft\n\n" +
+                "/** The SDK version sent as `x-paycraft-sdk`. Generated from paycraft.version. Do not edit. */\n" +
+                "public object PayCraftSdkVersion {\n" +
+                "    public const val VALUE: String = \"${v.get()}\"\n" +
+                "}\n",
+        )
+    }
+}
+kotlin.sourceSets.commonMain { kotlin.srcDir(generatePayCraftSdkVersion) }
+
 mavenPublishing {
     signAllPublications()
 

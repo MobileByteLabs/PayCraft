@@ -8,6 +8,7 @@
 // 200 { action: "offer", offer: { id, percentOff, duration, durationInMonths?, expiresAt, lanes } }
 //   | { action: "message", message } | { action: "none" }
 // 400 unknown_reason / bad_body · 401 invalid_apiKey · 429
+// 403 identity_not_verified (the app enforces identity and this device token is not verified) · 503 identity_check_failed
 //
 // Records the answer (free text only for a reason that asks for it — stored here, never sent to analytics),
 // then applies the tenant's rule for that reason. An offer is bound to the buyer (account hash, else device
@@ -21,6 +22,7 @@ import { redeemableNow } from "../_shared/exit-survey.ts"
 import { recordedCountry } from "../_shared/geo.ts"
 import { RateLimitError, rateLimitResponse, requireRateLimit } from "../_shared/rate-limit.ts"
 import { knob } from "../_shared/rconfig.ts"
+import { deviceCaller, identityRefusal, trustedEmail } from "../_shared/device-caller.ts"
 import {
   buyerRef,
   exitOfferCoupon,
@@ -68,6 +70,12 @@ serve(async (req: Request): Promise<Response> => {
     throw e
   }
 
+  // The buyer behind the device token (migration 239's per-app switch): under enforce an unverified device is refused
+  // here, before anything is recorded or minted, so a stranger cannot use up another person's one-per-coupon offer.
+  const caller = await deviceCaller(supabase, tenantId, str(body.deviceToken, 200), "winback")
+  const refused = identityRefusal(caller)
+  if (refused) return json(refused.status, { error: refused.error })
+
   const { data: survey } = await supabase.from("tenant_exit_survey")
     .select("enabled,reasons,offer_hours,exit_offer_enabled,exit_offer_coupon_id").eq("tenant_id", tenantId).maybeSingle()
   const reasons = (survey?.reasons ?? []) as Array<{ code: string; enabled?: boolean; action?: string; message?: string; coupon_id?: string; free_text?: boolean }>
@@ -84,13 +92,7 @@ serve(async (req: Request): Promise<Response> => {
 
   // The buyer: their account when the device token is signed in, else the device.
   const deviceRef = str(body.deviceRef, 100)
-  let email: string | null = null
-  const token = str(body.deviceToken, 200)
-  if (token) {
-    const { data: dev } = await supabase.from("registered_devices").select("email")
-      .eq("device_token", token).eq("tenant_id", tenantId).maybeSingle()
-    email = dev?.email ?? null
-  }
+  const email = trustedEmail(caller)
   const userRef = await buyerRef(tenantId, email, deviceRef)
   const mode = (req.headers.get("x-paycraft-mode") ?? str(body.mode, 4) ?? "").toLowerCase() === "test" ? "test" : "live"
   const sentSku = str(body.sku, 100)

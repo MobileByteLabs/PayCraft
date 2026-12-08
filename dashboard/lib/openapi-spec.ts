@@ -55,6 +55,8 @@ export const OPENAPI_SPEC = {
       "| `subscribers:read` (also) | `GET /v1/analytics` (joined GA4 + provider-truth report), `GET /v1/analytics/findings` |",
       "| `subscribers:write` | `POST /v1/subscribers/change-plan`, `POST /v1/subscribers/cancel` (server-to-server: change or cancel a subscriber's plan by email) |",
       "| `analytics:write` | `POST`/`PATCH /v1/analytics/findings` (record AI-audit findings; move them suggested → in_progress → implemented → verified, or dismissed) |",
+      "| `security:read` | `GET /v1/security` |",
+      "| `security:write` | `PUT /v1/security` (409 `confirm_would_refuse` until the 7-day count is echoed) |",
       "| `webhooks:read` | `GET /v1/webhooks` |",
       "| `audit:read` | `GET /v1/audit` |",
       "",
@@ -88,6 +90,7 @@ export const OPENAPI_SPEC = {
     { name: "Customers", description: "Subscriptions and entitlement state." },
     { name: "Payment attempts", description: "Every purchase attempt, its timeline, and the failure / funnel aggregates over them. No buyer identity is returned." },
     { name: "Operations", description: "Webhook deliveries and the audit trail." },
+    { name: "Security", description: "Identity enforcement: what an unverified device may still do." },
   ],
   security: [{ bearerAuth: [] }],
   paths: {
@@ -680,6 +683,35 @@ export const OPENAPI_SPEC = {
         },
       },
     },
+    "/security": {
+      get: {
+        tags: ["Security"],
+        operationId: "getSecurity",
+        summary: "Identity enforcement and what enforcing would refuse",
+        description: "`mode` is off | warn | enforce; `effective_mode` is enforce once a warn `enforce_after` has passed. `would_refuse` counts, per surface, the requests an unverified device made that enforce would have refused (one per device, per surface, per UTC day) over 7 and 30 days. `installs` are active devices by SDK version (`null` = an SDK older than 3.1.0, which cannot send identity proof).",
+        security: [{ bearerAuth: ["security:read"] }],
+        responses: {
+          "200": { description: "OK.", content: { "application/json": { schema: { $ref: "#/components/schemas/SecurityStatus" } } } },
+          "401": { $ref: "#/components/responses/Unauthorized" },
+          "403": { $ref: "#/components/responses/Forbidden" },
+        },
+      },
+      put: {
+        tags: ["Security"],
+        operationId: "setSecurity",
+        summary: "Set identity enforcement",
+        description: "`enforce_after` applies only with `warn` (a past date means enforce now). Moving to enforce, or setting a date, while `would_refuse_7d` > 0 answers 409 until `confirm_would_refuse` equals that number — read it with GET first. Enforce removes premium from unverified devices.",
+        security: [{ bearerAuth: ["security:write"] }],
+        requestBody: { required: true, content: { "application/json": { schema: { type: "object", required: ["mode"], properties: { mode: { type: "string", enum: ["off", "warn", "enforce"] }, enforce_after: { type: "string", format: "date-time", nullable: true }, confirm_would_refuse: { type: "integer" } } } } } },
+        responses: {
+          "200": { description: "Saved — the status after the save.", content: { "application/json": { schema: { $ref: "#/components/schemas/SecurityStatus" } } } },
+          "400": { description: "`unknown_mode`, `enforce_after_requires_warn`, `bad_enforce_after` or `unknown_tenant`.", content: { "application/json": { schema: { type: "object", properties: { error: { type: "string" } } } } } },
+          "401": { $ref: "#/components/responses/Unauthorized" },
+          "403": { $ref: "#/components/responses/Forbidden" },
+          "409": { description: "`confirm_would_refuse` — echo `would_refuse_7d` to confirm.", content: { "application/json": { schema: { type: "object", properties: { error: { type: "string" }, would_refuse_7d: { type: "integer" } } } } } },
+        },
+      },
+    },
     "/products/store-readiness": {
       get: {
         tags: ["Catalogue"],
@@ -1177,6 +1209,28 @@ export const OPENAPI_SPEC = {
       },
     },
     schemas: {
+      SecurityStatus: {
+        type: "object",
+        required: ["mode", "effective_mode", "enforce_after", "can_edit", "would_refuse_7d", "would_refuse", "installs"],
+        properties: {
+          mode: { type: "string", enum: ["off", "warn", "enforce"] },
+          effective_mode: { type: "string", enum: ["off", "warn", "enforce"] },
+          enforce_after: { type: "string", format: "date-time", nullable: true },
+          can_edit: { type: "boolean" },
+          would_refuse_7d: { type: "integer" },
+          would_refuse: {
+            type: "array",
+            items: { type: "object", properties: { surface: { type: "string" }, d7: { type: "integer" }, d30: { type: "integer" } } },
+          },
+          installs: {
+            type: "array",
+            items: {
+              type: "object",
+              properties: { sdk_version: { type: "string", nullable: true }, verified: { type: "integer" }, unverified: { type: "integer" } },
+            },
+          },
+        },
+      },
       Error: {
         type: "object",
         required: ["error"],

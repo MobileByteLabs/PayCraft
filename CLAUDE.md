@@ -309,6 +309,11 @@ tiers; `__tests__/lib/sku.test.ts` fails if the mirror drifts from the migration
   a subscriber's money from a device token uses the mutation caller. **`register_device` reuses a token only for the
   same `device_id` (236)** — email + name + platform are public. Tests: `235_subscription_mutation_verified_test.sql`,
   `236_register_device_reuse_device_id_test.sql`, `__tests__/mutation-caller.test.ts`.
+- **SDK 3.1.0 contract:** every request carries `x-paycraft-sdk` (`PayCraftSdkVersion.VALUE`, generated from
+  `paycraft.version`; stored as `registered_devices.sdk_version`, never used to decide access). In-app cancel / change
+  is `PayCraft.cancelSubscription()` / `changePlan(sku)` → `subscription-cancel` / `subscription-change` with the device
+  token → `SubscriptionActionResult` (403 `identity_not_verified` → `IdentityNotVerified(manageUrl)`). Checkout sends
+  the stored token as `deviceToken` to `checkout-initiate`. Test: `IdentityEnforcementSdkTest`.
 - **Server-side change / cancel (237, scope `subscribers:write`):** `POST /v1/subscribers/{change-plan,cancel}`
   `{ email, plan?, mode? }` → `lib/subscriber-mutation.ts` forwards the SAME pcsk_ bearer to the edge function, which
   re-verifies it (`_shared/mutation-caller.ts#resolveMutationCaller` — ONE door for device and server callers) and

@@ -359,4 +359,17 @@
     <string name="paycraft_winback_claim">Claim %1$d% off</string>
     <string name="paycraft_winback_decline">No thanks</string>
     <string name="paycraft_winback_note">Applied automatically at checkout. Limited time.</string>
+    <!-- In-app cancel / change plan (SDK 3.1.0, paycraft-device-identity-hardening 03-T6) -->
+    <string name="paycraft_plan_action_change">Change plan</string>
+    <string name="paycraft_plan_action_change_subtitle">Switch to another plan</string>
+    <string name="paycraft_plan_action_cancel">Cancel plan</string>
+    <string name="paycraft_plan_action_cancel_subtitle">You keep %1$s until %2$s</string>
+    <string name="paycraft_plan_action_cancel_confirm_title">Cancel %1$s?</string>
+    <string name="paycraft_plan_action_cancel_confirm_body">You keep %1$s until %2$s. It will not renew.</string>
+    <string name="paycraft_plan_action_keep">Keep plan</string>
+    <string name="paycraft_plan_action_sign_in">Sign in to manage</string>
+    <string name="paycraft_plan_action_sign_in_subtitle">Sign in with your account to cancel or change here, or manage it on %1$s</string>
+    <string name="paycraft_plan_change_current">Current</string>
+    <string name="paycraft_plan_change_confirm">Confirm</string>
+    <string name="paycraft_plan_change_scheduled">Changes to %1$s on %2$s</string>
 </resources>

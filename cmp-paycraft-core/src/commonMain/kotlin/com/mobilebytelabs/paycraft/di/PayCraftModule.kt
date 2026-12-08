@@ -2,10 +2,12 @@ package com.mobilebytelabs.paycraft.di
 
 import com.mobilebytelabs.paycraft.PayCraft
 import com.mobilebytelabs.paycraft.PayCraftBackend
+import com.mobilebytelabs.paycraft.PayCraftSdkVersion
 import com.mobilebytelabs.paycraft.billing.NativeBillingClient
 import com.mobilebytelabs.paycraft.billing.WebCheckoutNativeBillingClient
 import com.mobilebytelabs.paycraft.billing.platformDefaultNativeBillingClient
 import com.mobilebytelabs.paycraft.config.ConfigCache
+import com.mobilebytelabs.paycraft.contract.PayCraftContract
 import com.mobilebytelabs.paycraft.core.BillingManager
 import com.mobilebytelabs.paycraft.core.EntitlementRepository
 import com.mobilebytelabs.paycraft.core.PayCraftBillingManager
@@ -22,35 +24,42 @@ import com.mobilebytelabs.paycraft.platform.platformSettings
 import com.mobilebytelabs.paycraft.repository.PayCraftRepository
 import com.mobilebytelabs.paycraft.repository.PayCraftRepositoryImpl
 import io.github.jan.supabase.SupabaseClient
+import io.github.jan.supabase.annotations.SupabaseInternal
 import io.github.jan.supabase.createSupabaseClient
 import io.github.jan.supabase.postgrest.Postgrest
 import io.github.jan.supabase.realtime.Realtime
 import io.ktor.client.HttpClient
+import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.client.plugins.defaultRequest
+import io.ktor.client.request.header
 import io.ktor.serialization.kotlinx.json.json
 import kotlinx.serialization.json.Json
 import org.koin.core.qualifier.named
 import org.koin.dsl.module
 
-val PayCraftModule = module {
-    single<SupabaseClient>(qualifier = named("paycraft")) {
-        // Supabase coords are known the moment PayCraft.initialize() returns:
-        // Cloud has them as static constants on PayCraftBackend; SelfHosted
-        // captures them in the data class. We must NOT call requireConfig()
-        // here — config is populated only AFTER the async cloud SuiteConfig
-        // fetch resolves, which happens later than Koin's lazy singleton
-        // materialization (e.g. paywall ViewModel resolution).
-        val backend = PayCraft.backend
-        createSupabaseClient(
-            supabaseUrl = backend.supabaseUrl,
-            supabaseKey = backend.supabaseAnonKey,
-        ) {
-            install(Postgrest)
-            // No Auth: buyers never become Supabase users (PLAN-paycraft-verified-identity) — ID tokens
-            // are verified by the identity-token edge function.
-            install(Realtime)
-        }
+/**
+ * PayCraft's Supabase client. Every PostgREST RPC carries `x-paycraft-sdk` through Ktor's `defaultRequest` —
+ * supabase-kt 3.8.0 has no default-headers hook — so `register_device` / `check_premium_with_device` can record
+ * the SDK version from `request.headers` (paycraft-device-identity-hardening AC-7). Tests pass a MockEngine.
+ */
+// httpEngine is @SupabaseInternal; it is only the test seam (null in production → supabase-kt's own engine).
+@OptIn(SupabaseInternal::class)
+internal fun payCraftSupabaseClient(backend: PayCraftBackend, engine: HttpClientEngine? = null): SupabaseClient =
+    // Supabase coords are known the moment PayCraft.initialize() returns: Cloud has them as static constants on
+    // PayCraftBackend; SelfHosted captures them in the data class. Never call requireConfig() here — config is
+    // populated only AFTER the async cloud SuiteConfig fetch, later than Koin's lazy singleton materialization.
+    createSupabaseClient(supabaseUrl = backend.supabaseUrl, supabaseKey = backend.supabaseAnonKey) {
+        engine?.let { httpEngine = it }
+        httpConfig { defaultRequest { header(PayCraftContract.SDK_HEADER, PayCraftSdkVersion.VALUE) } }
+        install(Postgrest)
+        // No Auth: buyers never become Supabase users (PLAN-paycraft-verified-identity) — ID tokens
+        // are verified by the identity-token edge function.
+        install(Realtime)
     }
+
+val PayCraftModule = module {
+    single<SupabaseClient>(qualifier = named("paycraft")) { payCraftSupabaseClient(PayCraft.backend) }
 
     single<PayCraftService> {
         // Mock is an offline preview: its `mock://` URL becomes https://localhost in the Supabase client, so the
@@ -171,7 +180,10 @@ val PayCraftModule = module {
     single {
         VerifiedSignIn(
             client = IdentityTokenClient(http = get(), backend = PayCraft.backend, apiKey = PayCraft.apiKey),
-            onVerified = { email -> get<BillingManager>().onVerifiedSignIn(email) },
+            onVerified = { email ->
+                get<BillingManager>().onVerifiedSignIn(email)
+                PayCraft.markIdentityVerified()
+            },
         )
     }
 

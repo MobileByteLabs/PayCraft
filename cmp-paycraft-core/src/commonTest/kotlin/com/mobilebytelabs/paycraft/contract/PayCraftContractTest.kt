@@ -1,6 +1,7 @@
 package com.mobilebytelabs.paycraft.contract
 
 import com.mobilebytelabs.paycraft.PayCraftInternalApi
+import com.mobilebytelabs.paycraft.PayCraftSdkVersion
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
@@ -311,6 +312,8 @@ class PayCraftContractTest {
                 "Authorization" to "Bearer anon",
                 "x-paycraft-platform" to "web",
                 "x-paycraft-mode" to "test",
+                // SDK 3.1.0: the version, stored per device (registered_devices.sdk_version).
+                "x-paycraft-sdk" to PayCraftSdkVersion.VALUE,
                 "content-type" to "application/json",
             ),
             PayCraftContract.headers("anon", "web", "test", json = true),

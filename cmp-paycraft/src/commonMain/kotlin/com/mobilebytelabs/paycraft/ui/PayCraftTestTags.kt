@@ -250,4 +250,25 @@ object PayCraftTestTags {
     const val STORE_EMPTY = "paycraft_store_empty"
     const val PRODUCT_GATE_UNLOCKED = "paycraft_product_gate_unlocked"
     const val SUBSCRIPTION_TEST_CHIP = "paycraft_subscription_test_chip"
+
+    /** The "Change plan" row of the settings plan section (Stripe / Razorpay subscriber, SDK 3.1.0). */
+    const val PLAN_CHANGE = "paycraft_plan_change"
+
+    /** The "Cancel plan" row (Stripe / Razorpay subscriber, still renewing). */
+    const val PLAN_CANCEL = "paycraft_plan_cancel"
+
+    /** The "Sign in to manage" row, shown after the server answered identity_not_verified. */
+    const val PLAN_SIGN_IN_TO_MANAGE = "paycraft_plan_sign_in_to_manage"
+
+    /** The destructive confirm button of the cancel dialog. */
+    const val PLAN_CANCEL_CONFIRM = "paycraft_plan_cancel_confirm"
+
+    /** The "Keep plan" dismiss button of the cancel dialog. */
+    const val PLAN_KEEP = "paycraft_plan_keep"
+
+    /** The Confirm button of the change-plan sheet. */
+    const val CHANGE_PLAN_SHEET_CONFIRM = "paycraft_change_plan_sheet_confirm"
+
+    /** One selectable plan in the change-plan sheet. */
+    fun changePlanOption(sku: String): String = "paycraft_change_plan_option_$sku"
 }

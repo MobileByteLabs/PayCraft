@@ -26,6 +26,7 @@ import { GET as attemptGET } from "@/app/api/v1/attempts/[id]/route"
 import { GET as paymentHealthGET } from "@/app/api/v1/payment-health/route"
 import { GET as funnelGET } from "@/app/api/v1/funnel/route"
 import { GET as analyticsGET } from "@/app/api/v1/analytics/route"
+import { GET as securityGET, PUT as securityPUT } from "@/app/api/v1/security/route"
 import type { SupabaseClient } from "@supabase/supabase-js"
 import {
   analyticsResponse,
@@ -187,10 +188,48 @@ export const MCP_TOOLS: McpTool[] = [
       "carry ordered manual_steps — Google Play and App Store test mode cannot be enabled through " +
       "any API and turn green only after a real sandbox purchase. paywall_gaps lists active products " +
       "the PUBLISHED paywall tree has no package card for — sellable and invisible; fix with " +
-      "paycraft_paywall_save_workflow + paycraft_paywall_publish. Start here when asked 'can we " +
+      "paycraft_paywall_save_workflow + paycraft_paywall_publish. identity_enforcement shows off|warn|enforce " +
+      "and would_refuse_7d — enforcing with a large count cuts unverified users off premium; see " +
+      "paycraft_security. Start here when asked 'can we " +
       "test payments yet'. Requires scope readiness:read.",
     inputSchema: obj({ ...TENANT }),
     invoke: (_a, auth, origin) => call(readinessGET, "GET", "/api/v1/readiness", auth, origin),
+  },
+  {
+    name: "paycraft_security",
+    title: "Identity enforcement",
+    description:
+      "Whether this app refuses devices whose sign-in it has not verified (off | warn | enforce), the date " +
+      "warn turns into enforce, how many requests WOULD have been refused per surface in 7 and 30 days, and " +
+      "active installs by SDK version (null = an SDK older than 3.1.0). Read before paycraft_security_set. " +
+      "Requires security:read.",
+    inputSchema: obj({ ...TENANT }),
+    invoke: (_a, auth, origin) => call(securityGET, "GET", "/api/v1/security", auth, origin),
+  },
+  {
+    name: "paycraft_security_set",
+    title: "Set identity enforcement",
+    description:
+      "Sets off | warn | enforce, optionally enforce_after (warn only, ISO date; a past date means enforce now). Moving to enforce " +
+      "(or a date) while would_refuse_7d > 0 returns 409 until confirm_would_refuse equals that number — read it with " +
+      "paycraft_security first. Enforce removes premium from unverified devices. Requires security:write.",
+    inputSchema: obj(
+      {
+        ...TENANT,
+        mode: { type: "string", enum: ["off", "warn", "enforce"] },
+        enforce_after: { type: "string", description: "ISO date; only with mode warn. A past date enforces now." },
+        confirm_would_refuse: { type: "integer", description: "would_refuse_7d as read from paycraft_security." },
+      },
+      ["mode"],
+    ),
+    // Not a provider write, but it can take premium away from paying users — flagged like publish.
+    destructive: true,
+    invoke: (a, auth, origin) =>
+      call(securityPUT, "PUT", "/api/v1/security", auth, origin, undefined, {
+        mode: a.mode,
+        enforce_after: a.enforce_after,
+        confirm_would_refuse: a.confirm_would_refuse,
+      }),
   },
   {
     name: "paycraft_tenant",

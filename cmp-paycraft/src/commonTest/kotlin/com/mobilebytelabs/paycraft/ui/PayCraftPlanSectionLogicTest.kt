@@ -362,4 +362,72 @@ class PayCraftPlanSectionStyleTest {
             "the preset set is public API — renaming one silently breaks every consumer that named it",
         )
     }
+
+    // ── subscriptionActionsFor (SDK 3.1.0 in-app cancel / change) ────────────────────────────────
+    // Only a PREMIUM Stripe / Razorpay subscription gets in-app rows: the stores answer 501 (their own UI
+    // cancels), and offering Cancel to a free or trialing user would be a dead tap.
+
+    private val none = SubscriptionActions(cancel = false, change = false, signInToManage = false)
+
+    @Test
+    fun subscriptionActionsFor_free_and_trial_get_no_rows() {
+        assertEquals(none, subscriptionActionsFor(EntitlementTier.FREE, "stripe", false, false, 2))
+        assertEquals(none, subscriptionActionsFor(EntitlementTier.TRIAL, "stripe", false, false, 2))
+    }
+
+    @Test
+    fun subscriptionActionsFor_store_subscriptions_keep_manage_only() {
+        assertEquals(none, subscriptionActionsFor(EntitlementTier.PREMIUM, "google_play", false, false, 2))
+        assertEquals(none, subscriptionActionsFor(EntitlementTier.PREMIUM, "app_store", false, false, 2))
+        assertEquals(none, subscriptionActionsFor(EntitlementTier.PREMIUM, null, false, false, 2))
+    }
+
+    @Test
+    fun subscriptionActionsFor_verified_stripe_or_razorpay_gets_cancel_and_change() {
+        val both = SubscriptionActions(cancel = true, change = true, signInToManage = false)
+        assertEquals(both, subscriptionActionsFor(EntitlementTier.PREMIUM, "stripe", false, false, 2))
+        assertEquals(both, subscriptionActionsFor(EntitlementTier.PREMIUM, "Razorpay", false, false, 1))
+    }
+
+    @Test
+    fun subscriptionActionsFor_cancelled_keeps_change_only() {
+        assertEquals(
+            SubscriptionActions(cancel = false, change = true, signInToManage = false),
+            subscriptionActionsFor(EntitlementTier.PREMIUM, "stripe", true, false, 2),
+        )
+    }
+
+    @Test
+    fun subscriptionActionsFor_identity_locked_shows_sign_in_to_manage_only() {
+        assertEquals(
+            SubscriptionActions(cancel = false, change = false, signInToManage = true),
+            subscriptionActionsFor(EntitlementTier.PREMIUM, "stripe", false, true, 2),
+        )
+    }
+
+    @Test
+    fun subscriptionActionsFor_no_other_plan_hides_change() {
+        assertEquals(
+            SubscriptionActions(cancel = true, change = false, signInToManage = false),
+            subscriptionActionsFor(EntitlementTier.PREMIUM, "stripe", false, false, 0),
+        )
+    }
+
+    @Test
+    fun changeablePlans_drops_consumables_and_lifetime_and_orders_by_rank() {
+        val plans = listOf(
+            BillingPlan(id = "max", name = "Max", price = "$9", interval = "month", rank = 3),
+            BillingPlan(
+                id = "coins",
+                name = "Coins",
+                price = "$1",
+                interval = "lifetime",
+                rank = 0,
+                isConsumable = true,
+            ),
+            BillingPlan(id = "forever", name = "Forever", price = "$99", interval = "lifetime", rank = 4),
+            BillingPlan(id = "pro", name = "Pro", price = "$5", interval = "month", rank = 1),
+        )
+        assertEquals(listOf("pro", "max"), changeablePlans(plans).map { it.sku })
+    }
 }

@@ -171,7 +171,68 @@ internal data class PlanSectionState(
     val devicesSubtitle: String? = null,
     /** Opens the manage-devices sheet ([rememberDevicesPresenter]). Null = no row. */
     val onDevicesClick: (() -> Unit)? = null,
+    /** Opens the change-plan sheet. Null = no "Change plan" row (see [subscriptionActionsFor]). */
+    val onChangePlan: (() -> Unit)? = null,
+    /** Opens the cancel confirmation. Null = no "Cancel plan" row (see [subscriptionActionsFor]). */
+    val onCancel: (() -> Unit)? = null,
+    /** "You keep Pro until 14 Nov" under the Cancel row; null when the period end is unknown. */
+    val cancelSubtitle: String? = null,
+    /**
+     * Opens the provider / store page after the server answered `identity_not_verified` — the device is not signed
+     * in as the subscriber. Null = no "Sign in to manage" row; when set, Cancel and Change are hidden.
+     */
+    val onSignInToManage: (() -> Unit)? = null,
+    /** "Sign in with your account to cancel or change here, or manage it on Stripe". */
+    val signInSubtitle: String? = null,
+) {
+    /**
+     * In-app rows replace the Manage row in the Rows / Card / Hero styles (Designed UX, 03-T6): "Manage" for a
+     * Stripe subscriber said "cancel or change in Stripe" beside rows that do exactly that here. Minimal and
+     * Compact keep their single Manage affordance.
+     */
+    val hasInAppActions: Boolean get() = onChangePlan != null || onCancel != null || onSignInToManage != null
+}
+
+/** Which in-app subscription rows the section shows. */
+internal data class SubscriptionActions(val cancel: Boolean, val change: Boolean, val signInToManage: Boolean)
+
+/** Providers PayCraft can cancel / change in the app. The stores answer 501 — their own UI owns it. */
+private val IN_APP_PROVIDERS = setOf("stripe", "razorpay")
+
+/**
+ * The in-app action rows for this subscriber. Only a PREMIUM Stripe / Razorpay subscription gets any (stores and
+ * FREE / TRIAL keep the single Manage row). A device the server refused as not verified gets "Sign in to manage"
+ * instead of both; otherwise Cancel while it still renews and Change when another plan exists.
+ */
+internal fun subscriptionActionsFor(
+    tier: EntitlementTier,
+    provider: String?,
+    cancelled: Boolean,
+    identityLocked: Boolean,
+    otherPlans: Int,
+): SubscriptionActions = when {
+    tier != EntitlementTier.PREMIUM || provider?.lowercase() !in IN_APP_PROVIDERS ->
+        SubscriptionActions(cancel = false, change = false, signInToManage = false)
+
+    identityLocked -> SubscriptionActions(cancel = false, change = false, signInToManage = true)
+
+    else -> SubscriptionActions(cancel = !cancelled, change = otherPlans > 0, signInToManage = false)
+}
+
+/** The in-app part of [PlanSectionState]: which rows show, their subtitles, and the outcome shown at once. */
+internal class InAppPlanActions(
+    val cancelled: Boolean,
+    val supportingText: String,
+    val onChangePlan: (() -> Unit)?,
+    val onCancel: (() -> Unit)?,
+    val cancelSubtitle: String?,
+    val onSignInToManage: (() -> Unit)?,
+    val signInSubtitle: String?,
 )
+
+/** Plans a subscription can move to: recurring ones only — not consumables, not lifetime unlocks. */
+internal fun changeablePlans(plans: List<BillingPlan>): List<BillingPlan> =
+    plans.filter { !it.isConsumable && it.interval != "lifetime" }.sortedBy { it.rank }
 
 /**
  * Compute [PlanSectionState] from live entitlement.
@@ -247,6 +308,9 @@ internal fun rememberSubscriptionSettingsState(
         stringResource(Res.string.paycraft_devices_in_use, it.size, it.first().maxDevices)
     }
 
+    // In-app cancel / change (SDK 3.1.0) — Stripe / Razorpay only; see rememberInAppPlanActions.
+    val inApp = rememberInAppPlanActions(repo, entitlement, status, sellablePlans, copy, supporting, todayAt)
+
     return PlanSectionState(
         visible = configured,
         tier = entitlement.tier,
@@ -255,19 +319,24 @@ internal fun rememberSubscriptionSettingsState(
         // naming one would imply a relationship that does not exist.
         billedThrough = billedThroughFor(entitlement.tier, status.provider, copy),
         provider = providerFor(entitlement.tier, status.provider),
-        cancelled = entitlement.tier == EntitlementTier.PREMIUM && status.expiresAt != null && !status.willRenew,
+        cancelled = inApp.cancelled,
         isTest = entitlement.tier != EntitlementTier.FREE && status.isTest,
         statusLabel = when (entitlement.tier) {
             EntitlementTier.FREE -> copy.freeLabel
             EntitlementTier.TRIAL -> copy.trialLabel
             EntitlementTier.PREMIUM -> copy.premiumLabel
         },
-        supportingText = supporting,
+        supportingText = inApp.supportingText,
         canManage = manageUrl != null,
         onManage = { repo.manageSubscription() },
         onRestoreClick = restoreActionFor(entitlement.tier, showRestore),
         devicesSubtitle = devicesInUse,
         onDevicesClick = devicesInUse?.let { showDevices },
+        onChangePlan = inApp.onChangePlan,
+        onCancel = inApp.onCancel,
+        cancelSubtitle = inApp.cancelSubtitle,
+        onSignInToManage = inApp.onSignInToManage,
+        signInSubtitle = inApp.signInSubtitle,
     )
 }
 

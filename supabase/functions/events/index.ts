@@ -37,6 +37,7 @@ import { eventCountry } from "../_shared/geo.ts"
 import { releaseDims } from "./release-dims.ts"
 import { RateLimitError, rateLimitResponse, requireRateLimit } from "../_shared/rate-limit.ts"
 import { knob } from "../_shared/rconfig.ts"
+import { deviceCaller, trustedEmail } from "../_shared/device-caller.ts"
 import {
   appendEvents,
   ATTEMPT_STAGES,
@@ -194,13 +195,13 @@ serve(async (req: Request): Promise<Response> => {
   }
   if (rows.length === 0) return json(202, { stored: 0 })
 
-  // The buyer, as a hash: the device token's account email never leaves registered_devices.
+  // The buyer, as a hash: the device token's account email never leaves registered_devices. Under migration 239's
+  // enforce an unverified device gets no user_ref (the rows are still stored; counts never depend on identity).
   let userRef: string | null = null
   const token = str(body.deviceToken, 200)
   if (token) {
-    const { data: dev } = await supabase.from("registered_devices").select("email")
-      .eq("device_token", token).eq("tenant_id", tenantId).maybeSingle()
-    if (dev?.email) userRef = await sha256Hex(`${tenantId}:${String(dev.email).toLowerCase()}`)
+    const email = trustedEmail(await deviceCaller(supabase, tenantId, token, "events"))
+    if (email) userRef = await sha256Hex(`${tenantId}:${email.toLowerCase()}`)
   }
 
   // A beacon (sent as the page unloads) carries no headers, so the web SDK repeats the mode in the body.

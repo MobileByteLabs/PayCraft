@@ -105,3 +105,31 @@ fails the build above 150 KB.
 `wasmJsMain` now has a Ktor engine (`ktor-client-js`), so `HttpClient()` works on wasm. No expect/actual was
 replaced by a no-op for wasm in 3.0; the wasm actuals are the same as 2.5.x plus `platformSettings()`
 (browser `localStorage`).
+
+## 3.1 notes
+
+Additive only — no 3.0 call site changes.
+
+- **Header.** Every SDK request now carries `x-paycraft-sdk: <version>`. The server records it per device
+  (`registered_devices.sdk_version`) so owners can see which installs run an older SDK. It never decides access.
+- **In-app cancel / change.** For Stripe and Razorpay subscriptions:
+
+  ```kotlin
+  when (val result = PayCraft.cancelSubscription()) {           // or PayCraft.changePlan("pro-annual")
+      is SubscriptionActionResult.Done -> showEnds(result.effective)              // ISO date, or "now" on a change
+      is SubscriptionActionResult.IdentityNotVerified -> openUrl(result.manageUrl) // sign in, or manage on the provider
+      is SubscriptionActionResult.ManageInStore -> openUrl(result.manageUrl)       // store-billed: the store owns it
+      is SubscriptionActionResult.Failed -> showError(result.error)                // no_subscription, already_cancelled…
+  }
+  ```
+
+  The same two calls are on `PayCraftRepository`; `PayCraftPlanSection` already renders them ("Change plan",
+  "Cancel plan", "Sign in to manage"), so a host using the section needs no code.
+- **Owners: `identity_enforcement`.** Each app has a switch `off` / `warn` / `enforce`, default `warn`. Under `enforce`
+  a device that is not signed in as the subscriber (Google / Apple sign-in, or your app's own auth issuer) gets no
+  premium, no device list and 403 `identity_not_verified` on cancel / change. Read the would-refuse counts and the
+  installs-by-SDK split on dashboard Settings ▸ Security before switching to `enforce`.
+- **Custom `PayCraftService` / `PayCraftRepository` fakes** keep compiling: `cancelSubscription(serverToken)`,
+  `changePlan(serverToken, sku)`, `PayCraftRepository.cancelSubscription()` / `changePlan()` /
+  `identityNotVerified` all have defaults. `PayCraftService.cancelSubscription(provider, subscriptionId)` is deprecated
+  (a server no-op since migration 238).

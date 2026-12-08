@@ -23,6 +23,7 @@
  */
 
 import { supabaseAdmin } from "../_shared/supabase-admin.ts";
+import { deviceCaller, identityRefusal } from "../_shared/device-caller.ts";
 
 const VERIFIER_KEYS_URL = "https://www.gstatic.com/admob/reward/verifier-keys.json";
 
@@ -156,6 +157,11 @@ Deno.serve(async (req) => {
 
   if (deviceError) return json({ error: `device lookup failed: ${deviceError.message}` }, 500);
   if (!device?.subject_id) return json({ error: "unknown or inactive device token" }, 404);
+
+  // Migration 239's per-app switch: under enforce an unverified device earns nothing for the subject behind the email
+  // it claimed (403 — no credit, no daily-cap burn). AdMob retries a non-200; once the device verifies, the retry credits it.
+  const refused = identityRefusal(await deviceCaller(supabaseAdmin, device.tenant_id, deviceToken, "ad-reward"));
+  if (refused) return json({ error: refused.error }, refused.status);
 
   // ── how much ────────────────────────────────────────────────────────────────────────────────
   // The CATALOGUE decides, not the callback. `reward_amount` is configured in the AdMob console and

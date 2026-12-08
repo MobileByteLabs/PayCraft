@@ -45,6 +45,7 @@ import { razorpaySubscriptionPayload } from "./razorpay-subscription.ts";
 import { razorpayCheckoutTarget } from "./razorpay-return.ts";
 import { buyerRef, type OfferCoupon, offerUsable, type OfferRow } from "../_shared/winback-offer.ts";
 import { effectiveTrial } from "../_shared/trial.ts";
+import { deviceCaller, identityMode, offerAllowed } from "../_shared/device-caller.ts";
 import {
   attemptBestEffort,
   closeAsFailed,
@@ -308,9 +309,17 @@ async function checkoutForTenant(
   // A win-back offer (the exit survey's discount). Refused — not silently dropped — when it is not this
   // buyer's or no longer live: the buyer clicked "claim 50% off", so charging full price without saying so
   // would be worse than an error the SDK turns into "this offer has ended" before a normal checkout.
+  // Migration 239's per-app switch: under enforce the offer also needs the caller's optional `deviceToken` to be a
+  // VERIFIED device whose email is the checkout email (an email typed at checkout proves nothing). Otherwise the
+  // same 409 offer_not_usable — the SDK retries at full price, so the checkout itself is never refused. The SDKs
+  // send `deviceToken` from 3.1.0 (paycraft-device-identity-hardening 03 / 04); off and warn behave as before.
   let winback: { offer: OfferRow; coupon: OfferCoupon } | null = null;
   if (typeof body.offerId === "string" && body.offerId.length > 0) {
-    winback = await usableOffer(supabase, tenantId, body.offerId, customer.email!, typeof body.deviceRef === "string" ? body.deviceRef : null);
+    const token = typeof body.deviceToken === "string" ? body.deviceToken.slice(0, 200) : null;
+    const caller = await deviceCaller(supabase, tenantId, token, "checkout-initiate");
+    winback = offerAllowed(caller, await identityMode(supabase, tenantId), customer.email!)
+      ? await usableOffer(supabase, tenantId, body.offerId, customer.email!, typeof body.deviceRef === "string" ? body.deviceRef : null)
+      : null;
     if (!winback) {
       return attempt.refuse(409, { error: "offer_not_usable" },
         { stage: "server", code: "offer_not_usable", message: "win-back offer expired, redeemed or not this buyer's" });

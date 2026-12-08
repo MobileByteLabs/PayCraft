@@ -304,8 +304,11 @@ abstract interface com.mobilebytelabs.paycraft.network/PayCraftService { // com.
     abstract suspend fun verifyOAuthToken(com.mobilebytelabs.paycraft.model/OAuthProvider, kotlin/String): kotlin/String? // com.mobilebytelabs.paycraft.network/PayCraftService.verifyOAuthToken|verifyOAuthToken(com.mobilebytelabs.paycraft.model.OAuthProvider;kotlin.String){}[0]
     open suspend fun activeDevices(kotlin/String): kotlin.collections/List<com.mobilebytelabs.paycraft.network/ActiveDevice> // com.mobilebytelabs.paycraft.network/PayCraftService.activeDevices|activeDevices(kotlin.String){}[0]
     open suspend fun balanceOf(kotlin/String, kotlin/String): kotlin/Int // com.mobilebytelabs.paycraft.network/PayCraftService.balanceOf|balanceOf(kotlin.String;kotlin.String){}[0]
+    open suspend fun cancelSubscription(kotlin/String): com.mobilebytelabs.paycraft.model/SubscriptionActionResult // com.mobilebytelabs.paycraft.network/PayCraftService.cancelSubscription|cancelSubscription(kotlin.String){}[0]
     open suspend fun cancelSubscription(kotlin/String, kotlin/String): kotlin/Boolean // com.mobilebytelabs.paycraft.network/PayCraftService.cancelSubscription|cancelSubscription(kotlin.String;kotlin.String){}[0]
+    open suspend fun changePlan(kotlin/String, kotlin/String): com.mobilebytelabs.paycraft.model/SubscriptionActionResult // com.mobilebytelabs.paycraft.network/PayCraftService.changePlan|changePlan(kotlin.String;kotlin.String){}[0]
     open suspend fun earnBalance(kotlin/String, kotlin/String, kotlin/Int, kotlin/String): kotlin/Int? // com.mobilebytelabs.paycraft.network/PayCraftService.earnBalance|earnBalance(kotlin.String;kotlin.String;kotlin.Int;kotlin.String){}[0]
+    open suspend fun getBillingIssue(kotlin/String): com.mobilebytelabs.paycraft.network/BillingIssueDto? // com.mobilebytelabs.paycraft.network/PayCraftService.getBillingIssue|getBillingIssue(kotlin.String){}[0]
     open suspend fun getEntitlements(kotlin/String): com.mobilebytelabs.paycraft.network/EntitlementDto? // com.mobilebytelabs.paycraft.network/PayCraftService.getEntitlements|getEntitlements(kotlin.String){}[0]
     open suspend fun hasActiveSubscription(kotlin/String): kotlin/Boolean // com.mobilebytelabs.paycraft.network/PayCraftService.hasActiveSubscription|hasActiveSubscription(kotlin.String){}[0]
     open suspend fun owns(kotlin/String, kotlin/String): kotlin/Boolean // com.mobilebytelabs.paycraft.network/PayCraftService.owns|owns(kotlin.String;kotlin.String){}[0]
@@ -425,6 +428,8 @@ abstract interface com.mobilebytelabs.paycraft.repository/PayCraftRepository { /
         abstract fun <get-subscriptionStatus>(): kotlinx.coroutines.flow/StateFlow<com.mobilebytelabs.paycraft.model/SubscriptionStatus> // com.mobilebytelabs.paycraft.repository/PayCraftRepository.subscriptionStatus.<get-subscriptionStatus>|<get-subscriptionStatus>(){}[0]
     abstract val userEmail // com.mobilebytelabs.paycraft.repository/PayCraftRepository.userEmail|{}userEmail[0]
         abstract fun <get-userEmail>(): kotlinx.coroutines.flow/StateFlow<kotlin/String?> // com.mobilebytelabs.paycraft.repository/PayCraftRepository.userEmail.<get-userEmail>|<get-userEmail>(){}[0]
+    open val identityNotVerified // com.mobilebytelabs.paycraft.repository/PayCraftRepository.identityNotVerified|{}identityNotVerified[0]
+        open fun <get-identityNotVerified>(): kotlinx.coroutines.flow/StateFlow<kotlin/Boolean> // com.mobilebytelabs.paycraft.repository/PayCraftRepository.identityNotVerified.<get-identityNotVerified>|<get-identityNotVerified>(){}[0]
 
     abstract fun checkout(com.mobilebytelabs.paycraft.model/BillingPlan, kotlin/String? = ...) // com.mobilebytelabs.paycraft.repository/PayCraftRepository.checkout|checkout(com.mobilebytelabs.paycraft.model.BillingPlan;kotlin.String?){}[0]
     abstract fun dismissPaywall() // com.mobilebytelabs.paycraft.repository/PayCraftRepository.dismissPaywall|dismissPaywall(){}[0]
@@ -448,6 +453,8 @@ abstract interface com.mobilebytelabs.paycraft.repository/PayCraftRepository { /
     abstract suspend fun revokeCurrentDevice() // com.mobilebytelabs.paycraft.repository/PayCraftRepository.revokeCurrentDevice|revokeCurrentDevice(){}[0]
     abstract suspend fun spend(kotlin/String, kotlin/Int, kotlin/String): kotlin/Result<kotlin/Int> // com.mobilebytelabs.paycraft.repository/PayCraftRepository.spend|spend(kotlin.String;kotlin.Int;kotlin.String){}[0]
     open suspend fun activeDevices(): kotlin.collections/List<com.mobilebytelabs.paycraft.network/ActiveDevice> // com.mobilebytelabs.paycraft.repository/PayCraftRepository.activeDevices|activeDevices(){}[0]
+    open suspend fun cancelSubscription(kotlin/String? = ...): com.mobilebytelabs.paycraft.model/SubscriptionActionResult // com.mobilebytelabs.paycraft.repository/PayCraftRepository.cancelSubscription|cancelSubscription(kotlin.String?){}[0]
+    open suspend fun changePlan(kotlin/String, kotlin/String? = ...): com.mobilebytelabs.paycraft.model/SubscriptionActionResult // com.mobilebytelabs.paycraft.repository/PayCraftRepository.changePlan|changePlan(kotlin.String;kotlin.String?){}[0]
     open suspend fun confirmDeviceTransfer(kotlin/String?) // com.mobilebytelabs.paycraft.repository/PayCraftRepository.confirmDeviceTransfer|confirmDeviceTransfer(kotlin.String?){}[0]
     open suspend fun signOutDevice(kotlin/String): kotlin/Boolean // com.mobilebytelabs.paycraft.repository/PayCraftRepository.signOutDevice|signOutDevice(kotlin.String){}[0]
 }
@@ -853,6 +860,28 @@ sealed interface com.mobilebytelabs.paycraft.core/PaywallPresentation { // com.m
 }
 
 sealed interface com.mobilebytelabs.paycraft.model/BillingState { // com.mobilebytelabs.paycraft.model/BillingState|null[0]
+    final class BillingIssue : com.mobilebytelabs.paycraft.model/BillingState { // com.mobilebytelabs.paycraft.model/BillingState.BillingIssue|null[0]
+        constructor <init>(kotlin/String?, kotlin/String?, kotlin/String?, kotlin/String?) // com.mobilebytelabs.paycraft.model/BillingState.BillingIssue.<init>|<init>(kotlin.String?;kotlin.String?;kotlin.String?;kotlin.String?){}[0]
+
+        final val plan // com.mobilebytelabs.paycraft.model/BillingState.BillingIssue.plan|{}plan[0]
+            final fun <get-plan>(): kotlin/String? // com.mobilebytelabs.paycraft.model/BillingState.BillingIssue.plan.<get-plan>|<get-plan>(){}[0]
+        final val provider // com.mobilebytelabs.paycraft.model/BillingState.BillingIssue.provider|{}provider[0]
+            final fun <get-provider>(): kotlin/String? // com.mobilebytelabs.paycraft.model/BillingState.BillingIssue.provider.<get-provider>|<get-provider>(){}[0]
+        final val resolveBy // com.mobilebytelabs.paycraft.model/BillingState.BillingIssue.resolveBy|{}resolveBy[0]
+            final fun <get-resolveBy>(): kotlin/String? // com.mobilebytelabs.paycraft.model/BillingState.BillingIssue.resolveBy.<get-resolveBy>|<get-resolveBy>(){}[0]
+        final val updateUrl // com.mobilebytelabs.paycraft.model/BillingState.BillingIssue.updateUrl|{}updateUrl[0]
+            final fun <get-updateUrl>(): kotlin/String? // com.mobilebytelabs.paycraft.model/BillingState.BillingIssue.updateUrl.<get-updateUrl>|<get-updateUrl>(){}[0]
+
+        final fun component1(): kotlin/String? // com.mobilebytelabs.paycraft.model/BillingState.BillingIssue.component1|component1(){}[0]
+        final fun component2(): kotlin/String? // com.mobilebytelabs.paycraft.model/BillingState.BillingIssue.component2|component2(){}[0]
+        final fun component3(): kotlin/String? // com.mobilebytelabs.paycraft.model/BillingState.BillingIssue.component3|component3(){}[0]
+        final fun component4(): kotlin/String? // com.mobilebytelabs.paycraft.model/BillingState.BillingIssue.component4|component4(){}[0]
+        final fun copy(kotlin/String? = ..., kotlin/String? = ..., kotlin/String? = ..., kotlin/String? = ...): com.mobilebytelabs.paycraft.model/BillingState.BillingIssue // com.mobilebytelabs.paycraft.model/BillingState.BillingIssue.copy|copy(kotlin.String?;kotlin.String?;kotlin.String?;kotlin.String?){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.mobilebytelabs.paycraft.model/BillingState.BillingIssue.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.mobilebytelabs.paycraft.model/BillingState.BillingIssue.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.mobilebytelabs.paycraft.model/BillingState.BillingIssue.toString|toString(){}[0]
+    }
+
     final class DeviceConflict : com.mobilebytelabs.paycraft.model/BillingState { // com.mobilebytelabs.paycraft.model/BillingState.DeviceConflict|null[0]
         constructor <init>(kotlin/String, kotlin/String, kotlin/String?, kotlin/String?, kotlin/String, kotlin.collections/List<com.mobilebytelabs.paycraft.network/ActiveDevice> = ..., kotlin/Int = ...) // com.mobilebytelabs.paycraft.model/BillingState.DeviceConflict.<init>|<init>(kotlin.String;kotlin.String;kotlin.String?;kotlin.String?;kotlin.String;kotlin.collections.List<com.mobilebytelabs.paycraft.network.ActiveDevice>;kotlin.Int){}[0]
 
@@ -970,6 +999,63 @@ sealed interface com.mobilebytelabs.paycraft.model/BillingState { // com.mobileb
         final fun equals(kotlin/Any?): kotlin/Boolean // com.mobilebytelabs.paycraft.model/BillingState.Loading.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.mobilebytelabs.paycraft.model/BillingState.Loading.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.mobilebytelabs.paycraft.model/BillingState.Loading.toString|toString(){}[0]
+    }
+}
+
+sealed interface com.mobilebytelabs.paycraft.model/SubscriptionActionResult { // com.mobilebytelabs.paycraft.model/SubscriptionActionResult|null[0]
+    final class Done : com.mobilebytelabs.paycraft.model/SubscriptionActionResult { // com.mobilebytelabs.paycraft.model/SubscriptionActionResult.Done|null[0]
+        constructor <init>(kotlin/String?, kotlin/String?) // com.mobilebytelabs.paycraft.model/SubscriptionActionResult.Done.<init>|<init>(kotlin.String?;kotlin.String?){}[0]
+
+        final val effective // com.mobilebytelabs.paycraft.model/SubscriptionActionResult.Done.effective|{}effective[0]
+            final fun <get-effective>(): kotlin/String? // com.mobilebytelabs.paycraft.model/SubscriptionActionResult.Done.effective.<get-effective>|<get-effective>(){}[0]
+        final val plan // com.mobilebytelabs.paycraft.model/SubscriptionActionResult.Done.plan|{}plan[0]
+            final fun <get-plan>(): kotlin/String? // com.mobilebytelabs.paycraft.model/SubscriptionActionResult.Done.plan.<get-plan>|<get-plan>(){}[0]
+
+        final fun component1(): kotlin/String? // com.mobilebytelabs.paycraft.model/SubscriptionActionResult.Done.component1|component1(){}[0]
+        final fun component2(): kotlin/String? // com.mobilebytelabs.paycraft.model/SubscriptionActionResult.Done.component2|component2(){}[0]
+        final fun copy(kotlin/String? = ..., kotlin/String? = ...): com.mobilebytelabs.paycraft.model/SubscriptionActionResult.Done // com.mobilebytelabs.paycraft.model/SubscriptionActionResult.Done.copy|copy(kotlin.String?;kotlin.String?){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.mobilebytelabs.paycraft.model/SubscriptionActionResult.Done.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.mobilebytelabs.paycraft.model/SubscriptionActionResult.Done.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.mobilebytelabs.paycraft.model/SubscriptionActionResult.Done.toString|toString(){}[0]
+    }
+
+    final class Failed : com.mobilebytelabs.paycraft.model/SubscriptionActionResult { // com.mobilebytelabs.paycraft.model/SubscriptionActionResult.Failed|null[0]
+        constructor <init>(kotlin/String) // com.mobilebytelabs.paycraft.model/SubscriptionActionResult.Failed.<init>|<init>(kotlin.String){}[0]
+
+        final val error // com.mobilebytelabs.paycraft.model/SubscriptionActionResult.Failed.error|{}error[0]
+            final fun <get-error>(): kotlin/String // com.mobilebytelabs.paycraft.model/SubscriptionActionResult.Failed.error.<get-error>|<get-error>(){}[0]
+
+        final fun component1(): kotlin/String // com.mobilebytelabs.paycraft.model/SubscriptionActionResult.Failed.component1|component1(){}[0]
+        final fun copy(kotlin/String = ...): com.mobilebytelabs.paycraft.model/SubscriptionActionResult.Failed // com.mobilebytelabs.paycraft.model/SubscriptionActionResult.Failed.copy|copy(kotlin.String){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.mobilebytelabs.paycraft.model/SubscriptionActionResult.Failed.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.mobilebytelabs.paycraft.model/SubscriptionActionResult.Failed.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.mobilebytelabs.paycraft.model/SubscriptionActionResult.Failed.toString|toString(){}[0]
+    }
+
+    final class IdentityNotVerified : com.mobilebytelabs.paycraft.model/SubscriptionActionResult { // com.mobilebytelabs.paycraft.model/SubscriptionActionResult.IdentityNotVerified|null[0]
+        constructor <init>(kotlin/String?) // com.mobilebytelabs.paycraft.model/SubscriptionActionResult.IdentityNotVerified.<init>|<init>(kotlin.String?){}[0]
+
+        final val manageUrl // com.mobilebytelabs.paycraft.model/SubscriptionActionResult.IdentityNotVerified.manageUrl|{}manageUrl[0]
+            final fun <get-manageUrl>(): kotlin/String? // com.mobilebytelabs.paycraft.model/SubscriptionActionResult.IdentityNotVerified.manageUrl.<get-manageUrl>|<get-manageUrl>(){}[0]
+
+        final fun component1(): kotlin/String? // com.mobilebytelabs.paycraft.model/SubscriptionActionResult.IdentityNotVerified.component1|component1(){}[0]
+        final fun copy(kotlin/String? = ...): com.mobilebytelabs.paycraft.model/SubscriptionActionResult.IdentityNotVerified // com.mobilebytelabs.paycraft.model/SubscriptionActionResult.IdentityNotVerified.copy|copy(kotlin.String?){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.mobilebytelabs.paycraft.model/SubscriptionActionResult.IdentityNotVerified.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.mobilebytelabs.paycraft.model/SubscriptionActionResult.IdentityNotVerified.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.mobilebytelabs.paycraft.model/SubscriptionActionResult.IdentityNotVerified.toString|toString(){}[0]
+    }
+
+    final class ManageInStore : com.mobilebytelabs.paycraft.model/SubscriptionActionResult { // com.mobilebytelabs.paycraft.model/SubscriptionActionResult.ManageInStore|null[0]
+        constructor <init>(kotlin/String?) // com.mobilebytelabs.paycraft.model/SubscriptionActionResult.ManageInStore.<init>|<init>(kotlin.String?){}[0]
+
+        final val manageUrl // com.mobilebytelabs.paycraft.model/SubscriptionActionResult.ManageInStore.manageUrl|{}manageUrl[0]
+            final fun <get-manageUrl>(): kotlin/String? // com.mobilebytelabs.paycraft.model/SubscriptionActionResult.ManageInStore.manageUrl.<get-manageUrl>|<get-manageUrl>(){}[0]
+
+        final fun component1(): kotlin/String? // com.mobilebytelabs.paycraft.model/SubscriptionActionResult.ManageInStore.component1|component1(){}[0]
+        final fun copy(kotlin/String? = ...): com.mobilebytelabs.paycraft.model/SubscriptionActionResult.ManageInStore // com.mobilebytelabs.paycraft.model/SubscriptionActionResult.ManageInStore.copy|copy(kotlin.String?){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.mobilebytelabs.paycraft.model/SubscriptionActionResult.ManageInStore.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.mobilebytelabs.paycraft.model/SubscriptionActionResult.ManageInStore.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.mobilebytelabs.paycraft.model/SubscriptionActionResult.ManageInStore.toString|toString(){}[0]
     }
 }
 
@@ -1770,7 +1856,7 @@ final class com.mobilebytelabs.paycraft.config/PriceDto { // com.mobilebytelabs.
 }
 
 final class com.mobilebytelabs.paycraft.config/ProductDto { // com.mobilebytelabs.paycraft.config/ProductDto|null[0]
-    constructor <init>(kotlin/String, kotlin/String, kotlin/String, kotlin/String, kotlin/Boolean = ..., kotlin/Int? = ..., kotlin/String? = ..., kotlin/String? = ..., kotlin/Int = ..., kotlin/String = ..., kotlin/Int = ..., kotlin/Int = ..., kotlin/Boolean = ..., com.mobilebytelabs.paycraft.config/PriceDto? = ..., kotlin/Int? = ..., kotlin/String? = ..., com.mobilebytelabs.paycraft.config/StoreBinding? = ...) // com.mobilebytelabs.paycraft.config/ProductDto.<init>|<init>(kotlin.String;kotlin.String;kotlin.String;kotlin.String;kotlin.Boolean;kotlin.Int?;kotlin.String?;kotlin.String?;kotlin.Int;kotlin.String;kotlin.Int;kotlin.Int;kotlin.Boolean;com.mobilebytelabs.paycraft.config.PriceDto?;kotlin.Int?;kotlin.String?;com.mobilebytelabs.paycraft.config.StoreBinding?){}[0]
+    constructor <init>(kotlin/String, kotlin/String, kotlin/String, kotlin/String, kotlin/Boolean = ..., kotlin/Int? = ..., kotlin/String? = ..., kotlin/String? = ..., kotlin/Int = ..., kotlin/String = ..., kotlin/Int = ..., kotlin/Int = ..., kotlin/Boolean = ..., com.mobilebytelabs.paycraft.config/PriceDto? = ..., kotlin/Int? = ..., kotlin/String? = ..., com.mobilebytelabs.paycraft.config/StoreBinding? = ..., kotlin.collections/Map<kotlin/String, kotlin/String?>? = ..., kotlin.collections/Map<kotlin/String, kotlin/String?>? = ..., kotlin.collections/Map<kotlin/String, kotlin/String?>? = ..., kotlin.collections/Map<kotlin/String, kotlin/String?>? = ..., kotlin/Boolean? = ...) // com.mobilebytelabs.paycraft.config/ProductDto.<init>|<init>(kotlin.String;kotlin.String;kotlin.String;kotlin.String;kotlin.Boolean;kotlin.Int?;kotlin.String?;kotlin.String?;kotlin.Int;kotlin.String;kotlin.Int;kotlin.Int;kotlin.Boolean;com.mobilebytelabs.paycraft.config.PriceDto?;kotlin.Int?;kotlin.String?;com.mobilebytelabs.paycraft.config.StoreBinding?;kotlin.collections.Map<kotlin.String,kotlin.String?>?;kotlin.collections.Map<kotlin.String,kotlin.String?>?;kotlin.collections.Map<kotlin.String,kotlin.String?>?;kotlin.collections.Map<kotlin.String,kotlin.String?>?;kotlin.Boolean?){}[0]
 
     final val active // com.mobilebytelabs.paycraft.config/ProductDto.active|{}active[0]
         final fun <get-active>(): kotlin/Boolean // com.mobilebytelabs.paycraft.config/ProductDto.active.<get-active>|<get-active>(){}[0]
@@ -1794,12 +1880,22 @@ final class com.mobilebytelabs.paycraft.config/ProductDto { // com.mobilebytelab
         final fun <get-id>(): kotlin/String // com.mobilebytelabs.paycraft.config/ProductDto.id.<get-id>|<get-id>(){}[0]
     final val interval // com.mobilebytelabs.paycraft.config/ProductDto.interval|{}interval[0]
         final fun <get-interval>(): kotlin/String? // com.mobilebytelabs.paycraft.config/ProductDto.interval.<get-interval>|<get-interval>(){}[0]
+    final val liveStripeIdsVerified // com.mobilebytelabs.paycraft.config/ProductDto.liveStripeIdsVerified|{}liveStripeIdsVerified[0]
+        final fun <get-liveStripeIdsVerified>(): kotlin/Boolean? // com.mobilebytelabs.paycraft.config/ProductDto.liveStripeIdsVerified.<get-liveStripeIdsVerified>|<get-liveStripeIdsVerified>(){}[0]
+    final val razorpayPlanIdsByCurrency // com.mobilebytelabs.paycraft.config/ProductDto.razorpayPlanIdsByCurrency|{}razorpayPlanIdsByCurrency[0]
+        final fun <get-razorpayPlanIdsByCurrency>(): kotlin.collections/Map<kotlin/String, kotlin/String?>? // com.mobilebytelabs.paycraft.config/ProductDto.razorpayPlanIdsByCurrency.<get-razorpayPlanIdsByCurrency>|<get-razorpayPlanIdsByCurrency>(){}[0]
+    final val razorpayPlanIdsByCurrencyTest // com.mobilebytelabs.paycraft.config/ProductDto.razorpayPlanIdsByCurrencyTest|{}razorpayPlanIdsByCurrencyTest[0]
+        final fun <get-razorpayPlanIdsByCurrencyTest>(): kotlin.collections/Map<kotlin/String, kotlin/String?>? // com.mobilebytelabs.paycraft.config/ProductDto.razorpayPlanIdsByCurrencyTest.<get-razorpayPlanIdsByCurrencyTest>|<get-razorpayPlanIdsByCurrencyTest>(){}[0]
     final val resolvedPrice // com.mobilebytelabs.paycraft.config/ProductDto.resolvedPrice|{}resolvedPrice[0]
         final fun <get-resolvedPrice>(): com.mobilebytelabs.paycraft.config/PriceDto? // com.mobilebytelabs.paycraft.config/ProductDto.resolvedPrice.<get-resolvedPrice>|<get-resolvedPrice>(){}[0]
     final val sku // com.mobilebytelabs.paycraft.config/ProductDto.sku|{}sku[0]
         final fun <get-sku>(): kotlin/String // com.mobilebytelabs.paycraft.config/ProductDto.sku.<get-sku>|<get-sku>(){}[0]
     final val storeBinding // com.mobilebytelabs.paycraft.config/ProductDto.storeBinding|{}storeBinding[0]
         final fun <get-storeBinding>(): com.mobilebytelabs.paycraft.config/StoreBinding? // com.mobilebytelabs.paycraft.config/ProductDto.storeBinding.<get-storeBinding>|<get-storeBinding>(){}[0]
+    final val stripePriceIdsByCurrency // com.mobilebytelabs.paycraft.config/ProductDto.stripePriceIdsByCurrency|{}stripePriceIdsByCurrency[0]
+        final fun <get-stripePriceIdsByCurrency>(): kotlin.collections/Map<kotlin/String, kotlin/String?>? // com.mobilebytelabs.paycraft.config/ProductDto.stripePriceIdsByCurrency.<get-stripePriceIdsByCurrency>|<get-stripePriceIdsByCurrency>(){}[0]
+    final val stripePriceIdsByCurrencyTest // com.mobilebytelabs.paycraft.config/ProductDto.stripePriceIdsByCurrencyTest|{}stripePriceIdsByCurrencyTest[0]
+        final fun <get-stripePriceIdsByCurrencyTest>(): kotlin.collections/Map<kotlin/String, kotlin/String?>? // com.mobilebytelabs.paycraft.config/ProductDto.stripePriceIdsByCurrencyTest.<get-stripePriceIdsByCurrencyTest>|<get-stripePriceIdsByCurrencyTest>(){}[0]
     final val trialDurationDays // com.mobilebytelabs.paycraft.config/ProductDto.trialDurationDays|{}trialDurationDays[0]
         final fun <get-trialDurationDays>(): kotlin/Int? // com.mobilebytelabs.paycraft.config/ProductDto.trialDurationDays.<get-trialDurationDays>|<get-trialDurationDays>(){}[0]
     final val trialEnabled // com.mobilebytelabs.paycraft.config/ProductDto.trialEnabled|{}trialEnabled[0]
@@ -1816,7 +1912,12 @@ final class com.mobilebytelabs.paycraft.config/ProductDto { // com.mobilebytelab
     final fun component15(): kotlin/Int? // com.mobilebytelabs.paycraft.config/ProductDto.component15|component15(){}[0]
     final fun component16(): kotlin/String? // com.mobilebytelabs.paycraft.config/ProductDto.component16|component16(){}[0]
     final fun component17(): com.mobilebytelabs.paycraft.config/StoreBinding? // com.mobilebytelabs.paycraft.config/ProductDto.component17|component17(){}[0]
+    final fun component18(): kotlin.collections/Map<kotlin/String, kotlin/String?>? // com.mobilebytelabs.paycraft.config/ProductDto.component18|component18(){}[0]
+    final fun component19(): kotlin.collections/Map<kotlin/String, kotlin/String?>? // com.mobilebytelabs.paycraft.config/ProductDto.component19|component19(){}[0]
     final fun component2(): kotlin/String // com.mobilebytelabs.paycraft.config/ProductDto.component2|component2(){}[0]
+    final fun component20(): kotlin.collections/Map<kotlin/String, kotlin/String?>? // com.mobilebytelabs.paycraft.config/ProductDto.component20|component20(){}[0]
+    final fun component21(): kotlin.collections/Map<kotlin/String, kotlin/String?>? // com.mobilebytelabs.paycraft.config/ProductDto.component21|component21(){}[0]
+    final fun component22(): kotlin/Boolean? // com.mobilebytelabs.paycraft.config/ProductDto.component22|component22(){}[0]
     final fun component3(): kotlin/String // com.mobilebytelabs.paycraft.config/ProductDto.component3|component3(){}[0]
     final fun component4(): kotlin/String // com.mobilebytelabs.paycraft.config/ProductDto.component4|component4(){}[0]
     final fun component5(): kotlin/Boolean // com.mobilebytelabs.paycraft.config/ProductDto.component5|component5(){}[0]
@@ -1824,7 +1925,7 @@ final class com.mobilebytelabs.paycraft.config/ProductDto { // com.mobilebytelab
     final fun component7(): kotlin/String? // com.mobilebytelabs.paycraft.config/ProductDto.component7|component7(){}[0]
     final fun component8(): kotlin/String? // com.mobilebytelabs.paycraft.config/ProductDto.component8|component8(){}[0]
     final fun component9(): kotlin/Int // com.mobilebytelabs.paycraft.config/ProductDto.component9|component9(){}[0]
-    final fun copy(kotlin/String = ..., kotlin/String = ..., kotlin/String = ..., kotlin/String = ..., kotlin/Boolean = ..., kotlin/Int? = ..., kotlin/String? = ..., kotlin/String? = ..., kotlin/Int = ..., kotlin/String = ..., kotlin/Int = ..., kotlin/Int = ..., kotlin/Boolean = ..., com.mobilebytelabs.paycraft.config/PriceDto? = ..., kotlin/Int? = ..., kotlin/String? = ..., com.mobilebytelabs.paycraft.config/StoreBinding? = ...): com.mobilebytelabs.paycraft.config/ProductDto // com.mobilebytelabs.paycraft.config/ProductDto.copy|copy(kotlin.String;kotlin.String;kotlin.String;kotlin.String;kotlin.Boolean;kotlin.Int?;kotlin.String?;kotlin.String?;kotlin.Int;kotlin.String;kotlin.Int;kotlin.Int;kotlin.Boolean;com.mobilebytelabs.paycraft.config.PriceDto?;kotlin.Int?;kotlin.String?;com.mobilebytelabs.paycraft.config.StoreBinding?){}[0]
+    final fun copy(kotlin/String = ..., kotlin/String = ..., kotlin/String = ..., kotlin/String = ..., kotlin/Boolean = ..., kotlin/Int? = ..., kotlin/String? = ..., kotlin/String? = ..., kotlin/Int = ..., kotlin/String = ..., kotlin/Int = ..., kotlin/Int = ..., kotlin/Boolean = ..., com.mobilebytelabs.paycraft.config/PriceDto? = ..., kotlin/Int? = ..., kotlin/String? = ..., com.mobilebytelabs.paycraft.config/StoreBinding? = ..., kotlin.collections/Map<kotlin/String, kotlin/String?>? = ..., kotlin.collections/Map<kotlin/String, kotlin/String?>? = ..., kotlin.collections/Map<kotlin/String, kotlin/String?>? = ..., kotlin.collections/Map<kotlin/String, kotlin/String?>? = ..., kotlin/Boolean? = ...): com.mobilebytelabs.paycraft.config/ProductDto // com.mobilebytelabs.paycraft.config/ProductDto.copy|copy(kotlin.String;kotlin.String;kotlin.String;kotlin.String;kotlin.Boolean;kotlin.Int?;kotlin.String?;kotlin.String?;kotlin.Int;kotlin.String;kotlin.Int;kotlin.Int;kotlin.Boolean;com.mobilebytelabs.paycraft.config.PriceDto?;kotlin.Int?;kotlin.String?;com.mobilebytelabs.paycraft.config.StoreBinding?;kotlin.collections.Map<kotlin.String,kotlin.String?>?;kotlin.collections.Map<kotlin.String,kotlin.String?>?;kotlin.collections.Map<kotlin.String,kotlin.String?>?;kotlin.collections.Map<kotlin.String,kotlin.String?>?;kotlin.Boolean?){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // com.mobilebytelabs.paycraft.config/ProductDto.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.mobilebytelabs.paycraft.config/ProductDto.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // com.mobilebytelabs.paycraft.config/ProductDto.toString|toString(){}[0]
@@ -1839,6 +1940,8 @@ final class com.mobilebytelabs.paycraft.config/ProductDto { // com.mobilebytelab
     }
 
     final object Companion { // com.mobilebytelabs.paycraft.config/ProductDto.Companion|null[0]
+        final val $childSerializers // com.mobilebytelabs.paycraft.config/ProductDto.Companion.$childSerializers|{}$childSerializers[0]
+
         final fun serializer(): kotlinx.serialization/KSerializer<com.mobilebytelabs.paycraft.config/ProductDto> // com.mobilebytelabs.paycraft.config/ProductDto.Companion.serializer|serializer(){}[0]
     }
 }
@@ -2513,11 +2616,53 @@ final class com.mobilebytelabs.paycraft.network/ActiveDevice { // com.mobilebyte
     final fun toString(): kotlin/String // com.mobilebytelabs.paycraft.network/ActiveDevice.toString|toString(){}[0]
 }
 
+final class com.mobilebytelabs.paycraft.network/BillingIssueDto { // com.mobilebytelabs.paycraft.network/BillingIssueDto|null[0]
+    constructor <init>(kotlin/String? = ..., kotlin/String? = ..., kotlin/String? = ..., kotlin/String? = ..., kotlin/String? = ..., kotlin/Int? = ...) // com.mobilebytelabs.paycraft.network/BillingIssueDto.<init>|<init>(kotlin.String?;kotlin.String?;kotlin.String?;kotlin.String?;kotlin.String?;kotlin.Int?){}[0]
+
+    final val failureCount // com.mobilebytelabs.paycraft.network/BillingIssueDto.failureCount|{}failureCount[0]
+        final fun <get-failureCount>(): kotlin/Int? // com.mobilebytelabs.paycraft.network/BillingIssueDto.failureCount.<get-failureCount>|<get-failureCount>(){}[0]
+    final val firstFailedAt // com.mobilebytelabs.paycraft.network/BillingIssueDto.firstFailedAt|{}firstFailedAt[0]
+        final fun <get-firstFailedAt>(): kotlin/String? // com.mobilebytelabs.paycraft.network/BillingIssueDto.firstFailedAt.<get-firstFailedAt>|<get-firstFailedAt>(){}[0]
+    final val hostedInvoiceUrl // com.mobilebytelabs.paycraft.network/BillingIssueDto.hostedInvoiceUrl|{}hostedInvoiceUrl[0]
+        final fun <get-hostedInvoiceUrl>(): kotlin/String? // com.mobilebytelabs.paycraft.network/BillingIssueDto.hostedInvoiceUrl.<get-hostedInvoiceUrl>|<get-hostedInvoiceUrl>(){}[0]
+    final val plan // com.mobilebytelabs.paycraft.network/BillingIssueDto.plan|{}plan[0]
+        final fun <get-plan>(): kotlin/String? // com.mobilebytelabs.paycraft.network/BillingIssueDto.plan.<get-plan>|<get-plan>(){}[0]
+    final val provider // com.mobilebytelabs.paycraft.network/BillingIssueDto.provider|{}provider[0]
+        final fun <get-provider>(): kotlin/String? // com.mobilebytelabs.paycraft.network/BillingIssueDto.provider.<get-provider>|<get-provider>(){}[0]
+    final val resolveBy // com.mobilebytelabs.paycraft.network/BillingIssueDto.resolveBy|{}resolveBy[0]
+        final fun <get-resolveBy>(): kotlin/String? // com.mobilebytelabs.paycraft.network/BillingIssueDto.resolveBy.<get-resolveBy>|<get-resolveBy>(){}[0]
+
+    final fun component1(): kotlin/String? // com.mobilebytelabs.paycraft.network/BillingIssueDto.component1|component1(){}[0]
+    final fun component2(): kotlin/String? // com.mobilebytelabs.paycraft.network/BillingIssueDto.component2|component2(){}[0]
+    final fun component3(): kotlin/String? // com.mobilebytelabs.paycraft.network/BillingIssueDto.component3|component3(){}[0]
+    final fun component4(): kotlin/String? // com.mobilebytelabs.paycraft.network/BillingIssueDto.component4|component4(){}[0]
+    final fun component5(): kotlin/String? // com.mobilebytelabs.paycraft.network/BillingIssueDto.component5|component5(){}[0]
+    final fun component6(): kotlin/Int? // com.mobilebytelabs.paycraft.network/BillingIssueDto.component6|component6(){}[0]
+    final fun copy(kotlin/String? = ..., kotlin/String? = ..., kotlin/String? = ..., kotlin/String? = ..., kotlin/String? = ..., kotlin/Int? = ...): com.mobilebytelabs.paycraft.network/BillingIssueDto // com.mobilebytelabs.paycraft.network/BillingIssueDto.copy|copy(kotlin.String?;kotlin.String?;kotlin.String?;kotlin.String?;kotlin.String?;kotlin.Int?){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.mobilebytelabs.paycraft.network/BillingIssueDto.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.mobilebytelabs.paycraft.network/BillingIssueDto.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.mobilebytelabs.paycraft.network/BillingIssueDto.toString|toString(){}[0]
+
+    final object $serializer : kotlinx.serialization.internal/GeneratedSerializer<com.mobilebytelabs.paycraft.network/BillingIssueDto> { // com.mobilebytelabs.paycraft.network/BillingIssueDto.$serializer|null[0]
+        final val descriptor // com.mobilebytelabs.paycraft.network/BillingIssueDto.$serializer.descriptor|{}descriptor[0]
+            final fun <get-descriptor>(): kotlinx.serialization.descriptors/SerialDescriptor // com.mobilebytelabs.paycraft.network/BillingIssueDto.$serializer.descriptor.<get-descriptor>|<get-descriptor>(){}[0]
+
+        final fun childSerializers(): kotlin/Array<kotlinx.serialization/KSerializer<*>> // com.mobilebytelabs.paycraft.network/BillingIssueDto.$serializer.childSerializers|childSerializers(){}[0]
+        final fun deserialize(kotlinx.serialization.encoding/Decoder): com.mobilebytelabs.paycraft.network/BillingIssueDto // com.mobilebytelabs.paycraft.network/BillingIssueDto.$serializer.deserialize|deserialize(kotlinx.serialization.encoding.Decoder){}[0]
+        final fun serialize(kotlinx.serialization.encoding/Encoder, com.mobilebytelabs.paycraft.network/BillingIssueDto) // com.mobilebytelabs.paycraft.network/BillingIssueDto.$serializer.serialize|serialize(kotlinx.serialization.encoding.Encoder;com.mobilebytelabs.paycraft.network.BillingIssueDto){}[0]
+    }
+
+    final object Companion { // com.mobilebytelabs.paycraft.network/BillingIssueDto.Companion|null[0]
+        final fun serializer(): kotlinx.serialization/KSerializer<com.mobilebytelabs.paycraft.network/BillingIssueDto> // com.mobilebytelabs.paycraft.network/BillingIssueDto.Companion.serializer|serializer(){}[0]
+    }
+}
+
 final class com.mobilebytelabs.paycraft.network/CheckoutInitiateClient { // com.mobilebytelabs.paycraft.network/CheckoutInitiateClient|null[0]
     constructor <init>(io.ktor.client/HttpClient, com.mobilebytelabs.paycraft/PayCraftBackend) // com.mobilebytelabs.paycraft.network/CheckoutInitiateClient.<init>|<init>(io.ktor.client.HttpClient;com.mobilebytelabs.paycraft.PayCraftBackend){}[0]
 
-    final suspend fun initiate(kotlin/String, kotlin/String, kotlin/String, kotlin/String? = ..., kotlin/String? = ..., kotlin/String? = ..., kotlin/String? = ...): com.mobilebytelabs.paycraft.network/CheckoutInitiateClient.Result // com.mobilebytelabs.paycraft.network/CheckoutInitiateClient.initiate|initiate(kotlin.String;kotlin.String;kotlin.String;kotlin.String?;kotlin.String?;kotlin.String?;kotlin.String?){}[0]
-    final suspend fun initiateWithOffer(kotlin/String, kotlin/String, kotlin/String, kotlin/String? = ..., kotlin/String? = ..., kotlin/String? = ..., kotlin/String?, kotlin/String?, kotlin/String? = ...): com.mobilebytelabs.paycraft.network/CheckoutInitiateClient.Result // com.mobilebytelabs.paycraft.network/CheckoutInitiateClient.initiateWithOffer|initiateWithOffer(kotlin.String;kotlin.String;kotlin.String;kotlin.String?;kotlin.String?;kotlin.String?;kotlin.String?;kotlin.String?;kotlin.String?){}[0]
+    final suspend fun initiate(kotlin/String, kotlin/String, kotlin/String, kotlin/String? = ..., kotlin/String? = ..., kotlin/String? = ..., kotlin/String? = ..., kotlin/String? = ...): com.mobilebytelabs.paycraft.network/CheckoutInitiateClient.Result // com.mobilebytelabs.paycraft.network/CheckoutInitiateClient.initiate|initiate(kotlin.String;kotlin.String;kotlin.String;kotlin.String?;kotlin.String?;kotlin.String?;kotlin.String?;kotlin.String?){}[0]
+    final suspend fun initiateWithOffer(kotlin/String, kotlin/String, kotlin/String, kotlin/String? = ..., kotlin/String? = ..., kotlin/String? = ..., kotlin/String?, kotlin/String?, kotlin/String? = ..., kotlin/String? = ...): com.mobilebytelabs.paycraft.network/CheckoutInitiateClient.Result // com.mobilebytelabs.paycraft.network/CheckoutInitiateClient.initiateWithOffer|initiateWithOffer(kotlin.String;kotlin.String;kotlin.String;kotlin.String?;kotlin.String?;kotlin.String?;kotlin.String?;kotlin.String?;kotlin.String?;kotlin.String?){}[0]
+    final suspend fun initiateWithOffer(kotlin/String, kotlin/String, kotlin/String, kotlin/String? = ..., kotlin/String? = ..., kotlin/String? = ..., kotlin/String?, kotlin/String?, kotlin/String? = ..., kotlin/String? = ..., kotlin/String? = ...): com.mobilebytelabs.paycraft.network/CheckoutInitiateClient.Result // com.mobilebytelabs.paycraft.network/CheckoutInitiateClient.initiateWithOffer|initiateWithOffer(kotlin.String;kotlin.String;kotlin.String;kotlin.String?;kotlin.String?;kotlin.String?;kotlin.String?;kotlin.String?;kotlin.String?;kotlin.String?;kotlin.String?){}[0]
 
     sealed class Result { // com.mobilebytelabs.paycraft.network/CheckoutInitiateClient.Result|null[0]
         final class Error : com.mobilebytelabs.paycraft.network/CheckoutInitiateClient.Result { // com.mobilebytelabs.paycraft.network/CheckoutInitiateClient.Result.Error|null[0]
@@ -2694,9 +2839,12 @@ final class com.mobilebytelabs.paycraft.network/PayCraftServiceImpl : com.mobile
 
     final suspend fun activeDevices(kotlin/String): kotlin.collections/List<com.mobilebytelabs.paycraft.network/ActiveDevice> // com.mobilebytelabs.paycraft.network/PayCraftServiceImpl.activeDevices|activeDevices(kotlin.String){}[0]
     final suspend fun balanceOf(kotlin/String, kotlin/String): kotlin/Int // com.mobilebytelabs.paycraft.network/PayCraftServiceImpl.balanceOf|balanceOf(kotlin.String;kotlin.String){}[0]
+    final suspend fun cancelSubscription(kotlin/String): com.mobilebytelabs.paycraft.model/SubscriptionActionResult // com.mobilebytelabs.paycraft.network/PayCraftServiceImpl.cancelSubscription|cancelSubscription(kotlin.String){}[0]
     final suspend fun cancelSubscription(kotlin/String, kotlin/String): kotlin/Boolean // com.mobilebytelabs.paycraft.network/PayCraftServiceImpl.cancelSubscription|cancelSubscription(kotlin.String;kotlin.String){}[0]
+    final suspend fun changePlan(kotlin/String, kotlin/String): com.mobilebytelabs.paycraft.model/SubscriptionActionResult // com.mobilebytelabs.paycraft.network/PayCraftServiceImpl.changePlan|changePlan(kotlin.String;kotlin.String){}[0]
     final suspend fun checkPremiumWithDevice(kotlin/String): com.mobilebytelabs.paycraft.network/PremiumCheckResult // com.mobilebytelabs.paycraft.network/PayCraftServiceImpl.checkPremiumWithDevice|checkPremiumWithDevice(kotlin.String){}[0]
     final suspend fun earnBalance(kotlin/String, kotlin/String, kotlin/Int, kotlin/String): kotlin/Int? // com.mobilebytelabs.paycraft.network/PayCraftServiceImpl.earnBalance|earnBalance(kotlin.String;kotlin.String;kotlin.Int;kotlin.String){}[0]
+    final suspend fun getBillingIssue(kotlin/String): com.mobilebytelabs.paycraft.network/BillingIssueDto? // com.mobilebytelabs.paycraft.network/PayCraftServiceImpl.getBillingIssue|getBillingIssue(kotlin.String){}[0]
     final suspend fun getEntitlements(kotlin/String): com.mobilebytelabs.paycraft.network/EntitlementDto? // com.mobilebytelabs.paycraft.network/PayCraftServiceImpl.getEntitlements|getEntitlements(kotlin.String){}[0]
     final suspend fun getSubscription(kotlin/String): com.mobilebytelabs.paycraft.network/SubscriptionDto? // com.mobilebytelabs.paycraft.network/PayCraftServiceImpl.getSubscription|getSubscription(kotlin.String){}[0]
     final suspend fun hasActiveSubscription(kotlin/String): kotlin/Boolean // com.mobilebytelabs.paycraft.network/PayCraftServiceImpl.hasActiveSubscription|hasActiveSubscription(kotlin.String){}[0]
@@ -3126,12 +3274,18 @@ final class com.mobilebytelabs.paycraft.repository/FakePayCraftRepository : com.
         final fun <get-balances>(): kotlinx.coroutines.flow/StateFlow<kotlin.collections/Map<kotlin/String, kotlin/Int>> // com.mobilebytelabs.paycraft.repository/FakePayCraftRepository.balances.<get-balances>|<get-balances>(){}[0]
     final val billingState // com.mobilebytelabs.paycraft.repository/FakePayCraftRepository.billingState|{}billingState[0]
         final fun <get-billingState>(): kotlinx.coroutines.flow/StateFlow<com.mobilebytelabs.paycraft.model/BillingState> // com.mobilebytelabs.paycraft.repository/FakePayCraftRepository.billingState.<get-billingState>|<get-billingState>(){}[0]
+    final val changeCalls // com.mobilebytelabs.paycraft.repository/FakePayCraftRepository.changeCalls|{}changeCalls[0]
+        final fun <get-changeCalls>(): kotlin.collections/MutableList<kotlin/String> // com.mobilebytelabs.paycraft.repository/FakePayCraftRepository.changeCalls.<get-changeCalls>|<get-changeCalls>(){}[0]
     final val checkoutCalls // com.mobilebytelabs.paycraft.repository/FakePayCraftRepository.checkoutCalls|{}checkoutCalls[0]
         final fun <get-checkoutCalls>(): kotlin.collections/MutableList<kotlin/Pair<com.mobilebytelabs.paycraft.model/BillingPlan, kotlin/String?>> // com.mobilebytelabs.paycraft.repository/FakePayCraftRepository.checkoutCalls.<get-checkoutCalls>|<get-checkoutCalls>(){}[0]
     final val earnCalls // com.mobilebytelabs.paycraft.repository/FakePayCraftRepository.earnCalls|{}earnCalls[0]
         final fun <get-earnCalls>(): kotlin.collections/MutableList<kotlin/Triple<kotlin/String, kotlin/Int, kotlin/String>> // com.mobilebytelabs.paycraft.repository/FakePayCraftRepository.earnCalls.<get-earnCalls>|<get-earnCalls>(){}[0]
     final val entitlement // com.mobilebytelabs.paycraft.repository/FakePayCraftRepository.entitlement|{}entitlement[0]
         final fun <get-entitlement>(): kotlinx.coroutines.flow/StateFlow<com.mobilebytelabs.paycraft.model/EntitlementSummary> // com.mobilebytelabs.paycraft.repository/FakePayCraftRepository.entitlement.<get-entitlement>|<get-entitlement>(){}[0]
+    final val identityNotVerified // com.mobilebytelabs.paycraft.repository/FakePayCraftRepository.identityNotVerified|{}identityNotVerified[0]
+        final fun <get-identityNotVerified>(): kotlinx.coroutines.flow/StateFlow<kotlin/Boolean> // com.mobilebytelabs.paycraft.repository/FakePayCraftRepository.identityNotVerified.<get-identityNotVerified>|<get-identityNotVerified>(){}[0]
+    final val identityNotVerifiedFlow // com.mobilebytelabs.paycraft.repository/FakePayCraftRepository.identityNotVerifiedFlow|{}identityNotVerifiedFlow[0]
+        final fun <get-identityNotVerifiedFlow>(): kotlinx.coroutines.flow/MutableStateFlow<kotlin/Boolean> // com.mobilebytelabs.paycraft.repository/FakePayCraftRepository.identityNotVerifiedFlow.<get-identityNotVerifiedFlow>|<get-identityNotVerifiedFlow>(){}[0]
     final val isAdFree // com.mobilebytelabs.paycraft.repository/FakePayCraftRepository.isAdFree|{}isAdFree[0]
         final fun <get-isAdFree>(): kotlinx.coroutines.flow/StateFlow<kotlin/Boolean> // com.mobilebytelabs.paycraft.repository/FakePayCraftRepository.isAdFree.<get-isAdFree>|<get-isAdFree>(){}[0]
     final val isInTrial // com.mobilebytelabs.paycraft.repository/FakePayCraftRepository.isInTrial|{}isInTrial[0]
@@ -3173,6 +3327,14 @@ final class com.mobilebytelabs.paycraft.repository/FakePayCraftRepository : com.
     final val userEmailFlow // com.mobilebytelabs.paycraft.repository/FakePayCraftRepository.userEmailFlow|{}userEmailFlow[0]
         final fun <get-userEmailFlow>(): kotlinx.coroutines.flow/MutableStateFlow<kotlin/String?> // com.mobilebytelabs.paycraft.repository/FakePayCraftRepository.userEmailFlow.<get-userEmailFlow>|<get-userEmailFlow>(){}[0]
 
+    final var cancelCalls // com.mobilebytelabs.paycraft.repository/FakePayCraftRepository.cancelCalls|{}cancelCalls[0]
+        final fun <get-cancelCalls>(): kotlin/Int // com.mobilebytelabs.paycraft.repository/FakePayCraftRepository.cancelCalls.<get-cancelCalls>|<get-cancelCalls>(){}[0]
+    final var cancelResult // com.mobilebytelabs.paycraft.repository/FakePayCraftRepository.cancelResult|{}cancelResult[0]
+        final fun <get-cancelResult>(): com.mobilebytelabs.paycraft.model/SubscriptionActionResult // com.mobilebytelabs.paycraft.repository/FakePayCraftRepository.cancelResult.<get-cancelResult>|<get-cancelResult>(){}[0]
+        final fun <set-cancelResult>(com.mobilebytelabs.paycraft.model/SubscriptionActionResult) // com.mobilebytelabs.paycraft.repository/FakePayCraftRepository.cancelResult.<set-cancelResult>|<set-cancelResult>(com.mobilebytelabs.paycraft.model.SubscriptionActionResult){}[0]
+    final var changeResult // com.mobilebytelabs.paycraft.repository/FakePayCraftRepository.changeResult|{}changeResult[0]
+        final fun <get-changeResult>(): com.mobilebytelabs.paycraft.model/SubscriptionActionResult // com.mobilebytelabs.paycraft.repository/FakePayCraftRepository.changeResult.<get-changeResult>|<get-changeResult>(){}[0]
+        final fun <set-changeResult>(com.mobilebytelabs.paycraft.model/SubscriptionActionResult) // com.mobilebytelabs.paycraft.repository/FakePayCraftRepository.changeResult.<set-changeResult>|<set-changeResult>(com.mobilebytelabs.paycraft.model.SubscriptionActionResult){}[0]
     final var confirmDeviceTransferCalls // com.mobilebytelabs.paycraft.repository/FakePayCraftRepository.confirmDeviceTransferCalls|{}confirmDeviceTransferCalls[0]
         final fun <get-confirmDeviceTransferCalls>(): kotlin/Int // com.mobilebytelabs.paycraft.repository/FakePayCraftRepository.confirmDeviceTransferCalls.<get-confirmDeviceTransferCalls>|<get-confirmDeviceTransferCalls>(){}[0]
         final fun <set-confirmDeviceTransferCalls>(kotlin/Int) // com.mobilebytelabs.paycraft.repository/FakePayCraftRepository.confirmDeviceTransferCalls.<set-confirmDeviceTransferCalls>|<set-confirmDeviceTransferCalls>(kotlin.Int){}[0]
@@ -3223,6 +3385,8 @@ final class com.mobilebytelabs.paycraft.repository/FakePayCraftRepository : com.
     final fun setPremium(kotlin/Boolean) // com.mobilebytelabs.paycraft.repository/FakePayCraftRepository.setPremium|setPremium(kotlin.Boolean){}[0]
     final fun setRestoreResult(com.mobilebytelabs.paycraft.model/Entitlement?) // com.mobilebytelabs.paycraft.repository/FakePayCraftRepository.setRestoreResult|setRestoreResult(com.mobilebytelabs.paycraft.model.Entitlement?){}[0]
     final suspend fun applyCoupon(kotlin/String, kotlin/String): com.mobilebytelabs.paycraft.network/CouponClient.Result // com.mobilebytelabs.paycraft.repository/FakePayCraftRepository.applyCoupon|applyCoupon(kotlin.String;kotlin.String){}[0]
+    final suspend fun cancelSubscription(kotlin/String?): com.mobilebytelabs.paycraft.model/SubscriptionActionResult // com.mobilebytelabs.paycraft.repository/FakePayCraftRepository.cancelSubscription|cancelSubscription(kotlin.String?){}[0]
+    final suspend fun changePlan(kotlin/String, kotlin/String?): com.mobilebytelabs.paycraft.model/SubscriptionActionResult // com.mobilebytelabs.paycraft.repository/FakePayCraftRepository.changePlan|changePlan(kotlin.String;kotlin.String?){}[0]
     final suspend fun checkTrialEligibility(): kotlin/Boolean // com.mobilebytelabs.paycraft.repository/FakePayCraftRepository.checkTrialEligibility|checkTrialEligibility(){}[0]
     final suspend fun confirmDeviceTransfer() // com.mobilebytelabs.paycraft.repository/FakePayCraftRepository.confirmDeviceTransfer|confirmDeviceTransfer(){}[0]
     final suspend fun earn(kotlin/String, kotlin/Int, kotlin/String): kotlin/Int // com.mobilebytelabs.paycraft.repository/FakePayCraftRepository.earn|earn(kotlin.String;kotlin.Int;kotlin.String){}[0]
@@ -3264,12 +3428,14 @@ final class com.mobilebytelabs.paycraft.winback/AppStorePromotionalOffer { // co
 }
 
 final class com.mobilebytelabs.paycraft.winback/ExitSurveyConfig { // com.mobilebytelabs.paycraft.winback/ExitSurveyConfig|null[0]
-    constructor <init>(kotlin/Boolean = ..., kotlin/String = ..., kotlin.collections/List<com.mobilebytelabs.paycraft.winback/ExitSurveyConfig.Reason> = ..., kotlin/Int = ...) // com.mobilebytelabs.paycraft.winback/ExitSurveyConfig.<init>|<init>(kotlin.Boolean;kotlin.String;kotlin.collections.List<com.mobilebytelabs.paycraft.winback.ExitSurveyConfig.Reason>;kotlin.Int){}[0]
+    constructor <init>(kotlin/Boolean = ..., kotlin/String = ..., kotlin.collections/List<com.mobilebytelabs.paycraft.winback/ExitSurveyConfig.Reason> = ..., kotlin/Int = ..., com.mobilebytelabs.paycraft.winback/ExitSurveyConfig.Offer? = ...) // com.mobilebytelabs.paycraft.winback/ExitSurveyConfig.<init>|<init>(kotlin.Boolean;kotlin.String;kotlin.collections.List<com.mobilebytelabs.paycraft.winback.ExitSurveyConfig.Reason>;kotlin.Int;com.mobilebytelabs.paycraft.winback.ExitSurveyConfig.Offer?){}[0]
 
     final val capDays // com.mobilebytelabs.paycraft.winback/ExitSurveyConfig.capDays|{}capDays[0]
         final fun <get-capDays>(): kotlin/Int // com.mobilebytelabs.paycraft.winback/ExitSurveyConfig.capDays.<get-capDays>|<get-capDays>(){}[0]
     final val enabled // com.mobilebytelabs.paycraft.winback/ExitSurveyConfig.enabled|{}enabled[0]
         final fun <get-enabled>(): kotlin/Boolean // com.mobilebytelabs.paycraft.winback/ExitSurveyConfig.enabled.<get-enabled>|<get-enabled>(){}[0]
+    final val exitOffer // com.mobilebytelabs.paycraft.winback/ExitSurveyConfig.exitOffer|{}exitOffer[0]
+        final fun <get-exitOffer>(): com.mobilebytelabs.paycraft.winback/ExitSurveyConfig.Offer? // com.mobilebytelabs.paycraft.winback/ExitSurveyConfig.exitOffer.<get-exitOffer>|<get-exitOffer>(){}[0]
     final val reasons // com.mobilebytelabs.paycraft.winback/ExitSurveyConfig.reasons|{}reasons[0]
         final fun <get-reasons>(): kotlin.collections/List<com.mobilebytelabs.paycraft.winback/ExitSurveyConfig.Reason> // com.mobilebytelabs.paycraft.winback/ExitSurveyConfig.reasons.<get-reasons>|<get-reasons>(){}[0]
     final val title // com.mobilebytelabs.paycraft.winback/ExitSurveyConfig.title|{}title[0]
@@ -3686,6 +3852,8 @@ final object com.mobilebytelabs.paycraft/PayCraft { // com.mobilebytelabs.paycra
         final fun <get-exitSurvey>(): kotlinx.coroutines.flow/StateFlow<com.mobilebytelabs.paycraft.winback/ExitSurveyConfig?> // com.mobilebytelabs.paycraft/PayCraft.exitSurvey.<get-exitSurvey>|<get-exitSurvey>(){}[0]
     final val exitSurveyGate // com.mobilebytelabs.paycraft/PayCraft.exitSurveyGate|{}exitSurveyGate[0]
         final fun <get-exitSurveyGate>(): com.mobilebytelabs.paycraft.winback/ExitSurveyGate // com.mobilebytelabs.paycraft/PayCraft.exitSurveyGate.<get-exitSurveyGate>|<get-exitSurveyGate>(){}[0]
+    final val identityNotVerified // com.mobilebytelabs.paycraft/PayCraft.identityNotVerified|{}identityNotVerified[0]
+        final fun <get-identityNotVerified>(): kotlinx.coroutines.flow/StateFlow<kotlin/Boolean> // com.mobilebytelabs.paycraft/PayCraft.identityNotVerified.<get-identityNotVerified>|<get-identityNotVerified>(){}[0]
     final val isAdFree // com.mobilebytelabs.paycraft/PayCraft.isAdFree|{}isAdFree[0]
         final fun <get-isAdFree>(): kotlinx.coroutines.flow/StateFlow<kotlin/Boolean> // com.mobilebytelabs.paycraft/PayCraft.isAdFree.<get-isAdFree>|<get-isAdFree>(){}[0]
     final val isConfigured // com.mobilebytelabs.paycraft/PayCraft.isConfigured|{}isConfigured[0]
@@ -3735,6 +3903,8 @@ final object com.mobilebytelabs.paycraft/PayCraft { // com.mobilebytelabs.paycra
     final fun useConsumerAuth(com.mobilebytelabs.paycraft.core.identity/ConsumerAuth) // com.mobilebytelabs.paycraft/PayCraft.useConsumerAuth|useConsumerAuth(com.mobilebytelabs.paycraft.core.identity.ConsumerAuth){}[0]
     final suspend fun answerExitSurvey(kotlin/String, kotlin/String, kotlin/String?, kotlin/String?): com.mobilebytelabs.paycraft.winback/WinbackResult // com.mobilebytelabs.paycraft/PayCraft.answerExitSurvey|answerExitSurvey(kotlin.String;kotlin.String;kotlin.String?;kotlin.String?){}[0]
     final suspend fun applyCoupon(kotlin/String, kotlin/String): com.mobilebytelabs.paycraft.network/CouponClient.Result // com.mobilebytelabs.paycraft/PayCraft.applyCoupon|applyCoupon(kotlin.String;kotlin.String){}[0]
+    final suspend fun cancelSubscription(kotlin/String? = ...): com.mobilebytelabs.paycraft.model/SubscriptionActionResult // com.mobilebytelabs.paycraft/PayCraft.cancelSubscription|cancelSubscription(kotlin.String?){}[0]
+    final suspend fun changePlan(kotlin/String, kotlin/String? = ...): com.mobilebytelabs.paycraft.model/SubscriptionActionResult // com.mobilebytelabs.paycraft/PayCraft.changePlan|changePlan(kotlin.String;kotlin.String?){}[0]
     final suspend fun prefetchProducts() // com.mobilebytelabs.paycraft/PayCraft.prefetchProducts|prefetchProducts(){}[0]
     final suspend fun requestNotificationPermission(): kotlin/Boolean // com.mobilebytelabs.paycraft/PayCraft.requestNotificationPermission|requestNotificationPermission(){}[0]
 
@@ -3752,7 +3922,12 @@ final object com.mobilebytelabs.paycraft/PayCraft { // com.mobilebytelabs.paycra
 }
 
 final object com.mobilebytelabs.paycraft/PayCraftPlatform { // com.mobilebytelabs.paycraft/PayCraftPlatform|null[0]
-    final fun openUrl(kotlin/String) // com.mobilebytelabs.paycraft/PayCraftPlatform.openUrl|openUrl(kotlin.String){}[0]
+    final fun openUrl(kotlin/String, kotlin/Function1<kotlin/Boolean, kotlin/Unit> = ...) // com.mobilebytelabs.paycraft/PayCraftPlatform.openUrl|openUrl(kotlin.String;kotlin.Function1<kotlin.Boolean,kotlin.Unit>){}[0]
+}
+
+final object com.mobilebytelabs.paycraft/PayCraftSdkVersion { // com.mobilebytelabs.paycraft/PayCraftSdkVersion|null[0]
+    final const val VALUE // com.mobilebytelabs.paycraft/PayCraftSdkVersion.VALUE|{}VALUE[0]
+        final fun <get-VALUE>(): kotlin/String // com.mobilebytelabs.paycraft/PayCraftSdkVersion.VALUE.<get-VALUE>|<get-VALUE>(){}[0]
 }
 
 final const val com.mobilebytelabs.paycraft.analytics/MAX_FAILURE_MESSAGE // com.mobilebytelabs.paycraft.analytics/MAX_FAILURE_MESSAGE|{}MAX_FAILURE_MESSAGE[0]

@@ -1,7 +1,53 @@
 # Changelog
 
-## Unreleased
+## 3.1.0
 
+- **The SDK reports its version.** Every request carries `x-paycraft-sdk: 3.1.0` (edge functions through
+  `PayCraftContract.headers`, PostgREST RPCs through the Supabase client's default request); the server stores it once
+  per device (`registered_devices.sdk_version`) so an owner can see which installs would be refused before enforcing.
+  It is informational only and never decides enforcement. The value is generated from `paycraft.version`
+  (`PayCraftSdkVersion.VALUE`), so it cannot disagree with the published artifact.
+- **In-app cancel and change plan.** `PayCraft.cancelSubscription()` and `PayCraft.changePlan(sku)` (also on
+  `PayCraftRepository`) call `subscription-cancel` / `subscription-change` with the device token and return
+  `SubscriptionActionResult` (`Done`, `IdentityNotVerified`, `ManageInStore`, `Failed`). `PayCraftPlanSection` shows
+  "Change plan" and "Cancel plan" (with a confirmation) for Stripe and Razorpay subscriptions in its Rows, Card and Hero
+  styles; store subscriptions keep "Manage".
+- **`IdentityNotVerified`.** When the app's `identity_enforcement` is `enforce` and this device is not signed in as
+  the subscriber, the server answers 403 `identity_not_verified`; the SDK returns `IdentityNotVerified(manageUrl)`,
+  sets `PayCraft.identityNotVerified` (cleared by a verified sign-in) and the plan section shows "Sign in to manage".
+- **Win-back offers under enforce.** KMP checkouts send the stored device token as `deviceToken` to
+  `checkout-initiate`, so a win-back offer is honoured for a verified buyer; otherwise the existing 409
+  `offer_not_usable` → full-price retry applies.
+- **`has_active_subscription` is still asked** for the paywall's "already subscribed → never charge twice" guard (a
+  buyer who is not signed in); under `enforce` the server answers false to anonymous callers.
+- **Deprecated:** `PayCraftService.cancelSubscription(provider, subscriptionId)` (a server no-op since 238); the
+  SDK's own PSP cancel (`EntitlementRepository.manageSubscription`) now uses `subscription-cancel`.
+
+- **Settings ▸ Security and `/v1/security` (242).** Owners choose how PayCraft treats devices whose sign-in the
+  app has not verified: Off, Warn (default — same answers, each would-be refusal counted) or Enforce, optionally
+  from a date. The card shows would-refuse counts per surface for 7 and 30 days and active installs by SDK
+  version before the switch; enforcing over real traffic asks for confirmation. Management API scopes
+  `security:read` / `security:write`, MCP `paycraft_security` / `paycraft_security_set`, and `GET /v1/readiness`
+  now reports `identity_enforcement`. Tests: `supabase/tests/242_security_scopes_test.sql`,
+  `dashboard/__tests__/api/security-routes.test.ts`, `dashboard/tests/security-card.spec.ts`.
+- **Per-app identity enforcement: `off` / `warn` / `enforce`, default `warn` (239, 240).** A device registered with
+  only an email (`identity_verified = false`) still gets today's answers under `off` and `warn`; `warn` also records
+  one `identity.would_refuse` audit row per device, surface and UTC day. Under `enforce` (or `warn` with a passed
+  `enforce_after`) the same device gets no premium (`is_premium` / `check_premium_with_device` / `entitlement_owns`
+  false, no bound email), no device list, no device sign-out/revoke/transfer (`reason: identity_not_verified`), no
+  `hosted_invoice_url`, and balance/allowance calls raise 42501. `has_active_subscription` and `get_entitlements`
+  answer false / empty for publishable-key callers of an enforcing app. Signatures and grants are unchanged.
+  `registered_devices.sdk_version` records the `x-paycraft-sdk` header. Owners switch with
+  `tenant_identity_enforcement_save` (owner/admin, 42501 otherwise). Production SQL runs through `scripts/prod-sql.sh`.
+  Tests: `supabase/tests/239_identity_enforcement_test.sql`, `supabase/tests/240_identity_gate_rpcs_test.sql`
+  Audit fixes (241): a subject-less unverified device now reaches the gate in the balance resolver (42501 under
+  enforce, a warn row under warn); `entitlement_owns`, `entitlement_balance_get(token)` and
+  `entitlement_subject_of_verified_token` are VOLATILE so PostgREST no longer runs them read-only and drops warn rows;
+  the `sdk_version` trigger pins its `search_path`. Test: `supabase/tests/241_identity_gate_audit_fixes_test.sql`.
+  Edge functions `winback`, `ad-reward`, `attribution-ids`, `events` and `checkout-initiate` follow the same switch
+  through `_shared/device-caller.ts` (403 `identity_not_verified` under enforce; `events` keeps the rows and drops
+  `user_ref`; `checkout-initiate` takes an optional `deviceToken` and answers `409 offer_not_usable` for an offer the
+  device cannot prove is its buyer's). Test: `supabase/functions/__tests__/device-caller.test.ts`.
 - **`cancel_subscription` no longer pretends, and `get_subscription` no longer hands out provider ids (238).** The
   SDK's `manageSubscription` for a Stripe / Razorpay subscription called `cancel_subscription`, which only flagged
   PayCraft's own row — the provider kept billing while the app said "cancelled" — and took no device token, so anyone
@@ -153,7 +199,7 @@
   product) and still verifies the signature with that app's secret. Before this no Razorpay delivery reached a
   multi-app account.
 
-## 3.1.0
+## 3.0.2
 
 - **Paywall analytics.** One event catalog for every SDK (`PayCraftEventName`: paywall view, plan / provider select,
   checkout start / return, purchase success / fail, sign-in, device limit, step abandon, survey, offer) — GA4-valid

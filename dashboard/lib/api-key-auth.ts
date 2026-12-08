@@ -58,7 +58,7 @@ const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL!
 const SERVICE_ROLE = process.env.SUPABASE_SERVICE_ROLE_KEY!
 
 /**
- * Scopes the API recognises. Mirrors the CHECK constraint in migrations 136 + 150 + 173 — keep in step.
+ * Scopes the API recognises. Mirrors the CHECK constraint in migrations 136 + 150 + 173 (latest copy: 242) — keep in step.
  *
  * A scope absent from the DB constraint cannot be granted, so adding one here alone is inert; a
  * scope absent HERE cannot be demanded by a route, so adding one there alone is unreachable.
@@ -97,6 +97,10 @@ export type ApiScope =
   // (/v1/subscribers/change-plan, /v1/subscribers/cancel). Separate from subscribers:read so a reporting key
   // can never move a subscriber's money.
   | "subscribers:write"
+  // Added by migration 242 — Settings ▸ Security over the API (/v1/security). security:write can make an app
+  // refuse unverified devices, so it is separate from every read scope.
+  | "security:read"
+  | "security:write"
 
 export interface ApiKeyContext {
   /**
