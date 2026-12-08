@@ -627,21 +627,34 @@ object PayCraftContract {
      * TEST ids, so they do not count in live mode. Read from the raw JSON: [ProductDto] does not carry
      * the maps and widening that public class is a binary change.
      */
-    fun chargeableCurrencies(product: JsonObject, test: Boolean): Map<String, Set<String>> = buildMap {
-        fun keys(field: String): Set<String> = (product[field] as? JsonObject).orEmpty()
-            .filter { (_, v) -> (v as? JsonPrimitive)?.contentOrNull?.isNotBlank() == true }
-            .keys.map { it.uppercase() }.toSet()
-        val stripeVerified = test || product.bool("live_stripe_ids_verified") != false
-        val stripe = if (stripeVerified) {
-            keys(
-                if (test) "stripe_price_id_by_currency_test" else "stripe_price_id_by_currency",
-            )
-        } else {
-            emptySet()
-        }
-        val razorpay = keys(if (test) "razorpay_plan_id_by_currency_test" else "razorpay_plan_id_by_currency")
-        if (stripe.isNotEmpty()) put("stripe", stripe)
-        if (razorpay.isNotEmpty()) put("razorpay", razorpay)
+    fun chargeableCurrencies(product: JsonObject, test: Boolean): Map<String, Set<String>> {
+        fun map(field: String): Map<String, String?> = (product[field] as? JsonObject).orEmpty()
+            .mapValues { (_, v) -> (v as? JsonPrimitive)?.contentOrNull }
+        return chargeableCurrencies(
+            stripe = map(if (test) "stripe_price_id_by_currency_test" else "stripe_price_id_by_currency"),
+            razorpay = map(if (test) "razorpay_plan_id_by_currency_test" else "razorpay_plan_id_by_currency"),
+            stripeVerified = test || product.bool("live_stripe_ids_verified") != false,
+        )
+    }
+
+    /** [chargeableCurrencies] for a decoded [ProductDto] — the app SDKs' view of the same `/config` row. */
+    fun chargeableCurrencies(product: ProductDto, test: Boolean): Map<String, Set<String>> = chargeableCurrencies(
+        stripe = (if (test) product.stripePriceIdsByCurrencyTest else product.stripePriceIdsByCurrency).orEmpty(),
+        razorpay = (if (test) product.razorpayPlanIdsByCurrencyTest else product.razorpayPlanIdsByCurrency).orEmpty(),
+        stripeVerified = test || product.liveStripeIdsVerified != false,
+    )
+
+    private fun chargeableCurrencies(
+        stripe: Map<String, String?>,
+        razorpay: Map<String, String?>,
+        stripeVerified: Boolean,
+    ): Map<String, Set<String>> = buildMap {
+        fun keys(ids: Map<String, String?>): Set<String> =
+            ids.filterValues { !it.isNullOrBlank() }.keys.map { it.uppercase() }.toSet()
+        val stripeCurrencies = if (stripeVerified) keys(stripe) else emptySet()
+        val razorpayCurrencies = keys(razorpay)
+        if (stripeCurrencies.isNotEmpty()) put("stripe", stripeCurrencies)
+        if (razorpayCurrencies.isNotEmpty()) put("razorpay", razorpayCurrencies)
     }
 
     /**

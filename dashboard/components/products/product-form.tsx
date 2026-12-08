@@ -1,12 +1,14 @@
 "use client"
 
 import { useState } from "react"
+import Link from "next/link"
 import { SKU_RULE, isCanonicalSku } from "@/lib/sku"
+import type { PaywallGap } from "@/lib/paywall-coverage"
 import { useRouter } from "next/navigation"
 import { useQueryClient } from "@tanstack/react-query"
 
 type ProductType = "subscription" | "trial" | "lifetime"
-type Interval = "month" | "quarter" | "semiannual" | "year"
+type Interval = "week" | "month" | "quarter" | "semiannual" | "year"
 
 interface ProductInput {
   id?: string
@@ -77,6 +79,9 @@ export function ProductForm({
   const skuInvalid = p.sku !== initial.sku && !isCanonicalSku(p.sku)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // The product saved, but the PUBLISHED paywall has no card for its interval (migration 234): say so here,
+  // before the redirect, or the operator leaves believing it is on sale.
+  const [paywallGap, setPaywallGap] = useState<PaywallGap | null>(null)
 
   async function save() {
     setSaving(true)
@@ -93,11 +98,16 @@ export function ProductForm({
         const body = await res.json().catch(() => ({}))
         throw new Error(body.error ?? "save failed")
       }
+      void queryClient.invalidateQueries({ queryKey: ["products"] })
+      const body = (await res.json().catch(() => ({}))) as { paywall_gap?: PaywallGap | null }
+      if (body.paywall_gap) {
+        setPaywallGap(body.paywall_gap)
+        return
+      }
       // After editing an existing product land on its View page so the
       // operator sees the updated config + sync panel. After creating, go
       // back to the products list (no view to return to yet).
       router.push(p.id ? `/products/${p.id}` : "/products")
-      void queryClient.invalidateQueries({ queryKey: ["products"] })
     } catch (e: any) {
       setError(String(e.message ?? e))
     } finally {
@@ -173,6 +183,7 @@ export function ProductForm({
               onChange={(e) => setP({ ...p, interval: e.target.value as Interval })}
               className="input"
             >
+              <option value="week">Week</option>
               <option value="month">Month</option>
               <option value="quarter">Quarter</option>
               <option value="semiannual">Semi-annual</option>
@@ -352,6 +363,21 @@ export function ProductForm({
       {error && (
         <div className="rounded bg-red-50 border border-red-200 px-3 py-2 text-sm text-red-700">
           {error}
+        </div>
+      )}
+
+      {paywallGap && (
+        <div role="alert" className="rounded bg-amber-50 border border-amber-200 px-3 py-2 text-sm text-amber-900">
+          <p className="font-medium">Saved — but buyers can&apos;t see it yet.</p>
+          <p className="mt-1">{paywallGap.reason}</p>
+          <p className="mt-2 flex gap-3">
+            <Link href="/paywall/designer" className="font-semibold underline">
+              Add a {paywallGap.role_identifier} card and publish →
+            </Link>
+            <Link href="/products" className="underline">
+              Back to products
+            </Link>
+          </p>
         </div>
       )}
 

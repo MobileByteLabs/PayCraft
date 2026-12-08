@@ -68,6 +68,7 @@ const GROUPS: { title: string; detail: string; write?: boolean; scopes: { id: st
       { id: "onboarding:write", detail: "Record onboarding steps (passed / failed / blocked)" },
       { id: "analytics:write", detail: "Record and resolve analytics audit findings (/idea-paycraft-analytics)" },
       { id: "allowance:refund", detail: "Give back a user's metered free use or credits when your server failed" },
+      { id: "subscribers:write", detail: "Change or cancel a subscriber's plan from your server — moves real money" },
     ],
   },
   {

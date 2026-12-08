@@ -51,6 +51,14 @@
     <!-- Subscribe CTA -->
     <string name="paycraft_get_premium">Get Premium</string>
     <string name="paycraft_continue_cta">Continue</string>
+
+    <!-- Checkout email prompt: a server-minted checkout (Razorpay subscription) binds the mandate to a contact, and a
+         tenant-authored paywall need not carry an email field — so the SDK asks here when no address is known. -->
+    <string name="paycraft_checkout_email_title">Enter your email</string>
+    <string name="paycraft_checkout_email_body">Your subscription and receipts for %1$s are tied to this address.</string>
+    <string name="paycraft_checkout_email_hint">Email address</string>
+    <string name="paycraft_checkout_email_invalid">Please enter a valid email address</string>
+    <string name="paycraft_checkout_email_cancel">Cancel</string>
     <string name="paycraft_subscribe_cta">Start %1$s — %2$s/%3$s</string>
 
     <!-- Legal footer row: PRIVACY · TERMS · RESTORE -->

@@ -57,6 +57,8 @@ import com.mobilebytelabs.paycraft.model.ProductMapper
 import com.mobilebytelabs.paycraft.model.advertisedTrialDays
 import com.mobilebytelabs.paycraft.model.laneAwareDisplayPrice
 import com.mobilebytelabs.paycraft.model.sessionDisplayPriceFormatted
+import com.mobilebytelabs.paycraft.presentation.CheckoutEmailBottomSheet
+import com.mobilebytelabs.paycraft.presentation.CheckoutEmailPromptContent
 import com.mobilebytelabs.paycraft.presentation.PaywallStateHost
 import com.mobilebytelabs.paycraft.presentation.PaywallTemplate
 import com.mobilebytelabs.paycraft.presentation.ProviderBottomSheet
@@ -198,6 +200,7 @@ fun PayCraftPaywallComposable(
     ) {
         PayCraftThemeProvider(config = liveConfig) {
             val sheetTarget = state.providerSheetTarget
+            val emailPrompt = state.checkoutEmailPrompt
             val restoreVisible = state.isRestoreSheetVisible
 
             // A secondary surface (provider picker / restore) is showing. How we present it depends
@@ -237,7 +240,7 @@ fun PayCraftPaywallComposable(
                 sheetTarget != null -> {
                     {
                         ProviderPickerContent(
-                            providers = state.suiteProviders,
+                            providers = state.providerSheetProviders,
                             selectedPlan = sheetTarget,
                             maxVisible = 4,
                             onProviderPicked = { provider ->
@@ -246,6 +249,16 @@ fun PayCraftPaywallComposable(
                                 )
                             },
                             onDismiss = { viewModel.dispatch(PayCraftPaywallAction.DismissProviderSheet) },
+                        )
+                    }
+                }
+                emailPrompt != null -> {
+                    {
+                        CheckoutEmailPromptContent(
+                            plan = emailPrompt.plan,
+                            error = state.emailError,
+                            onSubmit = { viewModel.dispatch(PayCraftPaywallAction.SubmitCheckoutEmail(it)) },
+                            onCancel = { viewModel.dispatch(PayCraftPaywallAction.DismissCheckoutEmailPrompt) },
                         )
                     }
                 }
@@ -283,7 +296,7 @@ fun PayCraftPaywallComposable(
                 // FullScreen or Banner mode surfaces the picker uniformly.
                 if (sheetTarget != null) {
                     ProviderBottomSheet(
-                        providers = state.suiteProviders,
+                        providers = state.providerSheetProviders,
                         selectedPlan = sheetTarget,
                         maxVisible = 4,
                         onProviderPicked = { provider ->
@@ -292,6 +305,16 @@ fun PayCraftPaywallComposable(
                             )
                         },
                         onDismiss = { viewModel.dispatch(PayCraftPaywallAction.DismissProviderSheet) },
+                    )
+                }
+
+                // Email prompt — a server-minted checkout with no known address asks for one here.
+                if (emailPrompt != null) {
+                    CheckoutEmailBottomSheet(
+                        plan = emailPrompt.plan,
+                        error = state.emailError,
+                        onSubmit = { viewModel.dispatch(PayCraftPaywallAction.SubmitCheckoutEmail(it)) },
+                        onCancel = { viewModel.dispatch(PayCraftPaywallAction.DismissCheckoutEmailPrompt) },
                     )
                 }
 

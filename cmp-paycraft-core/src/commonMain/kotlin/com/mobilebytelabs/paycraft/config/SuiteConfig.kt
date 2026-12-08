@@ -120,6 +120,18 @@ data class ProductDto(
      * hardcoded in `resolveCheckoutLane`. Null when the platform has no usable provider.
      */
     @SerialName("store_binding") val storeBinding: StoreBinding? = null,
+    /**
+     * Which currencies each web provider can charge for this product: the per-currency Stripe price ids and
+     * Razorpay plan ids the sync wrote, by mode. Read by `PayCraft.providersForPlan` so "Choose how to pay"
+     * offers only providers that can take the buyer's currency — a Razorpay plan exists in INR only, so a US
+     * buyer must not be offered it. Null when the server does not send the map; a value may be null per currency.
+     */
+    @SerialName("stripe_price_id_by_currency") val stripePriceIdsByCurrency: Map<String, String?>? = null,
+    @SerialName("stripe_price_id_by_currency_test") val stripePriceIdsByCurrencyTest: Map<String, String?>? = null,
+    @SerialName("razorpay_plan_id_by_currency") val razorpayPlanIdsByCurrency: Map<String, String?>? = null,
+    @SerialName("razorpay_plan_id_by_currency_test") val razorpayPlanIdsByCurrencyTest: Map<String, String?>? = null,
+    /** False when a live sync has not verified the live Stripe ids (they may still be test ids). */
+    @SerialName("live_stripe_ids_verified") val liveStripeIdsVerified: Boolean? = null,
 )
 
 /**

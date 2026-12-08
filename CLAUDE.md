@@ -231,6 +231,31 @@ tiers; `__tests__/lib/sku.test.ts` fails if the mirror drifts from the migration
   status-only Stripe event now keeps the row's plan (`subscription-handler.ts`) — it used to write product "unknown".
   Tests: `__tests__/billing-issues.test.ts`, `supabase/tests/233_billing_issues_test.sql`, `BillingIssueStateTest.kt`,
   `PaywallStateMatrixTest.billing_issue_render` (golden `paywall_billing_issue.png`).
+- **Opening a URL reports its result (SDK 3.0.20):** every browser-bound link goes through `PayCraft.openUrlReporting`
+  → `PayCraftPlatform.openUrl(url, onResult)`; a refusal is published on `PayCraft.urlOpenRefusals` and the paywall
+  shows an error + fails the attempt (error class `url_open` / `os_refused`). iOS uses
+  `UIApplication.open(_:options:completionHandler:)` on the main thread — the deprecated `openURL(_:)` is refused by
+  current iOS ("Force returning false") and silently killed every Stripe checkout. `openUrlReporting` also flushes the
+  analytics queue first — the browser suspends the app before the 5 s flush timer, so an unflushed `checkout_start`
+  was lost on every immediate hand-off. Never call `PayCraftPlatform.openUrl` from a checkout path directly.
+  Test seam: `PayCraft.urlOpener`. Tests: `UrlOpenRefusedTest`.
+- **"Choose how to pay" (SDK 3.0.20):** the sheet lists `PayCraft.providersForPlan(plan)` — web providers with a payment
+  link OR a Stripe price / Razorpay plan in `PayCraft.activeCurrency` (`ProductDto` now carries the per-currency id maps;
+  `PayCraftContract.chargeableCurrencies(ProductDto, test)`), or the one `/config` bound. One eligible → no sheet, checkout
+  with that provider; a picked provider with no static link → `PayCraft.serverCheckoutUrl(plan, email, provider)`
+  (the SAME server-minted path as the primary binding; `checkout-initiate` receives `provider`). Test seam:
+  `PayCraft.serverCheckoutOverride`. Android digital never shows the sheet (anti-steering unchanged). A binding's
+  `provider` is a METHOD (`stripe_card`); `providerIdFor` maps it to the configured provider before any link lookup.
+  Tests: `ProviderCheckoutPathTest`, `ChargeableCurrenciesDtoTest`. **Attempts for the web lane** are opened by the
+  `events` function from `paycraft_checkout_start` and closed by `paycraft_purchase_fail`
+  (`_shared/payment-attempts.ts#syncAttemptFromFunnelEvent`, `__tests__/funnel-attempts.test.ts`). **Sample app
+  (iOS)** launch args: `paycraft_api_key`, `paycraft_locale`, `paycraft_break_links=1`.
+- **Paywall coverage (234):** a subscription / lifetime product is packaged into the current offering at insert
+  (`tenant_products_default_package` trigger, `tenant_products_assign_package`; 151's mapping). `tenant_paywall_coverage(tenant)`
+  lists active products whose role has no `package` node in `published_workflow` — served as `/api/v1/readiness`
+  `paywall_gaps`, the Paywall page banner, and `POST /api/products` `paywall_gap` (the form shows it before leaving).
+  `dashboard/lib/paywall-coverage.ts`. Tests: `supabase/tests/234_paywall_coverage_test.sql`,
+  `__tests__/lib/paywall-coverage.test.ts`, `__tests__/api/products/create.test.ts`.
 - **planSwitch:** `winback` moves an Android offer to a plan the coupon covers (`pickOfferPlan`) only when the app sends
   `planSwitch: true` (app SDK ≥ 3.0.17, which follows the returned `sku`); an older app on a plan without the coupon's
   Play offer gets no offer — its Play client would drop the foreign offer id and charge full price.
@@ -278,6 +303,22 @@ tiers; `__tests__/lib/sku.test.ts` fails if the mirror drifts from the migration
   (mid-cycle proration undocumented); `subscriptions.pending_plan` / `plan_changes_at` carry the switch and
   `subscription_effective_plan()` (read by the 196 grant) applies it when due. Stores → 501. Decisions in
   `subscription-change/change.ts` (deno tests); SQL `supabase/tests/197_subscription_plan_change_test.sql`.
+- **Change / cancel need a VERIFIED device (235):** `subscription-change` and `subscription-cancel` resolve the caller
+  through `subscription_mutation_caller` (42501 → 403 `identity_not_verified`, `_shared/mutation-caller.ts`), never
+  197's `subscription_change_caller` — that one stays for READS only (`allowance_status`). Any new function that moves
+  a subscriber's money from a device token uses the mutation caller. **`register_device` reuses a token only for the
+  same `device_id` (236)** — email + name + platform are public. Tests: `235_subscription_mutation_verified_test.sql`,
+  `236_register_device_reuse_device_id_test.sql`, `__tests__/mutation-caller.test.ts`.
+- **Server-side change / cancel (237, scope `subscribers:write`):** `POST /v1/subscribers/{change-plan,cancel}`
+  `{ email, plan?, mode? }` → `lib/subscriber-mutation.ts` forwards the SAME pcsk_ bearer to the edge function, which
+  re-verifies it (`_shared/mutation-caller.ts#resolveMutationCaller` — ONE door for device and server callers) and
+  finds the row with `subscription_server_caller(tenant, email, mode)`. Provider logic stays in the two functions;
+  never copy it into the Worker. The AI chat's key never gets this scope.
+- **`cancel_subscription` (anon RPC) is a truthful no-op (238):** always `false` — it could only flag our row while the
+  provider kept billing, and took no token. Never re-add a write there; a cancel reaches the provider through
+  `subscription-cancel` / `/v1/subscribers/cancel`. `get_subscription` returns no provider/customer/tenant/subject ids.
+  Remaining device-trusting anon RPCs (premium by email, device eviction, win-back, has_active_subscription) need an
+  SDK release that sends identity tokens — versioned like 162, never a server-only cut.
 
 ## Database Migrations — single source of truth
 

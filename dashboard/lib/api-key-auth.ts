@@ -93,6 +93,10 @@ export type ApiScope =
   // Added by migration 216 — record and resolve AI-audit findings (/v1/analytics/findings), what
   // /idea-paycraft-analytics does after fixing what it found.
   | "analytics:write"
+  // Added by migration 237 — the app's server changes or cancels a subscriber's plan
+  // (/v1/subscribers/change-plan, /v1/subscribers/cancel). Separate from subscribers:read so a reporting key
+  // can never move a subscriber's money.
+  | "subscribers:write"
 
 export interface ApiKeyContext {
   /**

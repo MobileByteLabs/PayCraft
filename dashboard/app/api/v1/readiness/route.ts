@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import { requireApiKey, requestedTenant, isFailure, auditApiAction } from "@/lib/api-key-auth"
 import { queryFailed, withSecurityHeaders } from "@/lib/api-security"
+import type { PaywallGap } from "@/lib/paywall-coverage"
 
 export const dynamic = "force-dynamic"
 
@@ -22,6 +23,17 @@ export async function GET(req: Request) {
   if (error) {
     return queryFailed("v1/readiness", error)
   }
+
+  // Provider readiness answers "can we charge"; this answers "can a buyer even see it". A product synced to every
+  // provider but absent from the PUBLISHED paywall tree (migration 234) is a gap readiness must name — every
+  // provider row was green while Reels Downloader's weekly plan sold nothing (2026-12-04).
+  const { data: gapRows, error: gapError } = await ctx.admin.rpc("tenant_paywall_coverage", {
+    p_tenant_id: ctx.tenantId,
+  })
+  if (gapError) {
+    return queryFailed("v1/readiness", gapError)
+  }
+  const paywallGaps = (gapRows ?? []) as PaywallGap[]
 
   // The full row is returned to the caller; this type names every field so the API contract is
   // readable here rather than only in the migration. `manual_steps` and `console_url` matter most
@@ -45,6 +57,8 @@ export async function GET(req: Request) {
     NextResponse.json({
     tenant_id: ctx.tenantId,
     providers: rows,
+    // Active products the published paywall cannot render — each with the package role a card would need.
+    paywall_gaps: paywallGaps,
     summary: {
       total: rows.length,
       // Surfaced so a caller can branch on "is there anything a human must do?" without
@@ -52,6 +66,7 @@ export async function GET(req: Request) {
       needs_manual_action: rows.filter((r) => (r.manual_steps?.length ?? 0) > 0).length,
       live_ready: rows.filter((r) => r.live_ready).length,
       test_ready: rows.filter((r) => r.test_ready).length,
+      paywall_gaps: paywallGaps.length,
     },
     }),
   )

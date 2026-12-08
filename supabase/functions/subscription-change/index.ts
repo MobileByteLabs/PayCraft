@@ -1,7 +1,10 @@
 // supabase/functions/subscription-change/index.ts
 //
-// POST /functions/v1/subscription-change?apiKey=pk_live_…   { token: <device token>, plan: <target sku> }
+// POST /functions/v1/subscription-change?apiKey=pk_live_…   { token: <VERIFIED device token>, plan: <target sku> }  (235: unverified → 403 identity_not_verified)
 //   → 200 { plan, effective: "now" | <ISO date>, cancelled?: <sku> } | 4xx/501 { error }
+// POST /functions/v1/subscription-change   Authorization: Bearer pcsk_…   { email, plan, mode?: live|test (default live), tenant_id? }
+//   the app's SERVER (237): key re-verified here, needs scope subscribers:write; the subscription is found by
+//   tenant + email. Reached through the Management API: POST /v1/subscribers/change-plan.
 //   Re-choosing the current plan while a change is scheduled cancels that change (cancelled = the dropped sku).
 //
 // Moves a subscriber to another plan of the same app (Plus → Pro → Max) on the SAME provider subscription
@@ -19,6 +22,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.106.1";
 import { RateLimitError, rateLimitResponse, requireRateLimit } from "../_shared/rate-limit.ts";
 import { knob } from "../_shared/rconfig.ts"
 import { preflight, withCors } from "../_shared/cors.ts";
+import { resolveMutationCaller } from "../_shared/mutation-caller.ts";
 import { pickByCurrency } from "../checkout-initiate/stripe-session.ts";
 import { changeKind, currencyOf, razorpayChangeBody, refusal, stripeChangeForm } from "./change.ts";
 
@@ -33,27 +37,26 @@ export async function handleSubscriptionChange(req: Request): Promise<Response> 
   const pre = preflight(req);
   if (pre) return pre;
   if (req.method !== "POST") return json({ error: "method_not_allowed" }, 405);
-  const apiKey = new URL(req.url).searchParams.get("apiKey");
-  if (!apiKey) return json({ error: "missing_apiKey" }, 400);
-  const body = (await req.json().catch(() => ({}))) as { token?: unknown; plan?: unknown };
-  const token = typeof body.token === "string" ? body.token : "";
+  const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
   const sku = typeof body.plan === "string" ? body.plan : "";
-  if (!token || !sku) return json({ error: "token and plan are required" }, 400);
-
+  if (!sku) return json({ error: "plan is required" }, 400);
   const supabase = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
-  const { data: tenantId } = await supabase.rpc("resolve_tenant", { p_api_key: apiKey });
-  if (!tenantId) return json({ error: "invalid_apiKey" }, 401);
-  try {
-    // Every call changes a real subscription at a PSP: as tight as checkout-initiate.
-    await requireRateLimit(supabase, tenantId, req.headers.get("x-forwarded-for")?.split(",")[0].trim() ?? "unknown", "subscription_change", knob("ratelimit_subscription_change_burst"), knob("ratelimit_subscription_change_refill"));
-  } catch (e) {
-    if (e instanceof RateLimitError) return rateLimitResponse(e);
-    throw e;
-  }
 
-  const { data: callerRows, error: callerErr } = await supabase.rpc("subscription_change_caller", { p_server_token: token, p_api_key: apiKey });
-  if (callerErr) return json({ error: "invalid_token" }, 401);
-  const sub = (callerRows as Record<string, any>[] | null)?.[0] ?? null;
+  // Who is changing: a verified device (235) or the app's server key with subscribers:write (237).
+  const resolved = await resolveMutationCaller(req, supabase, body, async (tenant, rateKey) => {
+    try {
+      // Every call changes a real subscription at a PSP: as tight as checkout-initiate.
+      await requireRateLimit(supabase, tenant, rateKey, "subscription_change", knob("ratelimit_subscription_change_burst"), knob("ratelimit_subscription_change_refill"));
+      return null;
+    } catch (e) {
+      if (e instanceof RateLimitError) return rateLimitResponse(e);
+      throw e;
+    }
+  });
+  if (resolved instanceof Response) return resolved;
+  if ("error" in resolved) return json({ error: resolved.error }, resolved.status);
+  const tenantId = resolved.tenantId;
+  const sub = resolved.sub;
   const columns = "sku, type, stripe_price_id_by_currency, stripe_price_id_by_currency_test, razorpay_plan_id_by_currency, razorpay_plan_id_by_currency_test, live_stripe_ids_verified";
   const { data: target } = await supabase.from("tenant_products").select(columns).eq("tenant_id", tenantId).eq("sku", sku).eq("active", true).maybeSingle();
   const refused = refusal(sub as never, sku, target as never);
