@@ -1,7 +1,10 @@
 // supabase/functions/subscription-cancel/index.ts
 //
-// POST /functions/v1/subscription-cancel?apiKey=pk_live_…   { token: <device token> }
+// POST /functions/v1/subscription-cancel?apiKey=pk_live_…   { token: <VERIFIED device token> }  (235: unverified → 403 identity_not_verified)
 //   → 200 { cancelled: true, ends_at: <ISO date> } | 4xx/501/502 { error }
+// POST /functions/v1/subscription-cancel   Authorization: Bearer pcsk_…   { email, mode?: live|test (default live), tenant_id? }
+//   the app's SERVER (237): key re-verified here, needs scope subscribers:write; the subscription is found by
+//   tenant + email. Reached through the Management API: POST /v1/subscribers/cancel.
 //
 // A member cancels their own web subscription (2026-11-17 — before this PayCraft had no cancel path, so apps
 // could only say "cancel where you bought it", and a Stripe/Razorpay buyer had nowhere to do that).
@@ -16,6 +19,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.106.1";
 import { RateLimitError, rateLimitResponse, requireRateLimit } from "../_shared/rate-limit.ts";
 import { knob } from "../_shared/rconfig.ts"
 import { preflight, withCors } from "../_shared/cors.ts";
+import { resolveMutationCaller } from "../_shared/mutation-caller.ts";
 import { cancelRefusal, razorpayCancelBody, stripeCancelForm } from "./cancel.ts";
 
 const RAZORPAY_API = "https://api.razorpay.com/v1";
@@ -29,26 +33,23 @@ export async function handleSubscriptionCancel(req: Request): Promise<Response> 
   const pre = preflight(req);
   if (pre) return pre;
   if (req.method !== "POST") return json({ error: "method_not_allowed" }, 405);
-  const apiKey = new URL(req.url).searchParams.get("apiKey");
-  if (!apiKey) return json({ error: "missing_apiKey" }, 400);
-  const body = (await req.json().catch(() => ({}))) as { token?: unknown };
-  const token = typeof body.token === "string" ? body.token : "";
-  if (!token) return json({ error: "token is required" }, 400);
-
+  const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
   const supabase = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
-  const { data: tenantId } = await supabase.rpc("resolve_tenant", { p_api_key: apiKey });
-  if (!tenantId) return json({ error: "invalid_apiKey" }, 401);
-  try {
-    await requireRateLimit(supabase, tenantId, req.headers.get("x-forwarded-for")?.split(",")[0].trim() ?? "unknown", "subscription_cancel", knob("ratelimit_subscription_cancel_burst"), knob("ratelimit_subscription_cancel_refill"));
-  } catch (e) {
-    if (e instanceof RateLimitError) return rateLimitResponse(e);
-    throw e;
-  }
 
-  // The caller's live subscription (197's lookup), plus whether a cancel is already pending.
-  const { data: callerRows, error: callerErr } = await supabase.rpc("subscription_change_caller", { p_server_token: token, p_api_key: apiKey });
-  if (callerErr) return json({ error: "invalid_token" }, 401);
-  const caller = (callerRows as Record<string, any>[] | null)?.[0] ?? null;
+  // Who is cancelling: a verified device (235) or the app's server key with subscribers:write (237).
+  const resolved = await resolveMutationCaller(req, supabase, body, async (tenant, rateKey) => {
+    try {
+      await requireRateLimit(supabase, tenant, rateKey, "subscription_cancel", knob("ratelimit_subscription_cancel_burst"), knob("ratelimit_subscription_cancel_refill"));
+      return null;
+    } catch (e) {
+      if (e instanceof RateLimitError) return rateLimitResponse(e);
+      throw e;
+    }
+  });
+  if (resolved instanceof Response) return resolved;
+  if ("error" in resolved) return json({ error: resolved.error }, resolved.status);
+  const tenantId = resolved.tenantId;
+  const caller = resolved.sub;
   let sub: (Record<string, any> & { cancel_at_period_end: boolean | null }) | null = null;
   if (caller) {
     const { data: row } = await supabase.from("subscriptions").select("cancel_at_period_end").eq("id", caller.subscription_id).maybeSingle();

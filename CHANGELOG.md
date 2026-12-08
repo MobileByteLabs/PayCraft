@@ -2,6 +2,27 @@
 
 ## Unreleased
 
+- **An app's server can change or cancel a subscriber's plan (237).** New scope `subscribers:write` and two
+  Management API endpoints: `POST /v1/subscribers/change-plan` `{ email, plan, mode? }` and
+  `POST /v1/subscribers/cancel` `{ email, mode? }` (mode `live` by default). The subscriber is found by email in the
+  key's app (`subscription_server_caller`); the provider work is the same as the device path — Stripe: plan swapped
+  now with the prorated difference invoiced; Razorpay: at the end of the cycle; cancel: at period end. The edge
+  functions `subscription-change` / `subscription-cancel` also accept `Authorization: Bearer pcsk_…` directly and
+  re-verify the key and scope themselves. For apps without verified sign-in (which 235 stopped from changing plans
+  on the device), e.g. SoReelX self-serve switching. Tests: `supabase/tests/237_subscribers_write_server_caller_test.sql`,
+  `__tests__/mutation-caller.test.ts`, `dashboard/__tests__/api/subscriber-mutation-routes.test.ts`.
+- **Security: changing or cancelling a subscription now needs a verified device (235), and sign-in can no longer
+  hand out another device's token (236).** Anyone holding an app's publishable key (it ships in every app) could
+  register a device for a subscriber's email and, with that token, cancel their plan or switch it
+  (`subscription-cancel` / `subscription-change` trusted the email match; reported by the SoReelX integration
+  2026-12-07, test mode, nothing charged). Both functions now resolve the caller through
+  `subscription_mutation_caller`, which answers **403 `identity_not_verified`** for a device that never proved its
+  identity (unknown token / key stays 401). Reading your plan (`allowance_status`) is unchanged. Apps without
+  verified sign-in change plans from their server instead. Separately, `register_device` reused an existing token
+  when email + device name + platform matched — values the device-limit answer itself lists — which gave a caller
+  the victim's LIVE (even verified) token; reuse now also requires the device's own random `device_id`, so any
+  other caller gets a fresh, unverified token. Tests: `supabase/tests/235_subscription_mutation_verified_test.sql`,
+  `236_register_device_reuse_device_id_test.sql` (red before, green after), `__tests__/mutation-caller.test.ts`.
 - **(3.0.20) Stripe checkout opens on iOS again.** Tapping Stripe from the paywall on iOS closed the sheet and did
   nothing — no browser, no error, no attempt recorded — because the SDK called the deprecated
   `UIApplication.openURL(_:)`, which current iOS refuses ("BUG IN CLIENT OF UIKIT … Force returning false"). The SDK

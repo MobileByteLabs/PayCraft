@@ -52,6 +52,7 @@ const SCOPES = [
   "onboarding:write",
   "allowance:refund",
   "analytics:write",
+  "subscribers:write",
 ] as const
 
 /** Expiry is mandatory for this tier; the DB enforces it too (tenant_api_keys_account_expires). */

@@ -303,6 +303,17 @@ tiers; `__tests__/lib/sku.test.ts` fails if the mirror drifts from the migration
   (mid-cycle proration undocumented); `subscriptions.pending_plan` / `plan_changes_at` carry the switch and
   `subscription_effective_plan()` (read by the 196 grant) applies it when due. Stores → 501. Decisions in
   `subscription-change/change.ts` (deno tests); SQL `supabase/tests/197_subscription_plan_change_test.sql`.
+- **Change / cancel need a VERIFIED device (235):** `subscription-change` and `subscription-cancel` resolve the caller
+  through `subscription_mutation_caller` (42501 → 403 `identity_not_verified`, `_shared/mutation-caller.ts`), never
+  197's `subscription_change_caller` — that one stays for READS only (`allowance_status`). Any new function that moves
+  a subscriber's money from a device token uses the mutation caller. **`register_device` reuses a token only for the
+  same `device_id` (236)** — email + name + platform are public. Tests: `235_subscription_mutation_verified_test.sql`,
+  `236_register_device_reuse_device_id_test.sql`, `__tests__/mutation-caller.test.ts`.
+- **Server-side change / cancel (237, scope `subscribers:write`):** `POST /v1/subscribers/{change-plan,cancel}`
+  `{ email, plan?, mode? }` → `lib/subscriber-mutation.ts` forwards the SAME pcsk_ bearer to the edge function, which
+  re-verifies it (`_shared/mutation-caller.ts#resolveMutationCaller` — ONE door for device and server callers) and
+  finds the row with `subscription_server_caller(tenant, email, mode)`. Provider logic stays in the two functions;
+  never copy it into the Worker. The AI chat's key never gets this scope.
 
 ## Database Migrations — single source of truth
 
