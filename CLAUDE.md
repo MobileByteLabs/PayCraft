@@ -314,6 +314,11 @@ tiers; `__tests__/lib/sku.test.ts` fails if the mirror drifts from the migration
   re-verifies it (`_shared/mutation-caller.ts#resolveMutationCaller` — ONE door for device and server callers) and
   finds the row with `subscription_server_caller(tenant, email, mode)`. Provider logic stays in the two functions;
   never copy it into the Worker. The AI chat's key never gets this scope.
+- **`cancel_subscription` (anon RPC) is a truthful no-op (238):** always `false` — it could only flag our row while the
+  provider kept billing, and took no token. Never re-add a write there; a cancel reaches the provider through
+  `subscription-cancel` / `/v1/subscribers/cancel`. `get_subscription` returns no provider/customer/tenant/subject ids.
+  Remaining device-trusting anon RPCs (premium by email, device eviction, win-back, has_active_subscription) need an
+  SDK release that sends identity tokens — versioned like 162, never a server-only cut.
 
 ## Database Migrations — single source of truth
 

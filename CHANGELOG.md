@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **`cancel_subscription` no longer pretends, and `get_subscription` no longer hands out provider ids (238).** The
+  SDK's `manageSubscription` for a Stripe / Razorpay subscription called `cancel_subscription`, which only flagged
+  PayCraft's own row — the provider kept billing while the app said "cancelled" — and took no device token, so anyone
+  with an app's publishable key and a subscription id could flag someone else's plan. It now changes nothing and
+  answers `false` (the "not accepted" answer stores already got). Real cancels go through `subscription-cancel`
+  (verified device) or `POST /v1/subscribers/cancel` (server key); the next SDK release moves `manageSubscription`
+  onto them. `get_subscription` returns the same rows without `provider_customer_id`, `provider_subscription_id`,
+  `tenant_id` and `subject_id` — neither SDK reads them. Test: `supabase/tests/238_cancel_rpc_truthful_get_subscription_narrow_test.sql`
+  (red before, green after).
 - **An app's server can change or cancel a subscriber's plan (237).** New scope `subscribers:write` and two
   Management API endpoints: `POST /v1/subscribers/change-plan` `{ email, plan, mode? }` and
   `POST /v1/subscribers/cancel` `{ email, mode? }` (mode `live` by default). The subscriber is found by email in the
