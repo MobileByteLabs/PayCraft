@@ -121,7 +121,10 @@ class WebOffer(
 @JsExport
 class WebWinback(val action: String, val message: String?, val offer: WebOffer?)
 
-/** Every failure the SDK rejects a promise with; [code] is stable (`sign_in_required`, `identity_not_verified`, `http_401`, …). */
+/**
+ * Every failure the SDK rejects a promise with; [code] is stable
+ * (`sign_in_required`, `identity_not_verified`, `http_401`, …).
+ */
 @JsExport
 class PayCraftWebError(val code: String, message: String) : Exception(message)
 

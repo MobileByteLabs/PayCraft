@@ -5,7 +5,10 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.fail
 
-/** In-app cancel / change plan: right edge function, right arguments, answer read, a refusal passed through unchanged. */
+/**
+ * In-app cancel / change plan: right edge function, right arguments, answer read,
+ * a refusal passed through unchanged.
+ */
 class SubscriptionManageTest {
     private val calls = mutableListOf<List<String?>>()
 
