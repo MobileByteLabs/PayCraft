@@ -22,6 +22,14 @@
   buyer who is not signed in); under `enforce` the server answers false to anonymous callers.
 - **Deprecated:** `PayCraftService.cancelSubscription(provider, subscriptionId)` (a server no-op since 238); the
   SDK's own PSP cancel (`EntitlementRepository.manageSubscription`) now uses `subscription-cancel`.
+- **Web: `identity_not_verified` error code.** A refused unverified device now rejects with its own code instead of
+  `http_403`; every other code is unchanged.
+- **Web: cancel and change plan.** `paycraft-web-ui` exports `cancelSubscription(pc)` and `changePlan(pc, sku)`; the
+  core SDK gains the `devicePost` transport. The web also sends `x-paycraft-sdk`.
+- **Web: win-back offers under enforce.** A signed-in browser sends its device token as `deviceToken` on
+  checkout-initiate, so an app that enforces verified sign-in still applies the buyer's win-back offer.
+- **Web core budget 158,500 B** (was 157,500; owner decision 2026-12-08) — 3.0.19/3.0.20 had already crossed the old
+  budget by 674 B, the version header added 147 B and these web changes 136 B (`infra/web-bundle-size.sh`).
 
 - **Settings ▸ Security and `/v1/security` (242).** Owners choose how PayCraft treats devices whose sign-in the
   app has not verified: Off, Warn (default — same answers, each would-be refusal counted) or Enforce, optionally

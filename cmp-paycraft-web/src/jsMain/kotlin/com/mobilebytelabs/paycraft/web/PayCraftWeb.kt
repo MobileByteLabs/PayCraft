@@ -525,6 +525,21 @@ class PayCraftWeb(
         )
     }
 
+    /**
+     * One device-scoped PayCraft edge function as the signed-in browser — the transport behind paycraft-web-ui's
+     * `cancelSubscription` / `changePlan` (`subscription-cancel` / `subscription-change`), kept out of this bundle.
+     * Sends `{token[, plan]}` with this browser's own token, so the server decides who the caller is. Rejects with
+     * `sign_in_required` when nobody is signed in here, and `identity_not_verified` when the device is not verified.
+     */
+    fun devicePost(fn: String, plan: String?): Promise<String> {
+        val token = store.token() ?: return Promise.reject(PayCraftWebError("sign_in_required", "Sign in first"))
+        val p = mapOf("token" to JsonPrimitive(token))
+        return post(
+            "$base/functions/v1/$fn?apiKey=${PayCraftContract.encodeUrlComponent(apiKey)}",
+            JsonObject(if (plan == null) p else p + ("plan" to JsonPrimitive(plan))).toString(),
+        )
+    }
+
     // The one suspend lambda for fire-a-POST-get-the-body calls: each `scope.promise { }` is its own class in the bundle.
     private fun post(url: String, body: String): Promise<String> = scope.promise { call("POST", url, body).body }
 
@@ -744,7 +759,9 @@ class PayCraftWeb(
         offer: WebOffer?,
     ): String {
         // The one checkout-initiate body the app SDK sends too; the attempt id opens the server's attempt record.
-        val body = PayCraftContract.checkoutInitiateBody(
+        // Under enforce, checkout-initiate applies a win-back offer only for a verified deviceToken whose email is the
+        // checkout email; without it the offer is dropped (409, retried at full price). Added here, not in the shared body.
+        val b = PayCraftContract.checkoutInitiateBody(
             sku = sku,
             email = email,
             attemptId = attemptFor(sku),
@@ -755,7 +772,9 @@ class PayCraftWeb(
             returnUrl = currentPage(),
             offerId = offer?.id,
             deviceRef = if (offer != null) store.deviceId() else null,
-        ).toString()
+        )
+        val t = store.token()
+        val body = (if (t == null) b else JsonObject(b + ("deviceToken" to JsonPrimitive(t)))).toString()
         val res = try {
             call("POST", PayCraftContract.checkoutInitiateUrl(base, apiKey), body)
         } catch (e: PayCraftWebError) {
@@ -790,7 +809,12 @@ class PayCraftWeb(
             } catch (_: Throwable) {
                 null
             }
-            throw PayCraftWebError("http_${res.status}", err?.error ?: err?.message ?: "Request failed (${res.status})")
+            // `identity_not_verified` only ever comes with 403 (235 mutation-caller, device-caller); every other failure
+            // keeps its http_<status> code (core-split D7).
+            throw PayCraftWebError(
+                if (err?.error == "identity_not_verified") "identity_not_verified" else "http_${res.status}",
+                err?.error ?: err?.message ?: "Request failed (${res.status})",
+            )
         }
         return res
     }

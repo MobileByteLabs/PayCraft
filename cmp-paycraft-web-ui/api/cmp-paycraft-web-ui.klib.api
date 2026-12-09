@@ -31,6 +31,7 @@ abstract interface com.mobilebytelabs.paycraft.web.ui/PayCraftWebApi { // com.mo
     abstract fun claimOffer(kotlin/String): kotlin/Boolean // com.mobilebytelabs.paycraft.web.ui/PayCraftWebApi.claimOffer|claimOffer(kotlin.String){}[0]
     abstract fun config(): kotlin.js/Promise<com.mobilebytelabs.paycraft.web.ui/WebConfigView> // com.mobilebytelabs.paycraft.web.ui/PayCraftWebApi.config|config(){}[0]
     abstract fun deviceCall(kotlin/String, kotlin/String, kotlin/String?): kotlin.js/Promise<kotlin/String> // com.mobilebytelabs.paycraft.web.ui/PayCraftWebApi.deviceCall|deviceCall(kotlin.String;kotlin.String;kotlin.String?){}[0]
+    abstract fun devicePost(kotlin/String, kotlin/String?): kotlin.js/Promise<kotlin/String> // com.mobilebytelabs.paycraft.web.ui/PayCraftWebApi.devicePost|devicePost(kotlin.String;kotlin.String?){}[0]
     abstract fun devices(): kotlin.js/Promise<kotlin/Array<com.mobilebytelabs.paycraft.web.ui/WebDeviceView>> // com.mobilebytelabs.paycraft.web.ui/PayCraftWebApi.devices|devices(){}[0]
     abstract fun email(): kotlin/String? // com.mobilebytelabs.paycraft.web.ui/PayCraftWebApi.email|email(){}[0]
     abstract fun isPremium(): kotlin/Boolean // com.mobilebytelabs.paycraft.web.ui/PayCraftWebApi.isPremium|isPremium(){}[0]
@@ -52,6 +53,8 @@ abstract interface com.mobilebytelabs.paycraft.web.ui/WebDeviceView { // com.mob
 }
 
 abstract interface com.mobilebytelabs.paycraft.web.ui/WebExitSurveyView { // com.mobilebytelabs.paycraft.web.ui/WebExitSurveyView|null[0]
+    abstract val exitOffer // com.mobilebytelabs.paycraft.web.ui/WebExitSurveyView.exitOffer|{}exitOffer[0]
+        abstract fun <get-exitOffer>(): kotlin/Boolean // com.mobilebytelabs.paycraft.web.ui/WebExitSurveyView.exitOffer.<get-exitOffer>|<get-exitOffer>(){}[0]
     abstract val reasons // com.mobilebytelabs.paycraft.web.ui/WebExitSurveyView.reasons|{}reasons[0]
         abstract fun <get-reasons>(): kotlin/Array<com.mobilebytelabs.paycraft.web.ui/WebSurveyReasonView> // com.mobilebytelabs.paycraft.web.ui/WebExitSurveyView.reasons.<get-reasons>|<get-reasons>(){}[0]
     abstract val title // com.mobilebytelabs.paycraft.web.ui/WebExitSurveyView.title|{}title[0]
@@ -144,6 +147,8 @@ final class com.mobilebytelabs.paycraft.web.ui/WebAllowance { // com.mobilebytel
 }
 
 final fun com.mobilebytelabs.paycraft.web.ui/allowance(com.mobilebytelabs.paycraft.web.ui/PayCraftWebApi, kotlin/String): kotlin.js/Promise<com.mobilebytelabs.paycraft.web.ui/WebAllowance> // com.mobilebytelabs.paycraft.web.ui/allowance|allowance(com.mobilebytelabs.paycraft.web.ui.PayCraftWebApi;kotlin.String){}[0]
+final fun com.mobilebytelabs.paycraft.web.ui/cancelSubscription(com.mobilebytelabs.paycraft.web.ui/PayCraftWebApi): kotlin.js/Promise<kotlin/String> // com.mobilebytelabs.paycraft.web.ui/cancelSubscription|cancelSubscription(com.mobilebytelabs.paycraft.web.ui.PayCraftWebApi){}[0]
+final fun com.mobilebytelabs.paycraft.web.ui/changePlan(com.mobilebytelabs.paycraft.web.ui/PayCraftWebApi, kotlin/String): kotlin.js/Promise<kotlin/String> // com.mobilebytelabs.paycraft.web.ui/changePlan|changePlan(com.mobilebytelabs.paycraft.web.ui.PayCraftWebApi;kotlin.String){}[0]
 final fun com.mobilebytelabs.paycraft.web.ui/creditBalance(com.mobilebytelabs.paycraft.web.ui/PayCraftWebApi, kotlin/String): kotlin.js/Promise<kotlin/Int> // com.mobilebytelabs.paycraft.web.ui/creditBalance|creditBalance(com.mobilebytelabs.paycraft.web.ui.PayCraftWebApi;kotlin.String){}[0]
 final fun com.mobilebytelabs.paycraft.web.ui/mountCheckout(dynamic, dynamic, kotlin/String, dynamic): kotlin.js/Promise<kotlin/Boolean> // com.mobilebytelabs.paycraft.web.ui/mountCheckout|mountCheckout(<dynamic>;<dynamic>;kotlin.String;<dynamic>){}[0]
 final fun com.mobilebytelabs.paycraft.web.ui/showExitSurvey(dynamic, kotlin/String, kotlin/String?): kotlin.js/Promise<kotlin/String> // com.mobilebytelabs.paycraft.web.ui/showExitSurvey|showExitSurvey(<dynamic>;kotlin.String;kotlin.String?){}[0]

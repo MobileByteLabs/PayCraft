@@ -80,6 +80,17 @@ BEGIN
   IF has_function_privilege('anon', 'public.tenant_identity_enforcement_status(uuid)', 'execute') THEN
     RAISE EXCEPTION 'FAIL anon can read the status';
   END IF;
+  -- 10. A row written by the REAL gate (239's _identity_gate, not a hand-made fixture) groups under its short surface
+  --     name, never under the device-bearing resource string (audit F-5-02).
+  UPDATE tenants SET enforce_after = NULL, identity_enforcement = 'warn' WHERE id = t;
+  INSERT INTO registered_devices (email, device_token, platform, mode, is_active, tenant_id, identity_verified)
+  VALUES ('gate242@x.test', 'dev-token-242-gate-made-00000000', 'web', 'live', true, t, false);
+  IF NOT _identity_gate(t, 'dev-token-242-gate-made-00000000', 'gate_made') THEN RAISE EXCEPTION 'FAIL warn gate refused'; END IF;
+  r := tenant_identity_enforcement_status(t);
+  IF NOT (r->'would_refuse') @> '[{"surface":"gate_made","d7":1,"d30":1}]'::jsonb THEN
+    RAISE EXCEPTION 'FAIL real gate row not grouped by short surface %', r->'would_refuse'; END IF;
+  IF EXISTS (SELECT 1 FROM jsonb_array_elements(r->'would_refuse') e WHERE e->>'surface' LIKE 'registered_devices:%') THEN
+    RAISE EXCEPTION 'FAIL a surface key carries the device resource %', r->'would_refuse'; END IF;
   PERFORM set_config('request.jwt.claims', '', true);
 
   RAISE NOTICE 'ok 242: security scopes, status gate (stranger 42501, viewer read-only, service_role), per-surface counts, installs by sdk, effective mode';

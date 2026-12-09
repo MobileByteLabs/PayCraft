@@ -108,7 +108,8 @@ export function SecurityCard() {
   })
 
   const canEdit = data?.can_edit === true
-  const busy = save.isPending
+  // A refetch in flight counts as busy: after a 409 "count moved" the confirm button must not submit the stale count again.
+  const busy = save.isPending || statusQuery.isFetching
   const dirty = !!data && (draft.mode !== data.mode || draft.enforce_after !== dateOnly(data.enforce_after))
   const count = data?.would_refuse_7d ?? 0
 
