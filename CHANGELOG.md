@@ -1,5 +1,15 @@
 # Changelog
 
+## 3.1.1
+
+- **Android: PayCraft works in apps with a domain-specific network security config.** The Android HTTP engine is now
+  OkHttp instead of Ktor CIO. CIO checks the server certificate with the hostname-less `checkServerTrusted(chain,
+  authType)`, which Android refuses ("Domain specific configurations require that hostname aware
+  checkServerTrusted…") as soon as the app's `network_security_config.xml` declares any `<domain-config>` — for
+  example one allowing cleartext to a local backend. In such apps every PayCraft call (device registration, premium
+  checks, config) failed since 3.0. OkHttp verifies with the hostname, honours the app's config, and keeps the
+  WebSockets Realtime needs. No API change. Test: `AndroidHttpEngineTest`.
+
 ## 3.1.0
 
 - **The SDK reports its version.** Every request carries `x-paycraft-sdk: 3.1.0` (edge functions through

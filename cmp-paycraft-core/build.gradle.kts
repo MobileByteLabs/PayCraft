@@ -202,7 +202,12 @@ kotlin {
         }
 
         androidMain.dependencies {
-            implementation(paycraftLibs.ktor.client.cio)
+            // OkHttp, not CIO: CIO checks the server certificate with the hostname-less
+            // checkServerTrusted(chain, authType), which Android refuses ("Domain specific configurations require that
+            // hostname aware checkServerTrusted…") whenever the host app's network security config has any
+            // <domain-config> — every PayCraft call failed in such apps. OkHttp goes through the platform TLS with the
+            // hostname, honours the app's network security config, and supports the WebSockets Realtime needs.
+            implementation(paycraftLibs.ktor.client.okhttp)
             implementation("androidx.security:security-crypto:1.1.0-alpha06")
             // androidx-startup hands the Application Context to PayCraftInitializer
             // before Application.onCreate runs — see PayCraftInitializer.kt.
