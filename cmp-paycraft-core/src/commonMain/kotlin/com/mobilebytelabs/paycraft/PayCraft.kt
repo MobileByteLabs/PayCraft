@@ -83,7 +83,9 @@ import io.ktor.serialization.kotlinx.json.json
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -1152,6 +1154,8 @@ object PayCraft {
                     "loadConfig",
                     "cloud fetch HTTP ${response.status.value} — falling back through the resilience chain",
                 )
+                // A superseded (cancelled) refresh must not publish over the one that replaced it.
+                currentCoroutineContext().ensureActive()
                 fallBackThroughChain(
                     ConfigResult.Failed.Reason.HTTP_ERROR,
                     "HTTP ${response.status.value}",
@@ -1174,6 +1178,7 @@ object PayCraft {
                 configLocale = cfg.locale,
                 serverGeo = cfg.geoCountry,
             )
+            currentCoroutineContext().ensureActive()
             applySuiteConfig(cfg)
             _configResultFlow.value = ConfigResult.Fresh(cfg)
             // Persist for the NEXT cold start. Without this the "warm cache skips the skeleton"
@@ -1299,6 +1304,9 @@ object PayCraft {
      * have left the branch untested while looking green.
      */
     internal fun resetConfigStateForTesting() {
+        // A previous test's fetch may still be running; left alive it publishes ITS result over this reset.
+        configFetchJob?.cancel()
+        configFetchJob = null
         _suiteConfigFlow.value = null
         _configResultFlow.value = ConfigResult.Loading
         memoizedConfigCache = null
