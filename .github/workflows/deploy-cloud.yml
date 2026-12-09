@@ -30,10 +30,15 @@ name: Deploy PayCraft — Supabase, dashboard, docs
 # ordering below and the smoke job at the bottom.
 #
 #
-# MANUAL ONLY (2026-11-27): Actions minutes are paid, and production ships from
-# `infra/deploy/deploy.sh --prod` on a workstation. Run this from the Actions tab when a CI-side
-# deploy is wanted; merging to dev no longer triggers it.
+# EVERY MERGE TO dev DEPLOYS (re-enabled 2026-12-09). It was manual-only from 2026-11-27 to save
+# Actions minutes, but this repository is public — standard GitHub-hosted runners cost nothing —
+# and manual-only left production behind dev after every merge (PR #230 merged while its routes
+# still answered 404). `infra/deploy/deploy.sh --prod` stays the workstation path (it also syncs
+# Worker secrets from the vault, which this workflow does not). Dispatch by hand for a re-run or a
+# dry run.
 on:
+  push:
+    branches: [dev]
   workflow_dispatch:
     inputs:
       dry_run:
