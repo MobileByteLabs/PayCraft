@@ -7,6 +7,7 @@
 // POST /functions/v1/attribution-ids?apiKey=pk_…
 // { "apiKey"?, "deviceToken", "firebaseAppInstanceId"?, "appsFlyerId"? }
 // 200 { ok: true } · 400 bad_body · 401 invalid_apiKey / unknown_device · 429
+// 403 identity_not_verified (the app enforces identity and this device is not verified) · 503 identity_check_failed
 //
 // An omitted id keeps what is stored; the device is the registered_devices row the token belongs to, in
 // the key's tenant — a token from another app is refused.
@@ -14,6 +15,7 @@
 import { serve } from "https://deno.land/std@0.208.0/http/server.ts"
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.106.1"
 import { preflight, withCors } from "../_shared/cors.ts"
+import { deviceCaller, identityRefusal } from "../_shared/device-caller.ts"
 import { RateLimitError, rateLimitResponse, requireRateLimit } from "../_shared/rate-limit.ts"
 import { knob } from "../_shared/rconfig.ts"
 
@@ -55,6 +57,9 @@ serve(async (req: Request): Promise<Response> => {
   const { data: dev } = await supabase.from("registered_devices").select("id")
     .eq("device_token", token).eq("tenant_id", tenantId).is("revoked_at", null).maybeSingle()
   if (!dev) return json(401, { error: "unknown_device" })
+  // Migration 239's per-app switch: under enforce an unverified device may not point the subject's purchases at its ids.
+  const refused = identityRefusal(await deviceCaller(supabase, tenantId, token, "attribution-ids"))
+  if (refused) return json(refused.status, { error: refused.error })
 
   // Only the columns sent are written: PostgREST's upsert updates just the payload's columns.
   const { error } = await supabase.from("device_attribution_ids").upsert(

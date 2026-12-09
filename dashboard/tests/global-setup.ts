@@ -13,6 +13,7 @@ import path from "path"
 import { execSync } from "child_process"
 import { createClient, SupabaseClient } from "@supabase/supabase-js"
 import { createServerClient, type CookieOptionsWithName } from "@supabase/ssr"
+import { supabaseCookieOptions } from "../lib/supabase-cookie"
 
 // ── Fixed seed values (deterministic across runs) ────────────────────────────
 const TEST_EMAIL = "pw-test@paycraft.local"
@@ -235,7 +236,10 @@ export default async function globalSetup(): Promise<void> {
   // Prefer the URL the APP is configured with, so the names cannot diverge.
   const APP_SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL ?? SUPABASE_URL
 
+  // The app pins its cookie name (lib/supabase-cookie.ts) instead of deriving it from the host, so the
+  // harness must mint under that same name or every page lands on /auth/login.
   const ssrClient = createServerClient(APP_SUPABASE_URL, ANON_KEY, {
+    cookieOptions: supabaseCookieOptions,
     cookies: {
       getAll: () => [],
       setAll: (cs: CollectedCookie[]) => {

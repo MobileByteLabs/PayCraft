@@ -17,7 +17,7 @@ export const CORS_HEADERS: Readonly<Record<string, string>> = {
   "access-control-allow-origin": "*",
   "access-control-allow-methods": "GET, POST, OPTIONS",
   "access-control-allow-headers":
-    "authorization, apikey, content-type, x-paycraft-mode, x-paycraft-platform, x-paycraft-country-provenance, accept-language",
+    "authorization, apikey, content-type, x-paycraft-mode, x-paycraft-platform, x-paycraft-sdk, x-paycraft-country-provenance, accept-language",
   "access-control-max-age": "86400",
 }
 

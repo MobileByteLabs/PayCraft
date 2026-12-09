@@ -23,6 +23,7 @@ import com.mobilebytelabs.paycraft.model.BillingState
 import com.mobilebytelabs.paycraft.model.Entitlement
 import com.mobilebytelabs.paycraft.model.EntitlementSummary
 import com.mobilebytelabs.paycraft.model.OAuthProvider
+import com.mobilebytelabs.paycraft.model.SubscriptionActionResult
 import com.mobilebytelabs.paycraft.model.SubscriptionStatus
 import com.mobilebytelabs.paycraft.network.CouponClient
 import kotlinx.coroutines.CoroutineScope
@@ -134,6 +135,14 @@ internal class PayCraftRepositoryImpl(
     override fun manageSubscription(email: String?) = PayCraft.manageSubscription(email)
 
     override fun manageSubscriptionUrl(email: String?): String? = PayCraft.manageSubscriptionUrl(email)
+
+    override suspend fun cancelSubscription(email: String?): SubscriptionActionResult =
+        PayCraft.cancelSubscription(email)
+
+    override suspend fun changePlan(sku: String, email: String?): SubscriptionActionResult =
+        PayCraft.changePlan(sku, email)
+
+    override val identityNotVerified: StateFlow<Boolean> get() = PayCraft.identityNotVerified
 
     override fun refresh(force: Boolean) = billing.refreshStatus(force)
 

@@ -21,6 +21,8 @@ import type { ToolRun } from "./agent"
 export const READ_SCOPES = [
   "readiness:read", "providers:read", "products:read", "tenant:read", "subscribers:read", "coupons:read",
   "paywall:read", "webhooks:read", "apps:read", "onboarding:read", "analytics:write",
+  // Read only — the chat agent never changes identity enforcement; the security write scope is never minted for it.
+  "security:read",
 ]
 
 /** Scopes for applying ONE confirmed proposal. */

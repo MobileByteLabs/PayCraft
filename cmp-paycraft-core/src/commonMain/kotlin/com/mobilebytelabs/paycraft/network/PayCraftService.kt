@@ -1,13 +1,16 @@
 package com.mobilebytelabs.paycraft.network
 
 import com.mobilebytelabs.paycraft.PayCraft
+import com.mobilebytelabs.paycraft.PayCraftSdkVersion
 import com.mobilebytelabs.paycraft.contract.PayCraftContract
 import com.mobilebytelabs.paycraft.core.identity.IdentityTokenClient
 import com.mobilebytelabs.paycraft.core.identity.VerifyOutcome
 import com.mobilebytelabs.paycraft.debug.PayCraftLogger
 import com.mobilebytelabs.paycraft.model.Entitlement
 import com.mobilebytelabs.paycraft.model.OAuthProvider
+import com.mobilebytelabs.paycraft.model.SubscriptionActionResult
 import com.mobilebytelabs.paycraft.model.SubscriptionState
+import com.mobilebytelabs.paycraft.platform.PlatformInfo
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.postgrest.rpc
@@ -18,6 +21,7 @@ import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
+import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
@@ -231,14 +235,24 @@ interface PayCraftService {
     suspend fun getEntitlements(appUserId: String): EntitlementDto? = null
 
     /**
-     * PSP-API subscription cancel for Stripe / Razorpay (D7). Native-store subscriptions are
-     * NEVER cancelled through this path — stores forbid programmatic cancel, so they deep-link
-     * to the store subscription centre instead (see
-     * [com.mobilebytelabs.paycraft.billing.NativeBillingClient.manageSubscription]).
-     *
-     * @return true when the engine accepted the cancel request.
-     * Default is false so alternate [PayCraftService] fakes/mocks stay source-compatible.
+     * Cancels this device's Stripe / Razorpay subscription at period end through the `subscription-cancel` edge
+     * function. The server requires the device to be VERIFIED as the subscriber (migration 235) and answers
+     * [SubscriptionActionResult.IdentityNotVerified] otherwise; store-billed subscriptions answer
+     * [SubscriptionActionResult.ManageInStore] (stores forbid programmatic cancel).
+     * Default ManageInStore so alternate [PayCraftService] fakes/mocks stay source-compatible.
      */
+    suspend fun cancelSubscription(serverToken: String): SubscriptionActionResult =
+        SubscriptionActionResult.ManageInStore(null)
+
+    /** Moves this device's subscription to [sku] through `subscription-change` (same verified-device rule). */
+    suspend fun changePlan(serverToken: String, sku: String): SubscriptionActionResult =
+        SubscriptionActionResult.ManageInStore(null)
+
+    /** The legacy anon `cancel_subscription` RPC — a server no-op since migration 238. Always false. */
+    @Deprecated(
+        "Server no-op since migration 238; use cancelSubscription(serverToken)",
+        level = DeprecationLevel.WARNING,
+    )
     suspend fun cancelSubscription(provider: String, subscriptionId: String): Boolean = false
 
     /**
@@ -368,6 +382,13 @@ data class RegisterAppStoreResponse(val entitlement: EntitlementDto? = null)
 // ─── Implementation ───────────────────────────────────────────────────────────
 
 class PayCraftServiceImpl(private val client: SupabaseClient, private val apiKey: String? = null) : PayCraftService {
+
+    /** Tests inject `HttpClient(MockEngine)` for the edge-function POSTs; production builds its own. */
+    internal constructor(client: SupabaseClient, apiKey: String?, httpClient: HttpClient?) : this(client, apiKey) {
+        httpOverride = httpClient
+    }
+
+    private var httpOverride: HttpClient? = null
 
     private val postgrest get() = client.postgrest
 
@@ -539,6 +560,9 @@ class PayCraftServiceImpl(private val client: SupabaseClient, private val apiKey
             null
         }
 
+    // Kept on purpose (paycraft-device-identity-hardening 03-T4 deviation): the paywall's "already subscribed →
+    // never charge twice" guard for a buyer who is not signed in. Under identity_enforcement=enforce the server
+    // answers false to anonymous callers itself, so the call reveals nothing there.
     override suspend fun hasActiveSubscription(email: String): Boolean = try {
         postgrest.rpc(
             function = "has_active_subscription",
@@ -717,27 +741,53 @@ class PayCraftServiceImpl(private val client: SupabaseClient, private val apiKey
         throw e
     }
 
-    override suspend fun cancelSubscription(provider: String, subscriptionId: String): Boolean = try {
-        PayCraftLogger.onRpcCall("cancel_subscription", "provider=$provider, sub=${subscriptionId.take(12)}...")
-        val result = postgrest.rpc(
-            function = "cancel_subscription",
-            parameters = buildJsonObject {
-                put("p_provider", provider)
-                put("p_subscription_id", subscriptionId)
-                apiKey?.let { put("p_api_key", it) }
-            },
-        ).data
-        val accepted = result.trim().toBooleanStrictOrNull() ?: false
-        PayCraftLogger.onRpcResult("cancel_subscription", accepted.toString())
-        accepted
+    override suspend fun cancelSubscription(serverToken: String): SubscriptionActionResult =
+        subscriptionAction(PayCraftContract::subscriptionCancelUrl, buildJsonObject { put("token", serverToken) })
+
+    override suspend fun changePlan(serverToken: String, sku: String): SubscriptionActionResult = subscriptionAction(
+        PayCraftContract::subscriptionChangeUrl,
+        buildJsonObject {
+            put("token", serverToken)
+            put("plan", sku)
+        },
+    )
+
+    // Kept (always false, no network) so 3.0.x callers stay binary compatible; the RPC is a server no-op since 238.
+    @Deprecated(
+        "Server no-op since migration 238; use cancelSubscription(serverToken)",
+        level = DeprecationLevel.WARNING,
+    )
+    override suspend fun cancelSubscription(provider: String, subscriptionId: String): Boolean = false
+
+    /** POSTs [body] to the edge function at [url] and maps the answer; never throws. */
+    private suspend fun subscriptionAction(
+        url: (String, String) -> String,
+        body: JsonObject,
+    ): SubscriptionActionResult = try {
+        val key = apiKey ?: return SubscriptionActionResult.Failed("PayCraft.initialize(apiKey) not called")
+        val backend = PayCraft.backend
+        val target = url(backend.supabaseUrl, key)
+        PayCraftLogger.onRpcCall("subscription_action", target.substringAfterLast('/').substringBefore('?'))
+        val response = http.post(target) {
+            PayCraftContract.headers(
+                anonKey = backend.supabaseAnonKey,
+                platform = runCatching { PlatformInfo.platform.lowercase() }.getOrDefault(""),
+                mode = PayCraft.modeWire(),
+                json = true,
+            ).forEach { (name, value) -> header(name, value) }
+            setBody(body.toString())
+        }
+        val result = PayCraftContract.decodeSubscriptionAction(response.status.value, response.bodyAsText())
+        PayCraftLogger.onRpcResult("subscription_action", result.toString())
+        result
     } catch (e: Exception) {
-        PayCraftLogger.onRpcError("cancel_subscription", e.message)
-        false
+        PayCraftLogger.onRpcError("subscription_action", e.message)
+        SubscriptionActionResult.Failed(e.message ?: "network")
     }
 
     /** Ktor client for edge-function POSTs (config/RPC use postgrest; edge functions are plain HTTP). */
     private val http: HttpClient by lazy {
-        HttpClient {
+        httpOverride ?: HttpClient {
             install(ContentNegotiation) {
                 json(
                     Json {
@@ -770,6 +820,7 @@ class PayCraftServiceImpl(private val client: SupabaseClient, private val apiKey
         val response: HttpResponse = http.post(url) {
             header("Authorization", "Bearer ${backend.supabaseAnonKey}")
             header("apikey", backend.supabaseAnonKey)
+            header(PayCraftContract.SDK_HEADER, PayCraftSdkVersion.VALUE)
             contentType(ContentType.Application.Json)
             setBody(
                 PayCraftContract.registerPlayPurchaseBody(
@@ -818,6 +869,7 @@ class PayCraftServiceImpl(private val client: SupabaseClient, private val apiKey
         val response: HttpResponse = http.post(url) {
             header("Authorization", "Bearer ${backend.supabaseAnonKey}")
             header("apikey", backend.supabaseAnonKey)
+            header(PayCraftContract.SDK_HEADER, PayCraftSdkVersion.VALUE)
             contentType(ContentType.Application.Json)
             setBody(
                 PayCraftContract.registerAppStoreBody(

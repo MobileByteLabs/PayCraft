@@ -116,3 +116,24 @@ sealed interface BillingState {
         val maxDevices: Int = 1,
     ) : BillingState
 }
+
+/**
+ * What an in-app cancel / change-plan did (`subscription-cancel` / `subscription-change`). Never thrown; every
+ * server answer maps to one arm.
+ */
+sealed interface SubscriptionActionResult {
+    /** Cancel: the plan ends at [effective]. Change: now on [plan] from [effective] ("now" or an ISO date). */
+    data class Done(val plan: String?, val effective: String?) : SubscriptionActionResult
+
+    /**
+     * 403 `identity_not_verified`: this device is not signed in as the subscriber (the app enforces identity).
+     * [manageUrl] is the provider / store page the buyer can manage the subscription on instead.
+     */
+    data class IdentityNotVerified(val manageUrl: String?) : SubscriptionActionResult
+
+    /** 501, or no device token / service: the store or provider page at [manageUrl] owns this change. */
+    data class ManageInStore(val manageUrl: String?) : SubscriptionActionResult
+
+    /** Anything else (no subscription, already cancelled, same plan, network): [error] is the server's code. */
+    data class Failed(val error: String) : SubscriptionActionResult
+}

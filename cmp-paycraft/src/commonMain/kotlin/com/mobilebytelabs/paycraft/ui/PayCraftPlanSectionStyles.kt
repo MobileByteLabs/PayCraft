@@ -244,12 +244,15 @@ internal fun HeroSettings(
         Spacer(Modifier.height(20.dp))
         // Hero's emphasis is the filled Button itself, so it needs neither the glyph nor the accent
         // tint — applying both would double up on a surface that already assumes it owns the viewport.
-        PrimaryAction(state, copy, onUpgrade) { action ->
-            Button(
-                onClick = action.onClick,
-                modifier = Modifier.fillMaxWidth().heightIn(min = theme.rowMinHeight).testTag(action.tag),
-            ) { Text(action.label) }
+        if (!state.hasInAppActions) {
+            PrimaryAction(state, copy, onUpgrade) { action ->
+                Button(
+                    onClick = action.onClick,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = theme.rowMinHeight).testTag(action.tag),
+                ) { Text(action.label) }
+            }
         }
+        SubscriptionActionRows(state, theme)
         state.onRestoreClick?.let { restore ->
             TextButton(
                 onClick = restore,
@@ -385,18 +388,21 @@ private fun PlanCardBody(
 ) {
     Column(Modifier.fillMaxWidth()) {
         StatusBlock(state, theme)
-        PrimaryAction(state, copy, onUpgrade) { action ->
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            TappableRow(
-                action.label,
-                action.tag,
-                theme,
-                action.icon,
-                action.emphasized,
-                action.subtitle,
-                action.onClick,
-            )
+        if (!state.hasInAppActions) {
+            PrimaryAction(state, copy, onUpgrade) { action ->
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                TappableRow(
+                    action.label,
+                    action.tag,
+                    theme,
+                    action.icon,
+                    action.emphasized,
+                    action.subtitle,
+                    action.onClick,
+                )
+            }
         }
+        SubscriptionActionRows(state, theme)
         // "Your devices" — one subscription on phone, tablet and web; subscribers only (null otherwise).
         state.onDevicesClick?.let { open ->
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -596,7 +602,7 @@ private fun storeIcon(provider: String): ImageVector = when (provider) {
 }
 
 @Composable
-private fun TappableRow(
+internal fun TappableRow(
     label: String,
     tag: String,
     theme: PayCraftPlanSectionTheme,
@@ -604,6 +610,8 @@ private fun TappableRow(
     emphasized: Boolean,
     subtitle: String?,
     onClick: () -> Unit,
+    /** A row that ends something (Cancel plan): label and glyph in the theme's error colour. */
+    destructive: Boolean = false,
 ) {
     // Icon tile + label (+ subtitle) + chevron, not a bare Text.
     //
@@ -615,7 +623,7 @@ private fun TappableRow(
     // `emphasized` marks the single commercial action (upgrade, for a free user) with the theme
     // accent — tinted row, accent tile and label. One accent per section: the restore and manage
     // rows stay quiet so the thing worth tapping is obvious without shouting.
-    val tint = if (emphasized) theme.accentColor else theme.supportingColor
+    val tint = rowColor(destructive, emphasized, theme, theme.supportingColor)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -652,7 +660,7 @@ private fun TappableRow(
                 style = theme.rowTextStyle.copy(
                     fontWeight = if (emphasized) FontWeight.SemiBold else FontWeight.Medium,
                 ),
-                color = if (emphasized) theme.accentColor else theme.contentColor,
+                color = rowColor(destructive, emphasized, theme, theme.contentColor),
             )
             subtitle?.let {
                 Text(

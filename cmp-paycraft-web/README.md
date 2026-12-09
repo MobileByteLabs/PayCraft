@@ -90,8 +90,10 @@ location.href = await pc.checkoutUrl("pro_monthly", "INR");
 ```
 
 Every promise rejects with a `PayCraftWebError` (an `Error`): `err.code` is stable
-(`sign_in_required`, `unknown_sku`, `no_payment_link`, `no_web_provider`, `identity_unverified`,
+(`sign_in_required`, `identity_not_verified`, `unknown_sku`, `no_payment_link`, `no_web_provider`, `identity_unverified`,
 `http_<status>`, `network_error`, `bad_response`) and `err.message` carries the server's text.
+`identity_not_verified` (3.1.0, was `http_403`): the app enforces verified sign-in and this browser's device is not
+verified — sign in with the app's own sign-in, or manage the plan from your server.
 
 **Test vs live.** The 2nd constructor argument `mode` (`"test"` | `"live"`) wins; without it a
 `pk_test_…` key means test and anything else live. Tenants created since migration 148 have one
@@ -100,6 +102,21 @@ modeless key (`pk_<hex>`), so pass `"test"` to use test payment links and sandbo
 **Checkout routing** matches the app: the product's own provider, its payment link for the mode when
 one exists (one-time / lifetime products, Stripe), otherwise Razorpay server checkout (subscriptions).
 Without a `currency`, the price the buyer saw is used, then USD, then the first available link.
+
+## Cancel or change a plan
+
+Both helpers live in the lazy `paycraft-web-ui` module (they need a signed-in buyer on a Stripe or Razorpay plan):
+
+```js
+const ui = await import("./vendor/paycraft-web-ui/paycraft-web-ui.mjs");
+try {
+  const endsAt = await ui.cancelSubscription(pc);          // ISO date the plan ends ("" if the provider gave none)
+  const when = await ui.changePlan(pc, "pro");             // "now" or the ISO date the switch happens
+} catch (e) {
+  if (e.code === "identity_not_verified") showSignIn();    // this browser's sign-in is not verified for this app
+  else if (e.code === "http_501") openStorePage();         // store subscriptions change in the store
+}
+```
 
 ## Contract with the server
 
@@ -111,6 +128,7 @@ Without a `currency`, the price the buyer saw is used, then USD, then the first 
 | `subscription()` | `POST rest/v1/rpc/get_subscription` |
 | `useThisDevice()` | `POST rest/v1/rpc/transfer_to_device` |
 | `checkoutUrl()` | Razorpay: `POST functions/v1/checkout-initiate?apiKey=` · Stripe: payment link + `prefilled_email` (URL-encoded) |
+| `cancelSubscription(pc)` / `changePlan(pc, sku)` (paycraft-web-ui, via `devicePost`) | `POST functions/v1/subscription-cancel?apiKey=` `{token}` · `POST functions/v1/subscription-change?apiKey=` `{token, plan}` |
 
 `config`, `identity-token` and `checkout-initiate` answer browser preflights through
 `supabase/functions/_shared/cors.ts` (these functions must be deployed with it for a website to call

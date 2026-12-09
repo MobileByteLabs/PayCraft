@@ -6,6 +6,7 @@ import com.mobilebytelabs.paycraft.billing.NativePurchase
 import com.mobilebytelabs.paycraft.billing.NativePurchaseResult
 import com.mobilebytelabs.paycraft.model.Entitlement
 import com.mobilebytelabs.paycraft.model.OAuthProvider
+import com.mobilebytelabs.paycraft.model.SubscriptionActionResult
 import com.mobilebytelabs.paycraft.network.BillingIssueDto
 import com.mobilebytelabs.paycraft.network.EntitlementDto
 import com.mobilebytelabs.paycraft.network.PayCraftService
@@ -36,14 +37,14 @@ class InMemoryEntitlementDao : EntitlementDao {
 /**
  * Fake [PayCraftService] whose entitlement fetch honours a [networkUp] switch: when the network
  * is down [getEntitlements] THROWS (as the real Supabase call does), so the Store5 SoT fallback
- * is exercised. [cancelledProviders] records every PSP cancel dispatch for the cancel-dispatch test.
+ * is exercised. [cancelledTokens] records every PSP cancel dispatch (the device token) for the cancel-dispatch test.
  */
 class FakePayCraftService(
     var networkUp: Boolean = true,
     private val entitlements: MutableMap<String, EntitlementDto> = mutableMapOf(),
 ) : PayCraftService {
 
-    val cancelledProviders = mutableListOf<String>()
+    val cancelledTokens = mutableListOf<String>()
 
     /** Every store-sheet attempt reported, as (provider, productId, appUserId, outcome). */
     val storeAttempts = mutableListOf<List<String>>()
@@ -110,9 +111,9 @@ class FakePayCraftService(
         return entitlements[appUserId]
     }
 
-    override suspend fun cancelSubscription(provider: String, subscriptionId: String): Boolean {
-        cancelledProviders += provider
-        return true
+    override suspend fun cancelSubscription(serverToken: String): SubscriptionActionResult {
+        cancelledTokens += serverToken
+        return SubscriptionActionResult.Done(plan = null, effective = "2026-12-31T00:00:00Z")
     }
 
     // ─── Unused surface for these tests — minimal deterministic stubs ─────────

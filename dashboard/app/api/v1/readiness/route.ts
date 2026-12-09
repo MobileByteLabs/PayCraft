@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 import { requireApiKey, requestedTenant, isFailure, auditApiAction } from "@/lib/api-key-auth"
 import { queryFailed, withSecurityHeaders } from "@/lib/api-security"
 import type { PaywallGap } from "@/lib/paywall-coverage"
+import type { SecurityStatus } from "@/lib/identity-enforcement"
 
 export const dynamic = "force-dynamic"
 
@@ -35,6 +36,16 @@ export async function GET(req: Request) {
   }
   const paywallGaps = (gapRows ?? []) as PaywallGap[]
 
+  // Identity enforcement (paycraft-device-identity-hardening AC-11): a CI job or agent asking "is this app safe
+  // to enforce" needs the mode and how much traffic enforcing would refuse, without a second scope.
+  const { data: sec, error: secError } = await ctx.admin.rpc("tenant_identity_enforcement_status", {
+    p_tenant_id: ctx.tenantId,
+  })
+  if (secError) {
+    return queryFailed("v1/readiness", secError)
+  }
+  const security = sec as SecurityStatus
+
   // The full row is returned to the caller; this type names every field so the API contract is
   // readable here rather than only in the migration. `manual_steps` and `console_url` matter most
   // for a machine caller: Play and App Store test mode has NO API to call, so an automated
@@ -59,6 +70,14 @@ export async function GET(req: Request) {
     providers: rows,
     // Active products the published paywall cannot render — each with the package role a card would need.
     paywall_gaps: paywallGaps,
+    // off | warn | enforce, and the requests enforcing would have refused in the last 7 days (GET /v1/security has
+    // the per-surface breakdown and installs by SDK version).
+    identity_enforcement: {
+      mode: security.mode,
+      effective_mode: security.effective_mode,
+      enforce_after: security.enforce_after,
+      would_refuse_7d: security.would_refuse_7d,
+    },
     summary: {
       total: rows.length,
       // Surfaced so a caller can branch on "is there anything a human must do?" without

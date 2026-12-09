@@ -34,18 +34,25 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
+import com.mobilebytelabs.paycraft.model.BillingPlan
 import com.mobilebytelabs.paycraft.model.EntitlementTier
+import com.mobilebytelabs.paycraft.model.SubscriptionActionResult
+import com.mobilebytelabs.paycraft.repository.FakePayCraftRepository
 import com.mobilebytelabs.paycraft.ui.CardSettings
 import com.mobilebytelabs.paycraft.ui.CompactSettings
 import com.mobilebytelabs.paycraft.ui.HeroSettings
@@ -55,6 +62,8 @@ import com.mobilebytelabs.paycraft.ui.PayCraftTestTags
 import com.mobilebytelabs.paycraft.ui.PlanSectionCopy
 import com.mobilebytelabs.paycraft.ui.PlanSectionState
 import com.mobilebytelabs.paycraft.ui.RowsSettings
+import com.mobilebytelabs.paycraft.ui.rememberCancelPlanPresenter
+import com.mobilebytelabs.paycraft.ui.rememberChangePlanPresenter
 import com.mobilebytelabs.paycraft.ui.restoreActionFor
 import com.mobilebytelabs.paycraft.ui.theme.PayCraftThemeProvider
 import io.github.takahirom.roborazzi.captureRoboImage
@@ -175,6 +184,126 @@ class PayCraftPlanSectionScreenshotTest {
         assertCaptured(P_ROWS_DEVICES)
         onNodeWithTag(PayCraftTestTags.SUBSCRIPTION_DEVICES_ROW).performClick()
         assertEquals(1, opened)
+    }
+
+    /**
+     * SDK 3.1.0, Stripe subscriber on a verified device: Change plan and an error-tinted Cancel plan under Manage,
+     * and both open their flows. A store subscriber never gets these (subscriptionActionsFor, logic test).
+     */
+    @Test
+    fun rows_stripe_premium_with_in_app_cancel_and_change() = runComposeUiTest {
+        var changeOpened = 0
+        var cancelOpened = 0
+        val stripe = state(EntitlementTier.PREMIUM, copy.renewsOn("14 Nov 2026"), provider = "stripe").copy(
+            onChangePlan = { changeOpened++ },
+            onCancel = { cancelOpened++ },
+            cancelSubtitle = "You keep Premium until 14 Nov 2026",
+        )
+        setContent { DeterministicTheme { RowsSettings(stripe, copy, theme(), {}) } }
+        onNodeWithTag(PayCraftTestTags.PLAN_CHANGE).assertIsDisplayed()
+        onNodeWithText("Change plan").assertIsDisplayed()
+        onNodeWithText("Switch to another plan").assertIsDisplayed()
+        onNodeWithTag(PayCraftTestTags.PLAN_CANCEL).assertIsDisplayed()
+        onNodeWithText("You keep Premium until 14 Nov 2026").assertIsDisplayed()
+        onNodeWithTag(PayCraftTestTags.PLAN_SIGN_IN_TO_MANAGE).assertDoesNotExist()
+        // The in-app rows replace Manage (Designed UX): it pointed at Stripe for what these rows now do here.
+        onNodeWithTag(PayCraftTestTags.SUBSCRIPTION_MANAGE_ROW).assertDoesNotExist()
+        onRoot().captureRoboImage(P_ROWS_IN_APP_ACTIONS)
+        assertCaptured(P_ROWS_IN_APP_ACTIONS)
+        onNodeWithTag(PayCraftTestTags.PLAN_CHANGE).performClick()
+        onNodeWithTag(PayCraftTestTags.PLAN_CANCEL).performClick()
+        assertEquals(1, changeOpened)
+        assertEquals(1, cancelOpened)
+    }
+
+    /** The server refused this device (identity_not_verified): one "Sign in to manage" row, no Cancel / Change. */
+    @Test
+    fun rows_identity_locked_shows_sign_in_to_manage() = runComposeUiTest {
+        var opened = 0
+        val locked = state(EntitlementTier.PREMIUM, copy.renewsOn("14 Nov 2026"), provider = "stripe").copy(
+            onSignInToManage = { opened++ },
+            signInSubtitle = "Sign in with your account to cancel or change here, or manage it on Stripe",
+        )
+        setContent { DeterministicTheme { RowsSettings(locked, copy, theme(), {}) } }
+        onNodeWithTag(PayCraftTestTags.PLAN_SIGN_IN_TO_MANAGE).assertIsDisplayed()
+        onNodeWithText("Sign in to manage").assertIsDisplayed()
+        onNodeWithTag(PayCraftTestTags.PLAN_CANCEL).assertDoesNotExist()
+        onNodeWithTag(PayCraftTestTags.PLAN_CHANGE).assertDoesNotExist()
+        onNodeWithTag(PayCraftTestTags.SUBSCRIPTION_MANAGE_ROW).assertDoesNotExist()
+        onRoot().captureRoboImage(P_ROWS_SIGN_IN_TO_MANAGE)
+        assertCaptured(P_ROWS_SIGN_IN_TO_MANAGE)
+        onNodeWithTag(PayCraftTestTags.PLAN_SIGN_IN_TO_MANAGE).performClick()
+        assertEquals(1, opened)
+    }
+
+    /** Cancel plan → confirm reaches the repository once; Done closes the dialog and marks the card ending. */
+    @Test
+    fun cancel_dialog_confirms_through_the_repository() = runComposeUiTest {
+        val repo = FakePayCraftRepository(premium = true)
+        var cancelled = 0
+        setContent {
+            DeterministicTheme {
+                val show = rememberCancelPlanPresenter(repo, "Pro", "14 Nov 2026") { cancelled++ }
+                TextButton(onClick = show) { Text("open") }
+            }
+        }
+        onNodeWithText("open").performClick()
+        onNodeWithText("Cancel Pro?").assertIsDisplayed()
+        onNodeWithText("You keep Pro until 14 Nov 2026. It will not renew.").assertIsDisplayed()
+        onNodeWithTag(PayCraftTestTags.PLAN_KEEP).assertIsDisplayed()
+        onNodeWithTag(PayCraftTestTags.PLAN_CANCEL_CONFIRM).performClick()
+        waitForIdle()
+        assertEquals(1, repo.cancelCalls)
+        assertEquals(1, cancelled)
+        onNodeWithTag(PayCraftTestTags.PLAN_CANCEL_CONFIRM).assertDoesNotExist()
+    }
+
+    /** Change plan: the current plan is disabled ("Current"); picking another and confirming reaches the repository. */
+    @Test
+    fun change_plan_sheet_moves_to_the_picked_plan() = runComposeUiTest {
+        val repo = FakePayCraftRepository(premium = true)
+        val plans = listOf(
+            BillingPlan(id = "pro", name = "Pro", price = "₹1259", interval = "year", rank = 1),
+            BillingPlan(id = "max", name = "Max", price = "₹1999", interval = "year", rank = 2),
+        )
+        var changedTo: Pair<String, String?>? = null
+        setContent {
+            DeterministicTheme {
+                val show = rememberChangePlanPresenter(repo, plans, "pro", copy) { plan, effective ->
+                    changedTo = plan.sku to effective
+                }
+                TextButton(onClick = show) { Text("open") }
+            }
+        }
+        onNodeWithText("open").performClick()
+        onNodeWithText("Current").assertIsDisplayed()
+        onNodeWithTag(PayCraftTestTags.CHANGE_PLAN_SHEET_CONFIRM).assertIsNotEnabled()
+        onNodeWithTag(PayCraftTestTags.changePlanOption("max")).performClick()
+        onNodeWithTag(PayCraftTestTags.CHANGE_PLAN_SHEET_CONFIRM).assertIsEnabled().performClick()
+        waitForIdle()
+        assertEquals(listOf("max"), repo.changeCalls)
+        assertEquals("max" to "now", changedTo)
+    }
+
+    /** A refused cancel keeps the dialog open with the error line, and nothing is marked cancelled. */
+    @Test
+    fun cancel_dialog_failure_keeps_dialog_with_error() = runComposeUiTest {
+        val repo = FakePayCraftRepository(premium = true).apply {
+            cancelResult = SubscriptionActionResult.Failed("already_cancelled")
+        }
+        var cancelled = 0
+        setContent {
+            DeterministicTheme {
+                val show = rememberCancelPlanPresenter(repo, "Pro", "14 Nov 2026") { cancelled++ }
+                TextButton(onClick = show) { Text("open") }
+            }
+        }
+        onNodeWithText("open").performClick()
+        onNodeWithTag(PayCraftTestTags.PLAN_CANCEL_CONFIRM).performClick()
+        waitForIdle()
+        onNodeWithText("Something went wrong. Please try again.").assertIsDisplayed()
+        onNodeWithTag(PayCraftTestTags.PLAN_CANCEL_CONFIRM).assertIsDisplayed()
+        assertEquals(0, cancelled)
     }
 
     @Test
@@ -452,6 +581,8 @@ class PayCraftPlanSectionScreenshotTest {
         const val DIR = "src/jvmTest/resources/screenshots"
         const val P_MINIMAL = "$DIR/plan_section_minimal_premium.png"
         const val P_ROWS = "$DIR/plan_section_rows_premium.png"
+        const val P_ROWS_IN_APP_ACTIONS = "$DIR/plan_section_rows_stripe_in_app_actions.png"
+        const val P_ROWS_SIGN_IN_TO_MANAGE = "$DIR/plan_section_rows_sign_in_to_manage.png"
         const val P_CARD = "$DIR/plan_section_card_premium.png"
         const val P_CARD_TEST = "$DIR/plan_section_card_premium_test.png"
         const val P_CARD_TEST_LARGE = "$DIR/plan_section_card_test_cancelled_large_font.png"

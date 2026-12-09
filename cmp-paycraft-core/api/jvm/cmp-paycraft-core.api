@@ -68,6 +68,10 @@ public final class com/mobilebytelabs/paycraft/PayCraft {
 	public static final field INSTANCE Lcom/mobilebytelabs/paycraft/PayCraft;
 	public final fun answerExitSurvey (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun applyCoupon (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun cancelSubscription (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun cancelSubscription$default (Lcom/mobilebytelabs/paycraft/PayCraft;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun changePlan (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun changePlan$default (Lcom/mobilebytelabs/paycraft/PayCraft;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun checkout (Lcom/mobilebytelabs/paycraft/model/BillingPlan;Ljava/lang/String;)V
 	public static synthetic fun checkout$default (Lcom/mobilebytelabs/paycraft/PayCraft;Lcom/mobilebytelabs/paycraft/model/BillingPlan;Ljava/lang/String;ILjava/lang/Object;)V
 	public final fun dismissPaywall ()V
@@ -83,6 +87,7 @@ public final class com/mobilebytelabs/paycraft/PayCraft {
 	public final fun getDeviceId ()Ljava/lang/String;
 	public final fun getExitSurvey ()Lkotlinx/coroutines/flow/StateFlow;
 	public final fun getExitSurveyGate ()Lcom/mobilebytelabs/paycraft/winback/ExitSurveyGate;
+	public final fun getIdentityNotVerified ()Lkotlinx/coroutines/flow/StateFlow;
 	public final fun getLastError ()Lkotlinx/coroutines/flow/StateFlow;
 	public final fun getMode ()Lcom/mobilebytelabs/paycraft/PayCraft$Mode;
 	public final fun getMonetizationMode ()Lcom/mobilebytelabs/paycraft/core/MonetizationMode;
@@ -213,7 +218,13 @@ public abstract interface annotation class com/mobilebytelabs/paycraft/PayCraftI
 
 public final class com/mobilebytelabs/paycraft/PayCraftPlatform {
 	public static final field INSTANCE Lcom/mobilebytelabs/paycraft/PayCraftPlatform;
-	public final fun openUrl (Ljava/lang/String;)V
+	public final fun openUrl (Ljava/lang/String;Lkotlin/jvm/functions/Function1;)V
+	public static synthetic fun openUrl$default (Lcom/mobilebytelabs/paycraft/PayCraftPlatform;Ljava/lang/String;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
+}
+
+public final class com/mobilebytelabs/paycraft/PayCraftSdkVersion {
+	public static final field INSTANCE Lcom/mobilebytelabs/paycraft/PayCraftSdkVersion;
+	public static final field VALUE Ljava/lang/String;
 }
 
 public final class com/mobilebytelabs/paycraft/ResolvedRegion {
@@ -1076,8 +1087,8 @@ public final class com/mobilebytelabs/paycraft/config/PriceDto$Companion {
 
 public final class com/mobilebytelabs/paycraft/config/ProductDto {
 	public static final field Companion Lcom/mobilebytelabs/paycraft/config/ProductDto$Companion;
-	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZLjava/lang/Integer;Ljava/lang/String;Ljava/lang/String;ILjava/lang/String;IIZLcom/mobilebytelabs/paycraft/config/PriceDto;Ljava/lang/Integer;Ljava/lang/String;Lcom/mobilebytelabs/paycraft/config/StoreBinding;)V
-	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZLjava/lang/Integer;Ljava/lang/String;Ljava/lang/String;ILjava/lang/String;IIZLcom/mobilebytelabs/paycraft/config/PriceDto;Ljava/lang/Integer;Ljava/lang/String;Lcom/mobilebytelabs/paycraft/config/StoreBinding;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZLjava/lang/Integer;Ljava/lang/String;Ljava/lang/String;ILjava/lang/String;IIZLcom/mobilebytelabs/paycraft/config/PriceDto;Ljava/lang/Integer;Ljava/lang/String;Lcom/mobilebytelabs/paycraft/config/StoreBinding;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/lang/Boolean;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZLjava/lang/Integer;Ljava/lang/String;Ljava/lang/String;ILjava/lang/String;IIZLcom/mobilebytelabs/paycraft/config/PriceDto;Ljava/lang/Integer;Ljava/lang/String;Lcom/mobilebytelabs/paycraft/config/StoreBinding;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/lang/Boolean;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()Ljava/lang/String;
 	public final fun component10 ()Ljava/lang/String;
 	public final fun component11 ()I
@@ -1087,7 +1098,12 @@ public final class com/mobilebytelabs/paycraft/config/ProductDto {
 	public final fun component15 ()Ljava/lang/Integer;
 	public final fun component16 ()Ljava/lang/String;
 	public final fun component17 ()Lcom/mobilebytelabs/paycraft/config/StoreBinding;
+	public final fun component18 ()Ljava/util/Map;
+	public final fun component19 ()Ljava/util/Map;
 	public final fun component2 ()Ljava/lang/String;
+	public final fun component20 ()Ljava/util/Map;
+	public final fun component21 ()Ljava/util/Map;
+	public final fun component22 ()Ljava/lang/Boolean;
 	public final fun component3 ()Ljava/lang/String;
 	public final fun component4 ()Ljava/lang/String;
 	public final fun component5 ()Z
@@ -1095,8 +1111,8 @@ public final class com/mobilebytelabs/paycraft/config/ProductDto {
 	public final fun component7 ()Ljava/lang/String;
 	public final fun component8 ()Ljava/lang/String;
 	public final fun component9 ()I
-	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZLjava/lang/Integer;Ljava/lang/String;Ljava/lang/String;ILjava/lang/String;IIZLcom/mobilebytelabs/paycraft/config/PriceDto;Ljava/lang/Integer;Ljava/lang/String;Lcom/mobilebytelabs/paycraft/config/StoreBinding;)Lcom/mobilebytelabs/paycraft/config/ProductDto;
-	public static synthetic fun copy$default (Lcom/mobilebytelabs/paycraft/config/ProductDto;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZLjava/lang/Integer;Ljava/lang/String;Ljava/lang/String;ILjava/lang/String;IIZLcom/mobilebytelabs/paycraft/config/PriceDto;Ljava/lang/Integer;Ljava/lang/String;Lcom/mobilebytelabs/paycraft/config/StoreBinding;ILjava/lang/Object;)Lcom/mobilebytelabs/paycraft/config/ProductDto;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZLjava/lang/Integer;Ljava/lang/String;Ljava/lang/String;ILjava/lang/String;IIZLcom/mobilebytelabs/paycraft/config/PriceDto;Ljava/lang/Integer;Ljava/lang/String;Lcom/mobilebytelabs/paycraft/config/StoreBinding;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/lang/Boolean;)Lcom/mobilebytelabs/paycraft/config/ProductDto;
+	public static synthetic fun copy$default (Lcom/mobilebytelabs/paycraft/config/ProductDto;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZLjava/lang/Integer;Ljava/lang/String;Ljava/lang/String;ILjava/lang/String;IIZLcom/mobilebytelabs/paycraft/config/PriceDto;Ljava/lang/Integer;Ljava/lang/String;Lcom/mobilebytelabs/paycraft/config/StoreBinding;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/lang/Boolean;ILjava/lang/Object;)Lcom/mobilebytelabs/paycraft/config/ProductDto;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getActive ()Z
 	public final fun getAttachesToProductId ()Ljava/lang/String;
@@ -1109,9 +1125,14 @@ public final class com/mobilebytelabs/paycraft/config/ProductDto {
 	public final fun getGrantQuantity ()I
 	public final fun getId ()Ljava/lang/String;
 	public final fun getInterval ()Ljava/lang/String;
+	public final fun getLiveStripeIdsVerified ()Ljava/lang/Boolean;
+	public final fun getRazorpayPlanIdsByCurrency ()Ljava/util/Map;
+	public final fun getRazorpayPlanIdsByCurrencyTest ()Ljava/util/Map;
 	public final fun getResolvedPrice ()Lcom/mobilebytelabs/paycraft/config/PriceDto;
 	public final fun getSku ()Ljava/lang/String;
 	public final fun getStoreBinding ()Lcom/mobilebytelabs/paycraft/config/StoreBinding;
+	public final fun getStripePriceIdsByCurrency ()Ljava/util/Map;
+	public final fun getStripePriceIdsByCurrencyTest ()Ljava/util/Map;
 	public final fun getTrialDurationDays ()Ljava/lang/Integer;
 	public final fun getTrialEnabled ()Z
 	public final fun getType ()Ljava/lang/String;
@@ -1909,6 +1930,23 @@ public final class com/mobilebytelabs/paycraft/model/BillingPlan {
 public abstract interface class com/mobilebytelabs/paycraft/model/BillingState {
 }
 
+public final class com/mobilebytelabs/paycraft/model/BillingState$BillingIssue : com/mobilebytelabs/paycraft/model/BillingState {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Lcom/mobilebytelabs/paycraft/model/BillingState$BillingIssue;
+	public static synthetic fun copy$default (Lcom/mobilebytelabs/paycraft/model/BillingState$BillingIssue;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lcom/mobilebytelabs/paycraft/model/BillingState$BillingIssue;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getPlan ()Ljava/lang/String;
+	public final fun getProvider ()Ljava/lang/String;
+	public final fun getResolveBy ()Ljava/lang/String;
+	public final fun getUpdateUrl ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/mobilebytelabs/paycraft/model/BillingState$DeviceConflict : com/mobilebytelabs/paycraft/model/BillingState {
 	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;I)V
 	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;IILkotlin/jvm/internal/DefaultConstructorMarker;)V
@@ -2203,6 +2241,55 @@ public final class com/mobilebytelabs/paycraft/model/ProductPricingKt {
 	public static final fun sessionDisplayPriceFormatted (Lcom/mobilebytelabs/paycraft/model/Product;)Ljava/lang/String;
 }
 
+public abstract interface class com/mobilebytelabs/paycraft/model/SubscriptionActionResult {
+}
+
+public final class com/mobilebytelabs/paycraft/model/SubscriptionActionResult$Done : com/mobilebytelabs/paycraft/model/SubscriptionActionResult {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;)Lcom/mobilebytelabs/paycraft/model/SubscriptionActionResult$Done;
+	public static synthetic fun copy$default (Lcom/mobilebytelabs/paycraft/model/SubscriptionActionResult$Done;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lcom/mobilebytelabs/paycraft/model/SubscriptionActionResult$Done;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getEffective ()Ljava/lang/String;
+	public final fun getPlan ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/mobilebytelabs/paycraft/model/SubscriptionActionResult$Failed : com/mobilebytelabs/paycraft/model/SubscriptionActionResult {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;)Lcom/mobilebytelabs/paycraft/model/SubscriptionActionResult$Failed;
+	public static synthetic fun copy$default (Lcom/mobilebytelabs/paycraft/model/SubscriptionActionResult$Failed;Ljava/lang/String;ILjava/lang/Object;)Lcom/mobilebytelabs/paycraft/model/SubscriptionActionResult$Failed;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getError ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/mobilebytelabs/paycraft/model/SubscriptionActionResult$IdentityNotVerified : com/mobilebytelabs/paycraft/model/SubscriptionActionResult {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;)Lcom/mobilebytelabs/paycraft/model/SubscriptionActionResult$IdentityNotVerified;
+	public static synthetic fun copy$default (Lcom/mobilebytelabs/paycraft/model/SubscriptionActionResult$IdentityNotVerified;Ljava/lang/String;ILjava/lang/Object;)Lcom/mobilebytelabs/paycraft/model/SubscriptionActionResult$IdentityNotVerified;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getManageUrl ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/mobilebytelabs/paycraft/model/SubscriptionActionResult$ManageInStore : com/mobilebytelabs/paycraft/model/SubscriptionActionResult {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;)Lcom/mobilebytelabs/paycraft/model/SubscriptionActionResult$ManageInStore;
+	public static synthetic fun copy$default (Lcom/mobilebytelabs/paycraft/model/SubscriptionActionResult$ManageInStore;Ljava/lang/String;ILjava/lang/Object;)Lcom/mobilebytelabs/paycraft/model/SubscriptionActionResult$ManageInStore;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getManageUrl ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public abstract interface class com/mobilebytelabs/paycraft/model/SubscriptionState {
 	public abstract fun getBillingIssue ()Z
 	public abstract fun isActive ()Z
@@ -2373,12 +2460,53 @@ public final class com/mobilebytelabs/paycraft/network/ActiveDevice {
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/mobilebytelabs/paycraft/network/BillingIssueDto {
+	public static final field Companion Lcom/mobilebytelabs/paycraft/network/BillingIssueDto$Companion;
+	public fun <init> ()V
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Integer;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Integer;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun component5 ()Ljava/lang/String;
+	public final fun component6 ()Ljava/lang/Integer;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Integer;)Lcom/mobilebytelabs/paycraft/network/BillingIssueDto;
+	public static synthetic fun copy$default (Lcom/mobilebytelabs/paycraft/network/BillingIssueDto;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Integer;ILjava/lang/Object;)Lcom/mobilebytelabs/paycraft/network/BillingIssueDto;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getFailureCount ()Ljava/lang/Integer;
+	public final fun getFirstFailedAt ()Ljava/lang/String;
+	public final fun getHostedInvoiceUrl ()Ljava/lang/String;
+	public final fun getPlan ()Ljava/lang/String;
+	public final fun getProvider ()Ljava/lang/String;
+	public final fun getResolveBy ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final synthetic class com/mobilebytelabs/paycraft/network/BillingIssueDto$$serializer : kotlinx/serialization/internal/GeneratedSerializer {
+	public static final field INSTANCE Lcom/mobilebytelabs/paycraft/network/BillingIssueDto$$serializer;
+	public final fun childSerializers ()[Lkotlinx/serialization/KSerializer;
+	public final fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Lcom/mobilebytelabs/paycraft/network/BillingIssueDto;
+	public synthetic fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;
+	public final fun getDescriptor ()Lkotlinx/serialization/descriptors/SerialDescriptor;
+	public final fun serialize (Lkotlinx/serialization/encoding/Encoder;Lcom/mobilebytelabs/paycraft/network/BillingIssueDto;)V
+	public synthetic fun serialize (Lkotlinx/serialization/encoding/Encoder;Ljava/lang/Object;)V
+	public fun typeParametersSerializers ()[Lkotlinx/serialization/KSerializer;
+}
+
+public final class com/mobilebytelabs/paycraft/network/BillingIssueDto$Companion {
+	public final fun serializer ()Lkotlinx/serialization/KSerializer;
+}
+
 public final class com/mobilebytelabs/paycraft/network/CheckoutInitiateClient {
 	public fun <init> (Lio/ktor/client/HttpClient;Lcom/mobilebytelabs/paycraft/PayCraftBackend;)V
-	public final fun initiate (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun initiate$default (Lcom/mobilebytelabs/paycraft/network/CheckoutInitiateClient;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public final fun initiateWithOffer (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun initiateWithOffer$default (Lcom/mobilebytelabs/paycraft/network/CheckoutInitiateClient;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun initiate (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun initiate$default (Lcom/mobilebytelabs/paycraft/network/CheckoutInitiateClient;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun initiateWithOffer (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final synthetic fun initiateWithOffer (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun initiateWithOffer$default (Lcom/mobilebytelabs/paycraft/network/CheckoutInitiateClient;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static synthetic fun initiateWithOffer$default (Lcom/mobilebytelabs/paycraft/network/CheckoutInitiateClient;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
 public abstract class com/mobilebytelabs/paycraft/network/CheckoutInitiateClient$Result {
@@ -2513,8 +2641,11 @@ public final class com/mobilebytelabs/paycraft/network/MockPayCraftService : com
 	public fun activeDevices (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun balanceOf (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun cancelSubscription (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun cancelSubscription (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun changePlan (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun checkPremiumWithDevice (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun earnBalance (Ljava/lang/String;Ljava/lang/String;ILjava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun getBillingIssue (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun getEntitlements (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun getSubscription (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun hasActiveSubscription (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -2547,8 +2678,11 @@ public abstract interface class com/mobilebytelabs/paycraft/network/PayCraftServ
 	public fun activeDevices (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun balanceOf (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun cancelSubscription (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun cancelSubscription (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun changePlan (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun checkPremiumWithDevice (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun earnBalance (Ljava/lang/String;Ljava/lang/String;ILjava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun getBillingIssue (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun getEntitlements (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun getSubscription (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun hasActiveSubscription (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -2575,7 +2709,10 @@ public final class com/mobilebytelabs/paycraft/network/PayCraftService$DefaultIm
 	public static fun activeDevices (Lcom/mobilebytelabs/paycraft/network/PayCraftService;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun balanceOf (Lcom/mobilebytelabs/paycraft/network/PayCraftService;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun cancelSubscription (Lcom/mobilebytelabs/paycraft/network/PayCraftService;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static fun cancelSubscription (Lcom/mobilebytelabs/paycraft/network/PayCraftService;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static fun changePlan (Lcom/mobilebytelabs/paycraft/network/PayCraftService;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun earnBalance (Lcom/mobilebytelabs/paycraft/network/PayCraftService;Ljava/lang/String;Ljava/lang/String;ILjava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static fun getBillingIssue (Lcom/mobilebytelabs/paycraft/network/PayCraftService;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun getEntitlements (Lcom/mobilebytelabs/paycraft/network/PayCraftService;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun hasActiveSubscription (Lcom/mobilebytelabs/paycraft/network/PayCraftService;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun owns (Lcom/mobilebytelabs/paycraft/network/PayCraftService;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -2597,8 +2734,11 @@ public final class com/mobilebytelabs/paycraft/network/PayCraftServiceImpl : com
 	public fun activeDevices (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun balanceOf (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun cancelSubscription (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun cancelSubscription (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun changePlan (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun checkPremiumWithDevice (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun earnBalance (Ljava/lang/String;Ljava/lang/String;ILjava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun getBillingIssue (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun getEntitlements (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun getSubscription (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun hasActiveSubscription (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -3124,6 +3264,8 @@ public final class com/mobilebytelabs/paycraft/repository/FakePayCraftRepository
 	public synthetic fun <init> (ZLcom/mobilebytelabs/paycraft/model/BillingState;Lcom/mobilebytelabs/paycraft/model/SubscriptionStatus;ZLcom/mobilebytelabs/paycraft/model/EntitlementSummary;Ljava/util/List;Ljava/util/Map;Ljava/util/Set;Lcom/mobilebytelabs/paycraft/model/Entitlement;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun activeDevices (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun applyCoupon (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun cancelSubscription (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun changePlan (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun checkTrialEligibility (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun checkout (Lcom/mobilebytelabs/paycraft/model/BillingPlan;Ljava/lang/String;)V
 	public fun confirmDeviceTransfer (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -3134,6 +3276,10 @@ public final class com/mobilebytelabs/paycraft/repository/FakePayCraftRepository
 	public final fun getApplyCouponCalls ()Ljava/util/List;
 	public fun getBalances ()Lkotlinx/coroutines/flow/StateFlow;
 	public fun getBillingState ()Lkotlinx/coroutines/flow/StateFlow;
+	public final fun getCancelCalls ()I
+	public final fun getCancelResult ()Lcom/mobilebytelabs/paycraft/model/SubscriptionActionResult;
+	public final fun getChangeCalls ()Ljava/util/List;
+	public final fun getChangeResult ()Lcom/mobilebytelabs/paycraft/model/SubscriptionActionResult;
 	public final fun getCheckoutCalls ()Ljava/util/List;
 	public final fun getConfirmDeviceTransferCalls ()I
 	public final fun getCouponResult ()Lcom/mobilebytelabs/paycraft/network/CouponClient$Result;
@@ -3141,6 +3287,8 @@ public final class com/mobilebytelabs/paycraft/repository/FakePayCraftRepository
 	public final fun getDismissPaywallCalls ()I
 	public final fun getEarnCalls ()Ljava/util/List;
 	public fun getEntitlement ()Lkotlinx/coroutines/flow/StateFlow;
+	public fun getIdentityNotVerified ()Lkotlinx/coroutines/flow/StateFlow;
+	public final fun getIdentityNotVerifiedFlow ()Lkotlinx/coroutines/flow/MutableStateFlow;
 	public final fun getLogInCalls ()Ljava/util/List;
 	public final fun getLogOutCalls ()I
 	public final fun getLoginWithOAuthCalls ()Ljava/util/List;
@@ -3183,6 +3331,8 @@ public final class com/mobilebytelabs/paycraft/repository/FakePayCraftRepository
 	public fun setAppliedCoupon (Ljava/lang/String;Lcom/mobilebytelabs/paycraft/config/CouponDto;)V
 	public final fun setBalance (Ljava/lang/String;I)V
 	public final fun setBillingState (Lcom/mobilebytelabs/paycraft/model/BillingState;)V
+	public final fun setCancelResult (Lcom/mobilebytelabs/paycraft/model/SubscriptionActionResult;)V
+	public final fun setChangeResult (Lcom/mobilebytelabs/paycraft/model/SubscriptionActionResult;)V
 	public final fun setConfirmDeviceTransferCalls (I)V
 	public final fun setCouponResult (Lcom/mobilebytelabs/paycraft/network/CouponClient$Result;)V
 	public final fun setDailyEarnCap (Ljava/lang/Integer;)V
@@ -3221,6 +3371,10 @@ public abstract interface class com/mobilebytelabs/paycraft/repository/PayCraftA
 public abstract interface class com/mobilebytelabs/paycraft/repository/PayCraftRepository {
 	public fun activeDevices (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun applyCoupon (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun cancelSubscription (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun cancelSubscription$default (Lcom/mobilebytelabs/paycraft/repository/PayCraftRepository;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public fun changePlan (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun changePlan$default (Lcom/mobilebytelabs/paycraft/repository/PayCraftRepository;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public abstract fun checkTrialEligibility (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun checkout (Lcom/mobilebytelabs/paycraft/model/BillingPlan;Ljava/lang/String;)V
 	public static synthetic fun checkout$default (Lcom/mobilebytelabs/paycraft/repository/PayCraftRepository;Lcom/mobilebytelabs/paycraft/model/BillingPlan;Ljava/lang/String;ILjava/lang/Object;)V
@@ -3231,6 +3385,7 @@ public abstract interface class com/mobilebytelabs/paycraft/repository/PayCraftR
 	public abstract fun getBalances ()Lkotlinx/coroutines/flow/StateFlow;
 	public abstract fun getBillingState ()Lkotlinx/coroutines/flow/StateFlow;
 	public abstract fun getEntitlement ()Lkotlinx/coroutines/flow/StateFlow;
+	public fun getIdentityNotVerified ()Lkotlinx/coroutines/flow/StateFlow;
 	public abstract fun getOwnedSkus ()Lkotlinx/coroutines/flow/StateFlow;
 	public abstract fun getPaywallPresentation ()Lkotlinx/coroutines/flow/StateFlow;
 	public abstract fun getPlans ()Lkotlinx/coroutines/flow/StateFlow;
@@ -3264,8 +3419,13 @@ public abstract interface class com/mobilebytelabs/paycraft/repository/PayCraftR
 
 public final class com/mobilebytelabs/paycraft/repository/PayCraftRepository$DefaultImpls {
 	public static fun activeDevices (Lcom/mobilebytelabs/paycraft/repository/PayCraftRepository;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static fun cancelSubscription (Lcom/mobilebytelabs/paycraft/repository/PayCraftRepository;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun cancelSubscription$default (Lcom/mobilebytelabs/paycraft/repository/PayCraftRepository;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static fun changePlan (Lcom/mobilebytelabs/paycraft/repository/PayCraftRepository;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun changePlan$default (Lcom/mobilebytelabs/paycraft/repository/PayCraftRepository;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public static synthetic fun checkout$default (Lcom/mobilebytelabs/paycraft/repository/PayCraftRepository;Lcom/mobilebytelabs/paycraft/model/BillingPlan;Ljava/lang/String;ILjava/lang/Object;)V
 	public static fun confirmDeviceTransfer (Lcom/mobilebytelabs/paycraft/repository/PayCraftRepository;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static fun getIdentityNotVerified (Lcom/mobilebytelabs/paycraft/repository/PayCraftRepository;)Lkotlinx/coroutines/flow/StateFlow;
 	public static synthetic fun manageSubscription$default (Lcom/mobilebytelabs/paycraft/repository/PayCraftRepository;Ljava/lang/String;ILjava/lang/Object;)V
 	public static synthetic fun manageSubscriptionUrl$default (Lcom/mobilebytelabs/paycraft/repository/PayCraftRepository;Ljava/lang/String;ILjava/lang/Object;)Ljava/lang/String;
 	public static synthetic fun presentPaywallIfNeeded$default (Lcom/mobilebytelabs/paycraft/repository/PayCraftRepository;Ljava/lang/String;ILjava/lang/Object;)V
@@ -3294,10 +3454,11 @@ public final class com/mobilebytelabs/paycraft/winback/AppStorePromotionalOffer 
 
 public final class com/mobilebytelabs/paycraft/winback/ExitSurveyConfig {
 	public fun <init> ()V
-	public fun <init> (ZLjava/lang/String;Ljava/util/List;I)V
-	public synthetic fun <init> (ZLjava/lang/String;Ljava/util/List;IILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (ZLjava/lang/String;Ljava/util/List;ILcom/mobilebytelabs/paycraft/winback/ExitSurveyConfig$Offer;)V
+	public synthetic fun <init> (ZLjava/lang/String;Ljava/util/List;ILcom/mobilebytelabs/paycraft/winback/ExitSurveyConfig$Offer;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getCapDays ()I
 	public final fun getEnabled ()Z
+	public final fun getExitOffer ()Lcom/mobilebytelabs/paycraft/winback/ExitSurveyConfig$Offer;
 	public final fun getReasons ()Ljava/util/List;
 	public final fun getTitle ()Ljava/lang/String;
 }

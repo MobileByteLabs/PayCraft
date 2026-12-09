@@ -23,6 +23,7 @@ external interface PayCraftWebApi {
     fun claimOffer(offerId: String): Boolean
     fun activeOffer(): WebOfferView?
     fun deviceCall(fn: String, sku: String, idempotencyKey: String?): Promise<String>
+    fun devicePost(fn: String, plan: String?): Promise<String>
 
     /** Re-reads this buyer's entitlement from PayCraft (checkout's return: has the payment landed yet?). */
     fun premium(): Promise<WebPremiumView>
@@ -83,3 +84,22 @@ external interface WebOfferView {
     val durationInMonths: Int?
     val expiresAt: String
 }
+
+/**
+ * Cancels the signed-in buyer's subscription at the end of the paid period (Stripe/Razorpay). Resolves with the
+ * ISO date the plan ends, or "" when the provider gave none. Rejects with `identity_not_verified` when this
+ * device's sign-in is not verified (send the buyer to sign in, or to [PayCraftWebApi]'s manage page), and
+ * `sign_in_required` when nobody is signed in.
+ */
+@JsExport
+fun cancelSubscription(pc: PayCraftWebApi): Promise<String> =
+    pc.devicePost("subscription-cancel", null).then { (JSON.parse<dynamic>(it).ends_at as? String) ?: "" }
+
+/**
+ * Moves the signed-in buyer to [sku] on the same subscription. Resolves with when it takes effect: "now", or an ISO
+ * date (Razorpay switches at the end of the cycle). Rejects like [cancelSubscription], plus `http_501` for store
+ * subscriptions (changed in the store's own UI).
+ */
+@JsExport
+fun changePlan(pc: PayCraftWebApi, sku: String): Promise<String> =
+    pc.devicePost("subscription-change", sku).then { (JSON.parse<dynamic>(it).effective as? String) ?: "now" }

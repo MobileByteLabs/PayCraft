@@ -18,6 +18,7 @@ import com.mobilebytelabs.paycraft.model.Entitlement
 import com.mobilebytelabs.paycraft.model.EntitlementSummary
 import com.mobilebytelabs.paycraft.model.EntitlementTier
 import com.mobilebytelabs.paycraft.model.OAuthProvider
+import com.mobilebytelabs.paycraft.model.SubscriptionActionResult
 import com.mobilebytelabs.paycraft.model.SubscriptionState
 import com.mobilebytelabs.paycraft.model.SubscriptionStatus
 import com.mobilebytelabs.paycraft.network.CouponClient
@@ -133,6 +134,29 @@ class FakePayCraftRepository(
     /** The URL a test wants [manageSubscriptionUrl] to report. Null models "nowhere to send them". */
     var manageSubscriptionUrlResult: String? = null
     override fun manageSubscriptionUrl(email: String?): String? = manageSubscriptionUrlResult
+
+    /** What [cancelSubscription] answers; every call is recorded in [cancelCalls]. */
+    var cancelResult: SubscriptionActionResult = SubscriptionActionResult.Done(plan = null, effective = null)
+    var cancelCalls: Int = 0
+        private set
+
+    override suspend fun cancelSubscription(email: String?): SubscriptionActionResult {
+        cancelCalls++
+        return cancelResult
+    }
+
+    /** What [changePlan] answers; every requested sku is recorded in [changeCalls]. */
+    var changeResult: SubscriptionActionResult = SubscriptionActionResult.Done(plan = null, effective = "now")
+    val changeCalls: MutableList<String> = mutableListOf()
+
+    override suspend fun changePlan(sku: String, email: String?): SubscriptionActionResult {
+        changeCalls += sku
+        return changeResult
+    }
+
+    /** Flip to model a server `identity_not_verified` answer (the plan section then shows "Sign in to manage"). */
+    val identityNotVerifiedFlow = MutableStateFlow(false)
+    override val identityNotVerified: StateFlow<Boolean> get() = identityNotVerifiedFlow
 
     /** Ad-free is a SEPARATE grant from premium (AC-12), so a test must be able to set it alone. */
     val adFreeFlow = MutableStateFlow(false)

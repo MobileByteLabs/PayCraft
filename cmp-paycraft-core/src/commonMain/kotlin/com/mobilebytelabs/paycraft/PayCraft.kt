@@ -43,9 +43,11 @@ import com.mobilebytelabs.paycraft.debug.PayCraftLogger
 import com.mobilebytelabs.paycraft.debug.payCraftScope
 import com.mobilebytelabs.paycraft.model.BillingBenefit
 import com.mobilebytelabs.paycraft.model.BillingPlan
+import com.mobilebytelabs.paycraft.model.SubscriptionActionResult
 import com.mobilebytelabs.paycraft.network.CheckoutInitiateClient
 import com.mobilebytelabs.paycraft.network.CouponClient
 import com.mobilebytelabs.paycraft.network.PayCraftRealtime
+import com.mobilebytelabs.paycraft.network.PayCraftService
 import com.mobilebytelabs.paycraft.notify.NudgeConfig
 import com.mobilebytelabs.paycraft.notify.ResumeNudgeEligibility
 import com.mobilebytelabs.paycraft.notify.ResumeNudgeIds
@@ -81,7 +83,9 @@ import io.ktor.serialization.kotlinx.json.json
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -632,6 +636,9 @@ object PayCraft {
     /** Test/live duality of this PayCraft instance. */
     enum class Mode { Test, Live, Unknown }
 
+    /** [mode] as the `x-paycraft-mode` header spells it. */
+    internal fun modeWire(): String = if (mode == Mode.Test) "test" else "live"
+
     /** Long-lived scope for the SDK's background work — currently just the cloud SuiteConfig fetch. */
     private val applicationScope = payCraftScope()
     private var configFetchJob: Job? = null
@@ -737,6 +744,7 @@ object PayCraft {
             auth = auth,
             register = { email ->
                 billing.onVerifiedSignIn(email)
+                markIdentityVerified()
                 DeviceTokenStore.getToken()
             },
             verify = { access, device ->
@@ -1146,6 +1154,8 @@ object PayCraft {
                     "loadConfig",
                     "cloud fetch HTTP ${response.status.value} — falling back through the resilience chain",
                 )
+                // A superseded (cancelled) refresh must not publish over the one that replaced it.
+                currentCoroutineContext().ensureActive()
                 fallBackThroughChain(
                     ConfigResult.Failed.Reason.HTTP_ERROR,
                     "HTTP ${response.status.value}",
@@ -1168,6 +1178,7 @@ object PayCraft {
                 configLocale = cfg.locale,
                 serverGeo = cfg.geoCountry,
             )
+            currentCoroutineContext().ensureActive()
             applySuiteConfig(cfg)
             _configResultFlow.value = ConfigResult.Fresh(cfg)
             // Persist for the NEXT cold start. Without this the "warm cache skips the skeleton"
@@ -1293,6 +1304,9 @@ object PayCraft {
      * have left the branch untested while looking green.
      */
     internal fun resetConfigStateForTesting() {
+        // A previous test's fetch may still be running; left alive it publishes ITS result over this reset.
+        configFetchJob?.cancel()
+        configFetchJob = null
         _suiteConfigFlow.value = null
         _configResultFlow.value = ConfigResult.Loading
         memoizedConfigCache = null
@@ -1933,6 +1947,61 @@ object PayCraft {
      * previously the only way to find out was to call it and watch nothing happen.
      */
     fun manageSubscriptionUrl(email: String? = null): String? = resolveManageUrl(email)
+
+    private val _identityNotVerified = MutableStateFlow(false)
+
+    /**
+     * True after the server answered `identity_not_verified` to [cancelSubscription] / [changePlan] — this device is
+     * not signed in as the subscriber while the app enforces identity. Cleared by a verified sign-in. The plan
+     * section shows "Sign in to manage" while it is true.
+     */
+    val identityNotVerified: StateFlow<Boolean> = _identityNotVerified.asStateFlow()
+
+    /** A verified sign-in (Google / Apple claim or the app's own session) proved this device's identity. */
+    internal fun markIdentityVerified() {
+        _identityNotVerified.value = false
+    }
+
+    /**
+     * Cancels this device's Stripe / Razorpay subscription at period end through `subscription-cancel`. Never
+     * throws. [SubscriptionActionResult.IdentityNotVerified] and [SubscriptionActionResult.ManageInStore] carry the
+     * provider / store page ([manageSubscriptionUrl]) to fall back to; [email] names the customer at the provider.
+     */
+    suspend fun cancelSubscription(email: String? = null): SubscriptionActionResult =
+        subscriptionAction(email) { service, token -> service.cancelSubscription(token) }
+
+    /** Moves this device's subscription to [sku] through `subscription-change` (Stripe now, Razorpay at cycle end). */
+    suspend fun changePlan(sku: String, email: String? = null): SubscriptionActionResult =
+        subscriptionAction(email) { service, token -> service.changePlan(token, sku) }
+
+    private suspend fun subscriptionAction(
+        email: String?,
+        call: suspend (PayCraftService, String) -> SubscriptionActionResult,
+    ): SubscriptionActionResult {
+        val service = KoinPlatform.getKoinOrNull()?.getOrNull<PayCraftService>()
+        val token = DeviceTokenStore.getToken()
+        val result = if (service == null || token == null) {
+            SubscriptionActionResult.ManageInStore(null)
+        } else {
+            call(service, token)
+        }
+        _identityNotVerified.value = result is SubscriptionActionResult.IdentityNotVerified
+        val manageEmail = email ?: runCatching { billingManager?.userEmail?.value }.getOrNull()
+        return when (result) {
+            is SubscriptionActionResult.IdentityNotVerified -> result.copy(
+                manageUrl = manageSubscriptionUrl(manageEmail),
+            )
+
+            is SubscriptionActionResult.ManageInStore -> result.copy(manageUrl = manageSubscriptionUrl(manageEmail))
+
+            is SubscriptionActionResult.Done -> result.also {
+                // Same forced refresh the foreground hook runs, so the card shows "Ends …" / the new plan.
+                runCatching { billingManager?.refreshStatus(force = true) }
+            }
+
+            is SubscriptionActionResult.Failed -> result
+        }
+    }
 
     private fun resolveManageUrl(email: String?): String? {
         val providerUrl = email?.let { runCatching { requireConfig().provider.getManageUrl(it) }.getOrNull() }

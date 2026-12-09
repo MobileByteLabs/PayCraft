@@ -2,6 +2,7 @@ package com.mobilebytelabs.paycraft.contract
 
 import com.mobilebytelabs.paycraft.CurrencyResolver
 import com.mobilebytelabs.paycraft.PayCraftInternalApi
+import com.mobilebytelabs.paycraft.PayCraftSdkVersion
 import com.mobilebytelabs.paycraft.analytics.PayCraftEvent
 import com.mobilebytelabs.paycraft.analytics.sentAppBuild
 import com.mobilebytelabs.paycraft.analytics.sentAppVersion
@@ -10,6 +11,7 @@ import com.mobilebytelabs.paycraft.config.AuthClientsDto
 import com.mobilebytelabs.paycraft.config.ProductDto
 import com.mobilebytelabs.paycraft.config.ProviderDto
 import com.mobilebytelabs.paycraft.config.SuiteConfig
+import com.mobilebytelabs.paycraft.model.SubscriptionActionResult
 import com.mobilebytelabs.paycraft.network.ActiveDevice
 import com.mobilebytelabs.paycraft.network.PremiumCheckResult
 import com.mobilebytelabs.paycraft.network.RegisterDeviceResult
@@ -71,22 +73,36 @@ object PayCraftContract {
     fun winbackUrl(base: String, apiKey: String): String =
         "$base/functions/v1/winback?apiKey=${encodeUrlComponent(apiKey)}"
 
+    /** In-app cancel at period end for the device token's subscription (`{token}`). */
+    fun subscriptionCancelUrl(base: String, apiKey: String): String =
+        "$base/functions/v1/subscription-cancel?apiKey=${encodeUrlComponent(apiKey)}"
+
+    /** In-app plan change for the device token's subscription (`{token, plan}`). */
+    fun subscriptionChangeUrl(base: String, apiKey: String): String =
+        "$base/functions/v1/subscription-change?apiKey=${encodeUrlComponent(apiKey)}"
+
     /** Paywall events ingest (GOAL D1) — the first-party funnel. */
     fun eventsUrl(base: String, apiKey: String): String =
         "$base/functions/v1/events?apiKey=${encodeUrlComponent(apiKey)}"
 
     // ── Headers ─────────────────────────────────────────────────────────────────────────────
 
+    /** Request header carrying [PayCraftSdkVersion.VALUE] on every edge-function and RPC call. */
+    const val SDK_HEADER = "x-paycraft-sdk"
+
     /**
      * Headers every PayCraft call carries: the backend's public anon key (twice — Supabase reads both),
-     * the caller platform (`/config` resolves per-platform provider order and store bindings from it)
-     * and the test/live mode (link selection only, never authorisation).
+     * the caller platform (`/config` resolves per-platform provider order and store bindings from it),
+     * the test/live mode (link selection only, never authorisation) and `x-paycraft-sdk` — the SDK version,
+     * stored once per device as `registered_devices.sdk_version`; reported to owners, never used to decide
+     * enforcement (paycraft-device-identity-hardening GOAL D2).
      */
     fun headers(anonKey: String, platform: String, mode: String, json: Boolean): Map<String, String> = buildMap {
         put("apikey", anonKey)
         put("Authorization", "Bearer $anonKey")
         put("x-paycraft-platform", platform)
         put("x-paycraft-mode", mode)
+        put(SDK_HEADER, PayCraftSdkVersion.VALUE)
         if (json) put("content-type", "application/json")
     }
 
@@ -233,6 +249,33 @@ object PayCraftContract {
         if (!freeText.isNullOrBlank()) put("freeText", freeText.take(500))
     }
 
+    /**
+     * An in-app cancel / change-plan answer: 403 (device not verified as the subscriber) → IdentityNotVerified,
+     * 501 (store-billed) → ManageInStore, 2xx → Done (`ends_at` for cancel, `effective` for change), else Failed
+     * with the server's error code. Shared so the web SDK maps the same answers the same way.
+     */
+    fun decodeSubscriptionAction(status: Int, raw: String): SubscriptionActionResult {
+        val o = runCatching { configJson.parseToJsonElement(raw).jsonObject }.getOrNull()
+        val error = o?.string("error")
+        return when {
+            status == HTTP_FORBIDDEN && error == "identity_not_verified" ->
+                SubscriptionActionResult.IdentityNotVerified(null)
+
+            status == HTTP_NOT_IMPLEMENTED -> SubscriptionActionResult.ManageInStore(null)
+
+            status in HTTP_OK_RANGE && o != null -> SubscriptionActionResult.Done(
+                plan = o.string("plan"),
+                effective = o.string("ends_at") ?: o.string("effective"),
+            )
+
+            else -> SubscriptionActionResult.Failed(error ?: "HTTP $status")
+        }
+    }
+
+    private const val HTTP_FORBIDDEN = 403
+    private const val HTTP_NOT_IMPLEMENTED = 501
+    private val HTTP_OK_RANGE = 200..299
+
     /** The `winback` answer; anything unreadable is [WinbackResult.None] (close the survey, never crash). */
     fun decodeWinback(raw: String, sku: String?): WinbackResult = decodeWinbackWith(raw, sku, ::appStoreLane)
 
@@ -347,6 +390,13 @@ object PayCraftContract {
     }
 
     // ── Purchase attempts (paycraft-attempt-observability D4 / D5) ──────────────────────────────────────────
+
+    /**
+     * Optional `checkout-initiate` body field: the stored device token. Under `identity_enforcement=enforce` the
+     * server honours a win-back offer only when this device is verified for the checkout email (else 409
+     * `offer_not_usable`, retried at full price). Appended by the app SDK, outside the shared body builder.
+     */
+    const val DEVICE_TOKEN_FIELD = "deviceToken"
 
     /**
      * `checkout-initiate` body — the per-customer checkout lane, from the app ([com.mobilebytelabs.paycraft.network.

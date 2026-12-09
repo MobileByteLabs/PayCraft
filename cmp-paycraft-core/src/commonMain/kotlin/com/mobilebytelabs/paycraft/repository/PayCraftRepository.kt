@@ -17,10 +17,13 @@ import com.mobilebytelabs.paycraft.model.BillingState
 import com.mobilebytelabs.paycraft.model.Entitlement
 import com.mobilebytelabs.paycraft.model.EntitlementSummary
 import com.mobilebytelabs.paycraft.model.OAuthProvider
+import com.mobilebytelabs.paycraft.model.SubscriptionActionResult
 import com.mobilebytelabs.paycraft.model.SubscriptionStatus
 import com.mobilebytelabs.paycraft.network.CouponClient
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * The ONE data surface a consumer app needs from PayCraft.
@@ -178,6 +181,25 @@ interface PayCraftRepository {
      */
     fun manageSubscriptionUrl(email: String? = null): String?
 
+    /**
+     * Cancel this user's Stripe / Razorpay subscription at period end, in the app. Never throws:
+     * [SubscriptionActionResult.IdentityNotVerified] (this device is not signed in as the subscriber while the app
+     * enforces identity) and [SubscriptionActionResult.ManageInStore] (store-billed) carry the page to open instead.
+     * Defaults to ManageInStore so a host's own fake keeps compiling.
+     */
+    suspend fun cancelSubscription(email: String? = null): SubscriptionActionResult =
+        SubscriptionActionResult.ManageInStore(manageSubscriptionUrl(email))
+
+    /** Move this user's subscription to [sku] (Stripe now, Razorpay at cycle end). Results as [cancelSubscription]. */
+    suspend fun changePlan(sku: String, email: String? = null): SubscriptionActionResult =
+        SubscriptionActionResult.ManageInStore(manageSubscriptionUrl(email))
+
+    /**
+     * True after a cancel / change was refused with `identity_not_verified`; cleared by a verified sign-in. Render
+     * "Sign in to manage" instead of the cancel / change actions while it is true.
+     */
+    val identityNotVerified: StateFlow<Boolean> get() = NEVER_IDENTITY_LOCKED
+
     /** Re-read entitlement. `force = true` bypasses the cache — use on foreground and post-purchase. */
     fun refresh(force: Boolean = false)
 
@@ -331,3 +353,5 @@ interface PayCraftRepository {
      */
     suspend fun revokeCurrentDevice()
 }
+
+private val NEVER_IDENTITY_LOCKED: StateFlow<Boolean> = MutableStateFlow(false).asStateFlow()

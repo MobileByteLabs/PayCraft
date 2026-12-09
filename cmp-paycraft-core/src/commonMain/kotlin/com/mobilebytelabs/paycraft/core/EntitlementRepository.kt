@@ -3,9 +3,11 @@ package com.mobilebytelabs.paycraft.core
 import com.mobilebytelabs.paycraft.billing.NativeBillingClient
 import com.mobilebytelabs.paycraft.debug.PayCraftLogger
 import com.mobilebytelabs.paycraft.model.Entitlement
+import com.mobilebytelabs.paycraft.model.SubscriptionActionResult
 import com.mobilebytelabs.paycraft.network.PayCraftService
 import com.mobilebytelabs.paycraft.persistence.EntitlementCache
 import com.mobilebytelabs.paycraft.persistence.EntitlementKey
+import com.mobilebytelabs.paycraft.platform.DeviceTokenStore
 import kotlinx.coroutines.flow.Flow
 import org.mobilenativefoundation.store.store5.StoreReadRequest
 import org.mobilenativefoundation.store.store5.StoreReadResponse
@@ -80,7 +82,8 @@ class EntitlementRepository(
      * Per-provider cancel/manage dispatch (AC6):
      *  - native store (`app_store`/`play`) → deep-link the store subscription centre via
      *    [NativeBillingClient.manageSubscription] (programmatic cancel is forbidden by the stores);
-     *  - PSP (`stripe`/`razorpay`/…) → [PayCraftService.cancelSubscription] API cancel.
+     *  - PSP (`stripe`/`razorpay`/…) → [PayCraftService.cancelSubscription] with this device's token — the
+     *    `subscription-cancel` edge function, which requires a verified device (migration 235).
      *
      * @return true when the cancel/manage action was dispatched successfully.
      */
@@ -90,15 +93,15 @@ class EntitlementRepository(
             true
         } else {
             // false, not a throw: this is a host UI action, and the contract above is "true when dispatched".
-            val subscriptionId = entitlement.subscriptionId
-            if (subscriptionId == null) {
+            val token = DeviceTokenStore.getToken()
+            if (token == null) {
                 PayCraftLogger.onError(
                     "manageSubscription",
-                    "PSP cancel for provider=${entitlement.provider} has no subscriptionId",
+                    "PSP cancel for provider=${entitlement.provider}: this device is not registered",
                 )
                 false
             } else {
-                service.cancelSubscription(entitlement.provider, subscriptionId)
+                service.cancelSubscription(token) is SubscriptionActionResult.Done
             }
         }
 

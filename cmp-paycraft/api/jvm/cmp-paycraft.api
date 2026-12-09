@@ -100,11 +100,22 @@ public final class com/mobilebytelabs/paycraft/generated/resources/String0_commo
 	public static final fun getPaycraft_benefit_hd_downloads (Lcom/mobilebytelabs/paycraft/generated/resources/Res$string;)Lorg/jetbrains/compose/resources/StringResource;
 	public static final fun getPaycraft_benefit_priority_support (Lcom/mobilebytelabs/paycraft/generated/resources/Res$string;)Lorg/jetbrains/compose/resources/StringResource;
 	public static final fun getPaycraft_benefit_unlock_all (Lcom/mobilebytelabs/paycraft/generated/resources/Res$string;)Lorg/jetbrains/compose/resources/StringResource;
+	public static final fun getPaycraft_billing_issue_body (Lcom/mobilebytelabs/paycraft/generated/resources/Res$string;)Lorg/jetbrains/compose/resources/StringResource;
+	public static final fun getPaycraft_billing_issue_body_generic (Lcom/mobilebytelabs/paycraft/generated/resources/Res$string;)Lorg/jetbrains/compose/resources/StringResource;
+	public static final fun getPaycraft_billing_issue_cta (Lcom/mobilebytelabs/paycraft/generated/resources/Res$string;)Lorg/jetbrains/compose/resources/StringResource;
+	public static final fun getPaycraft_billing_issue_deadline (Lcom/mobilebytelabs/paycraft/generated/resources/Res$string;)Lorg/jetbrains/compose/resources/StringResource;
+	public static final fun getPaycraft_billing_issue_reassurance (Lcom/mobilebytelabs/paycraft/generated/resources/Res$string;)Lorg/jetbrains/compose/resources/StringResource;
+	public static final fun getPaycraft_billing_issue_title (Lcom/mobilebytelabs/paycraft/generated/resources/Res$string;)Lorg/jetbrains/compose/resources/StringResource;
 	public static final fun getPaycraft_builtin_disclaimer (Lcom/mobilebytelabs/paycraft/generated/resources/Res$string;)Lorg/jetbrains/compose/resources/StringResource;
 	public static final fun getPaycraft_builtin_priced_label (Lcom/mobilebytelabs/paycraft/generated/resources/Res$string;)Lorg/jetbrains/compose/resources/StringResource;
 	public static final fun getPaycraft_builtin_reload (Lcom/mobilebytelabs/paycraft/generated/resources/Res$string;)Lorg/jetbrains/compose/resources/StringResource;
 	public static final fun getPaycraft_builtin_title (Lcom/mobilebytelabs/paycraft/generated/resources/Res$string;)Lorg/jetbrains/compose/resources/StringResource;
 	public static final fun getPaycraft_builtin_trial_label (Lcom/mobilebytelabs/paycraft/generated/resources/Res$string;)Lorg/jetbrains/compose/resources/StringResource;
+	public static final fun getPaycraft_checkout_email_body (Lcom/mobilebytelabs/paycraft/generated/resources/Res$string;)Lorg/jetbrains/compose/resources/StringResource;
+	public static final fun getPaycraft_checkout_email_cancel (Lcom/mobilebytelabs/paycraft/generated/resources/Res$string;)Lorg/jetbrains/compose/resources/StringResource;
+	public static final fun getPaycraft_checkout_email_hint (Lcom/mobilebytelabs/paycraft/generated/resources/Res$string;)Lorg/jetbrains/compose/resources/StringResource;
+	public static final fun getPaycraft_checkout_email_invalid (Lcom/mobilebytelabs/paycraft/generated/resources/Res$string;)Lorg/jetbrains/compose/resources/StringResource;
+	public static final fun getPaycraft_checkout_email_title (Lcom/mobilebytelabs/paycraft/generated/resources/Res$string;)Lorg/jetbrains/compose/resources/StringResource;
 	public static final fun getPaycraft_choose_plan (Lcom/mobilebytelabs/paycraft/generated/resources/Res$string;)Lorg/jetbrains/compose/resources/StringResource;
 	public static final fun getPaycraft_close (Lcom/mobilebytelabs/paycraft/generated/resources/Res$string;)Lorg/jetbrains/compose/resources/StringResource;
 	public static final fun getPaycraft_config_failed_body (Lcom/mobilebytelabs/paycraft/generated/resources/Res$string;)Lorg/jetbrains/compose/resources/StringResource;
@@ -158,6 +169,9 @@ public final class com/mobilebytelabs/paycraft/generated/resources/String0_commo
 	public static final fun getPaycraft_link_title (Lcom/mobilebytelabs/paycraft/generated/resources/Res$string;)Lorg/jetbrains/compose/resources/StringResource;
 	public static final fun getPaycraft_loading (Lcom/mobilebytelabs/paycraft/generated/resources/Res$string;)Lorg/jetbrains/compose/resources/StringResource;
 	public static final fun getPaycraft_locked_content_description (Lcom/mobilebytelabs/paycraft/generated/resources/Res$string;)Lorg/jetbrains/compose/resources/StringResource;
+}
+
+public final class com/mobilebytelabs/paycraft/generated/resources/String1_commonMainKt {
 	public static final fun getPaycraft_log_out (Lcom/mobilebytelabs/paycraft/generated/resources/Res$string;)Lorg/jetbrains/compose/resources/StringResource;
 	public static final fun getPaycraft_manage_subscription (Lcom/mobilebytelabs/paycraft/generated/resources/Res$string;)Lorg/jetbrains/compose/resources/StringResource;
 	public static final fun getPaycraft_most_popular_badge (Lcom/mobilebytelabs/paycraft/generated/resources/Res$string;)Lorg/jetbrains/compose/resources/StringResource;
@@ -169,9 +183,6 @@ public final class com/mobilebytelabs/paycraft/generated/resources/String0_commo
 	public static final fun getPaycraft_ownership_verified_cancel (Lcom/mobilebytelabs/paycraft/generated/resources/Res$string;)Lorg/jetbrains/compose/resources/StringResource;
 	public static final fun getPaycraft_ownership_verified_confirm (Lcom/mobilebytelabs/paycraft/generated/resources/Res$string;)Lorg/jetbrains/compose/resources/StringResource;
 	public static final fun getPaycraft_ownership_verified_other_device (Lcom/mobilebytelabs/paycraft/generated/resources/Res$string;)Lorg/jetbrains/compose/resources/StringResource;
-}
-
-public final class com/mobilebytelabs/paycraft/generated/resources/String1_commonMainKt {
 	public static final fun getPaycraft_ownership_verified_title (Lcom/mobilebytelabs/paycraft/generated/resources/Res$string;)Lorg/jetbrains/compose/resources/StringResource;
 	public static final fun getPaycraft_payment_pending_body (Lcom/mobilebytelabs/paycraft/generated/resources/Res$string;)Lorg/jetbrains/compose/resources/StringResource;
 	public static final fun getPaycraft_payment_pending_reassurance (Lcom/mobilebytelabs/paycraft/generated/resources/Res$string;)Lorg/jetbrains/compose/resources/StringResource;
@@ -191,12 +202,24 @@ public final class com/mobilebytelabs/paycraft/generated/resources/String1_commo
 	public static final fun getPaycraft_period_semiannual (Lcom/mobilebytelabs/paycraft/generated/resources/Res$string;)Lorg/jetbrains/compose/resources/StringResource;
 	public static final fun getPaycraft_period_week (Lcom/mobilebytelabs/paycraft/generated/resources/Res$string;)Lorg/jetbrains/compose/resources/StringResource;
 	public static final fun getPaycraft_period_year (Lcom/mobilebytelabs/paycraft/generated/resources/Res$string;)Lorg/jetbrains/compose/resources/StringResource;
+	public static final fun getPaycraft_plan_action_cancel (Lcom/mobilebytelabs/paycraft/generated/resources/Res$string;)Lorg/jetbrains/compose/resources/StringResource;
+	public static final fun getPaycraft_plan_action_cancel_confirm_body (Lcom/mobilebytelabs/paycraft/generated/resources/Res$string;)Lorg/jetbrains/compose/resources/StringResource;
+	public static final fun getPaycraft_plan_action_cancel_confirm_title (Lcom/mobilebytelabs/paycraft/generated/resources/Res$string;)Lorg/jetbrains/compose/resources/StringResource;
+	public static final fun getPaycraft_plan_action_cancel_subtitle (Lcom/mobilebytelabs/paycraft/generated/resources/Res$string;)Lorg/jetbrains/compose/resources/StringResource;
+	public static final fun getPaycraft_plan_action_change (Lcom/mobilebytelabs/paycraft/generated/resources/Res$string;)Lorg/jetbrains/compose/resources/StringResource;
+	public static final fun getPaycraft_plan_action_change_subtitle (Lcom/mobilebytelabs/paycraft/generated/resources/Res$string;)Lorg/jetbrains/compose/resources/StringResource;
+	public static final fun getPaycraft_plan_action_keep (Lcom/mobilebytelabs/paycraft/generated/resources/Res$string;)Lorg/jetbrains/compose/resources/StringResource;
+	public static final fun getPaycraft_plan_action_sign_in (Lcom/mobilebytelabs/paycraft/generated/resources/Res$string;)Lorg/jetbrains/compose/resources/StringResource;
+	public static final fun getPaycraft_plan_action_sign_in_subtitle (Lcom/mobilebytelabs/paycraft/generated/resources/Res$string;)Lorg/jetbrains/compose/resources/StringResource;
 	public static final fun getPaycraft_plan_active_description (Lcom/mobilebytelabs/paycraft/generated/resources/Res$string;)Lorg/jetbrains/compose/resources/StringResource;
 	public static final fun getPaycraft_plan_card_chip_cancelled (Lcom/mobilebytelabs/paycraft/generated/resources/Res$string;)Lorg/jetbrains/compose/resources/StringResource;
 	public static final fun getPaycraft_plan_card_chip_test (Lcom/mobilebytelabs/paycraft/generated/resources/Res$string;)Lorg/jetbrains/compose/resources/StringResource;
 	public static final fun getPaycraft_plan_card_manage_subtitle (Lcom/mobilebytelabs/paycraft/generated/resources/Res$string;)Lorg/jetbrains/compose/resources/StringResource;
 	public static final fun getPaycraft_plan_card_manage_subtitle_store (Lcom/mobilebytelabs/paycraft/generated/resources/Res$string;)Lorg/jetbrains/compose/resources/StringResource;
 	public static final fun getPaycraft_plan_card_restore_subtitle (Lcom/mobilebytelabs/paycraft/generated/resources/Res$string;)Lorg/jetbrains/compose/resources/StringResource;
+	public static final fun getPaycraft_plan_change_confirm (Lcom/mobilebytelabs/paycraft/generated/resources/Res$string;)Lorg/jetbrains/compose/resources/StringResource;
+	public static final fun getPaycraft_plan_change_current (Lcom/mobilebytelabs/paycraft/generated/resources/Res$string;)Lorg/jetbrains/compose/resources/StringResource;
+	public static final fun getPaycraft_plan_change_scheduled (Lcom/mobilebytelabs/paycraft/generated/resources/Res$string;)Lorg/jetbrains/compose/resources/StringResource;
 	public static final fun getPaycraft_plan_description (Lcom/mobilebytelabs/paycraft/generated/resources/Res$string;)Lorg/jetbrains/compose/resources/StringResource;
 	public static final fun getPaycraft_plan_disabled_description (Lcom/mobilebytelabs/paycraft/generated/resources/Res$string;)Lorg/jetbrains/compose/resources/StringResource;
 	public static final fun getPaycraft_plan_save (Lcom/mobilebytelabs/paycraft/generated/resources/Res$string;)Lorg/jetbrains/compose/resources/StringResource;
@@ -249,6 +272,9 @@ public final class com/mobilebytelabs/paycraft/generated/resources/String1_commo
 	public static final fun getPaycraft_settings_expires_on (Lcom/mobilebytelabs/paycraft/generated/resources/Res$string;)Lorg/jetbrains/compose/resources/StringResource;
 	public static final fun getPaycraft_settings_free (Lcom/mobilebytelabs/paycraft/generated/resources/Res$string;)Lorg/jetbrains/compose/resources/StringResource;
 	public static final fun getPaycraft_settings_free_supporting (Lcom/mobilebytelabs/paycraft/generated/resources/Res$string;)Lorg/jetbrains/compose/resources/StringResource;
+}
+
+public final class com/mobilebytelabs/paycraft/generated/resources/String2_commonMainKt {
 	public static final fun getPaycraft_settings_from_price (Lcom/mobilebytelabs/paycraft/generated/resources/Res$string;)Lorg/jetbrains/compose/resources/StringResource;
 	public static final fun getPaycraft_settings_per_interval (Lcom/mobilebytelabs/paycraft/generated/resources/Res$string;)Lorg/jetbrains/compose/resources/StringResource;
 	public static final fun getPaycraft_settings_premium (Lcom/mobilebytelabs/paycraft/generated/resources/Res$string;)Lorg/jetbrains/compose/resources/StringResource;
@@ -272,10 +298,8 @@ public final class com/mobilebytelabs/paycraft/generated/resources/String1_commo
 	public static final fun getPaycraft_status_auto_renew (Lcom/mobilebytelabs/paycraft/generated/resources/Res$string;)Lorg/jetbrains/compose/resources/StringResource;
 	public static final fun getPaycraft_status_plan (Lcom/mobilebytelabs/paycraft/generated/resources/Res$string;)Lorg/jetbrains/compose/resources/StringResource;
 	public static final fun getPaycraft_status_provider (Lcom/mobilebytelabs/paycraft/generated/resources/Res$string;)Lorg/jetbrains/compose/resources/StringResource;
-}
-
-public final class com/mobilebytelabs/paycraft/generated/resources/String2_commonMainKt {
 	public static final fun getPaycraft_status_renews (Lcom/mobilebytelabs/paycraft/generated/resources/Res$string;)Lorg/jetbrains/compose/resources/StringResource;
+	public static final fun getPaycraft_strip_billing_issue (Lcom/mobilebytelabs/paycraft/generated/resources/Res$string;)Lorg/jetbrains/compose/resources/StringResource;
 	public static final fun getPaycraft_strip_checking (Lcom/mobilebytelabs/paycraft/generated/resources/Res$string;)Lorg/jetbrains/compose/resources/StringResource;
 	public static final fun getPaycraft_strip_manage (Lcom/mobilebytelabs/paycraft/generated/resources/Res$string;)Lorg/jetbrains/compose/resources/StringResource;
 	public static final fun getPaycraft_strip_payment_pending (Lcom/mobilebytelabs/paycraft/generated/resources/Res$string;)Lorg/jetbrains/compose/resources/StringResource;
@@ -349,6 +373,17 @@ public final class com/mobilebytelabs/paycraft/presentation/Branding$None : com/
 	public fun equals (Ljava/lang/Object;)Z
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/mobilebytelabs/paycraft/presentation/CheckoutEmailPromptKt {
+	public static final fun CheckoutEmailBottomSheet (Lcom/mobilebytelabs/paycraft/model/BillingPlan;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function0;Landroidx/compose/runtime/Composer;I)V
+	public static final fun CheckoutEmailPromptContent (Lcom/mobilebytelabs/paycraft/model/BillingPlan;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function0;Landroidx/compose/runtime/Composer;I)V
+}
+
+public final class com/mobilebytelabs/paycraft/presentation/ComposableSingletons$CheckoutEmailPromptKt {
+	public static final field INSTANCE Lcom/mobilebytelabs/paycraft/presentation/ComposableSingletons$CheckoutEmailPromptKt;
+	public fun <init> ()V
+	public final fun getLambda$729171262$io_github_mobilebytelabs_cmp_paycraft ()Lkotlin/jvm/functions/Function2;
 }
 
 public final class com/mobilebytelabs/paycraft/presentation/PaywallStateHostKt {
@@ -897,6 +932,20 @@ public final class com/mobilebytelabs/paycraft/ui/BannerPaywallKt {
 	public static final fun BannerPaywall (Lkotlin/jvm/functions/Function0;Landroidx/compose/ui/Modifier;Landroidx/compose/runtime/Composer;II)V
 }
 
+public final class com/mobilebytelabs/paycraft/ui/CheckoutEmailPrompt {
+	public static final field $stable I
+	public fun <init> (Lcom/mobilebytelabs/paycraft/model/BillingPlan;Ljava/lang/String;)V
+	public final fun component1 ()Lcom/mobilebytelabs/paycraft/model/BillingPlan;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun copy (Lcom/mobilebytelabs/paycraft/model/BillingPlan;Ljava/lang/String;)Lcom/mobilebytelabs/paycraft/ui/CheckoutEmailPrompt;
+	public static synthetic fun copy$default (Lcom/mobilebytelabs/paycraft/ui/CheckoutEmailPrompt;Lcom/mobilebytelabs/paycraft/model/BillingPlan;Ljava/lang/String;ILjava/lang/Object;)Lcom/mobilebytelabs/paycraft/ui/CheckoutEmailPrompt;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getPlan ()Lcom/mobilebytelabs/paycraft/model/BillingPlan;
+	public final fun getProvider ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/mobilebytelabs/paycraft/ui/ComposableSingletons$PayCraftLinkAccountKt {
 	public static final field INSTANCE Lcom/mobilebytelabs/paycraft/ui/ComposableSingletons$PayCraftLinkAccountKt;
 	public fun <init> ()V
@@ -907,6 +956,12 @@ public final class com/mobilebytelabs/paycraft/ui/ComposableSingletons$PayCraftP
 	public static final field INSTANCE Lcom/mobilebytelabs/paycraft/ui/ComposableSingletons$PayCraftPaywallComposableKt;
 	public fun <init> ()V
 	public final fun getLambda$-1628831780$io_github_mobilebytelabs_cmp_paycraft ()Lkotlin/jvm/functions/Function3;
+}
+
+public final class com/mobilebytelabs/paycraft/ui/ComposableSingletons$PayCraftPlanActionsKt {
+	public static final field INSTANCE Lcom/mobilebytelabs/paycraft/ui/ComposableSingletons$PayCraftPlanActionsKt;
+	public fun <init> ()V
+	public final fun getLambda$-1928614817$io_github_mobilebytelabs_cmp_paycraft ()Lkotlin/jvm/functions/Function3;
 }
 
 public final class com/mobilebytelabs/paycraft/ui/ComposableSingletons$PayCraftPlanBannerKt {
@@ -1050,6 +1105,14 @@ public final class com/mobilebytelabs/paycraft/ui/PayCraftPaywallAction$Dismiss 
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/mobilebytelabs/paycraft/ui/PayCraftPaywallAction$DismissCheckoutEmailPrompt : com/mobilebytelabs/paycraft/ui/PayCraftPaywallAction {
+	public static final field $stable I
+	public static final field INSTANCE Lcom/mobilebytelabs/paycraft/ui/PayCraftPaywallAction$DismissCheckoutEmailPrompt;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/mobilebytelabs/paycraft/ui/PayCraftPaywallAction$DismissProviderSheet : com/mobilebytelabs/paycraft/ui/PayCraftPaywallAction {
 	public static final field $stable I
 	public static final field INSTANCE Lcom/mobilebytelabs/paycraft/ui/PayCraftPaywallAction$DismissProviderSheet;
@@ -1156,6 +1219,18 @@ public final class com/mobilebytelabs/paycraft/ui/PayCraftPaywallAction$ShowProv
 	public static synthetic fun copy$default (Lcom/mobilebytelabs/paycraft/ui/PayCraftPaywallAction$ShowProviderSheet;Lcom/mobilebytelabs/paycraft/model/BillingPlan;ILjava/lang/Object;)Lcom/mobilebytelabs/paycraft/ui/PayCraftPaywallAction$ShowProviderSheet;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getPlan ()Lcom/mobilebytelabs/paycraft/model/BillingPlan;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/mobilebytelabs/paycraft/ui/PayCraftPaywallAction$SubmitCheckoutEmail : com/mobilebytelabs/paycraft/ui/PayCraftPaywallAction {
+	public static final field $stable I
+	public fun <init> (Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;)Lcom/mobilebytelabs/paycraft/ui/PayCraftPaywallAction$SubmitCheckoutEmail;
+	public static synthetic fun copy$default (Lcom/mobilebytelabs/paycraft/ui/PayCraftPaywallAction$SubmitCheckoutEmail;Ljava/lang/String;ILjava/lang/Object;)Lcom/mobilebytelabs/paycraft/ui/PayCraftPaywallAction$SubmitCheckoutEmail;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getEmail ()Ljava/lang/String;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -1293,8 +1368,8 @@ public final class com/mobilebytelabs/paycraft/ui/PayCraftPaywallKt {
 public final class com/mobilebytelabs/paycraft/ui/PayCraftPaywallState {
 	public static final field $stable I
 	public fun <init> ()V
-	public fun <init> (Lcom/mobilebytelabs/paycraft/model/BillingState;Ljava/util/List;Ljava/util/List;Lcom/mobilebytelabs/paycraft/model/BillingPlan;Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;Ljava/lang/String;Ljava/lang/String;IZLcom/mobilebytelabs/paycraft/ui/RestoreResult;ZLjava/lang/String;Ljava/util/List;Lcom/mobilebytelabs/paycraft/model/BillingPlan;Z)V
-	public synthetic fun <init> (Lcom/mobilebytelabs/paycraft/model/BillingState;Ljava/util/List;Ljava/util/List;Lcom/mobilebytelabs/paycraft/model/BillingPlan;Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;Ljava/lang/String;Ljava/lang/String;IZLcom/mobilebytelabs/paycraft/ui/RestoreResult;ZLjava/lang/String;Ljava/util/List;Lcom/mobilebytelabs/paycraft/model/BillingPlan;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Lcom/mobilebytelabs/paycraft/model/BillingState;Ljava/util/List;Ljava/util/List;Lcom/mobilebytelabs/paycraft/model/BillingPlan;Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;Ljava/lang/String;Ljava/lang/String;IZLcom/mobilebytelabs/paycraft/ui/RestoreResult;ZLjava/lang/String;Ljava/util/List;Lcom/mobilebytelabs/paycraft/model/BillingPlan;Ljava/util/List;Lcom/mobilebytelabs/paycraft/ui/CheckoutEmailPrompt;Z)V
+	public synthetic fun <init> (Lcom/mobilebytelabs/paycraft/model/BillingState;Ljava/util/List;Ljava/util/List;Lcom/mobilebytelabs/paycraft/model/BillingPlan;Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;Ljava/lang/String;Ljava/lang/String;IZLcom/mobilebytelabs/paycraft/ui/RestoreResult;ZLjava/lang/String;Ljava/util/List;Lcom/mobilebytelabs/paycraft/model/BillingPlan;Ljava/util/List;Lcom/mobilebytelabs/paycraft/ui/CheckoutEmailPrompt;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun canUpgrade (Lcom/mobilebytelabs/paycraft/model/BillingPlan;)Z
 	public final fun component1 ()Lcom/mobilebytelabs/paycraft/model/BillingState;
 	public final fun component10 ()Ljava/lang/String;
@@ -1305,8 +1380,10 @@ public final class com/mobilebytelabs/paycraft/ui/PayCraftPaywallState {
 	public final fun component15 ()Ljava/lang/String;
 	public final fun component16 ()Ljava/util/List;
 	public final fun component17 ()Lcom/mobilebytelabs/paycraft/model/BillingPlan;
-	public final fun component18 ()Z
+	public final fun component18 ()Ljava/util/List;
+	public final fun component19 ()Lcom/mobilebytelabs/paycraft/ui/CheckoutEmailPrompt;
 	public final fun component2 ()Ljava/util/List;
+	public final fun component20 ()Z
 	public final fun component3 ()Ljava/util/List;
 	public final fun component4 ()Lcom/mobilebytelabs/paycraft/model/BillingPlan;
 	public final fun component5 ()Ljava/lang/String;
@@ -1314,17 +1391,19 @@ public final class com/mobilebytelabs/paycraft/ui/PayCraftPaywallState {
 	public final fun component7 ()Z
 	public final fun component8 ()Ljava/lang/String;
 	public final fun component9 ()Ljava/lang/String;
-	public final fun copy (Lcom/mobilebytelabs/paycraft/model/BillingState;Ljava/util/List;Ljava/util/List;Lcom/mobilebytelabs/paycraft/model/BillingPlan;Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;Ljava/lang/String;Ljava/lang/String;IZLcom/mobilebytelabs/paycraft/ui/RestoreResult;ZLjava/lang/String;Ljava/util/List;Lcom/mobilebytelabs/paycraft/model/BillingPlan;Z)Lcom/mobilebytelabs/paycraft/ui/PayCraftPaywallState;
-	public static synthetic fun copy$default (Lcom/mobilebytelabs/paycraft/ui/PayCraftPaywallState;Lcom/mobilebytelabs/paycraft/model/BillingState;Ljava/util/List;Ljava/util/List;Lcom/mobilebytelabs/paycraft/model/BillingPlan;Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;Ljava/lang/String;Ljava/lang/String;IZLcom/mobilebytelabs/paycraft/ui/RestoreResult;ZLjava/lang/String;Ljava/util/List;Lcom/mobilebytelabs/paycraft/model/BillingPlan;ZILjava/lang/Object;)Lcom/mobilebytelabs/paycraft/ui/PayCraftPaywallState;
+	public final fun copy (Lcom/mobilebytelabs/paycraft/model/BillingState;Ljava/util/List;Ljava/util/List;Lcom/mobilebytelabs/paycraft/model/BillingPlan;Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;Ljava/lang/String;Ljava/lang/String;IZLcom/mobilebytelabs/paycraft/ui/RestoreResult;ZLjava/lang/String;Ljava/util/List;Lcom/mobilebytelabs/paycraft/model/BillingPlan;Ljava/util/List;Lcom/mobilebytelabs/paycraft/ui/CheckoutEmailPrompt;Z)Lcom/mobilebytelabs/paycraft/ui/PayCraftPaywallState;
+	public static synthetic fun copy$default (Lcom/mobilebytelabs/paycraft/ui/PayCraftPaywallState;Lcom/mobilebytelabs/paycraft/model/BillingState;Ljava/util/List;Ljava/util/List;Lcom/mobilebytelabs/paycraft/model/BillingPlan;Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;Ljava/lang/String;Ljava/lang/String;IZLcom/mobilebytelabs/paycraft/ui/RestoreResult;ZLjava/lang/String;Ljava/util/List;Lcom/mobilebytelabs/paycraft/model/BillingPlan;Ljava/util/List;Lcom/mobilebytelabs/paycraft/ui/CheckoutEmailPrompt;ZILjava/lang/Object;)Lcom/mobilebytelabs/paycraft/ui/PayCraftPaywallState;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getAlreadySubscribedEmail ()Ljava/lang/String;
 	public final fun getBenefits ()Ljava/util/List;
 	public final fun getBillingState ()Lcom/mobilebytelabs/paycraft/model/BillingState;
+	public final fun getCheckoutEmailPrompt ()Lcom/mobilebytelabs/paycraft/ui/CheckoutEmailPrompt;
 	public final fun getCurrentPlanRank ()I
 	public final fun getEmail ()Ljava/lang/String;
 	public final fun getEmailError ()Ljava/lang/String;
 	public final fun getErrorMessage ()Ljava/lang/String;
 	public final fun getPlans ()Ljava/util/List;
+	public final fun getProviderSheetProviders ()Ljava/util/List;
 	public final fun getProviderSheetTarget ()Lcom/mobilebytelabs/paycraft/model/BillingPlan;
 	public final fun getRestoreResult ()Lcom/mobilebytelabs/paycraft/ui/RestoreResult;
 	public final fun getSelectedPlan ()Lcom/mobilebytelabs/paycraft/model/BillingPlan;
@@ -1490,6 +1569,12 @@ public final class com/mobilebytelabs/paycraft/ui/PayCraftTestTags {
 	public static final field BANNER_SHIMMER Ljava/lang/String;
 	public static final field BENEFITS_LIST Ljava/lang/String;
 	public static final field BENEFIT_ITEM_PREFIX Ljava/lang/String;
+	public static final field BILLING_ISSUE Ljava/lang/String;
+	public static final field BILLING_ISSUE_CTA Ljava/lang/String;
+	public static final field CHANGE_PLAN_SHEET_CONFIRM Ljava/lang/String;
+	public static final field CHECKOUT_EMAIL_FIELD Ljava/lang/String;
+	public static final field CHECKOUT_EMAIL_PROMPT Ljava/lang/String;
+	public static final field CHECKOUT_EMAIL_SUBMIT Ljava/lang/String;
 	public static final field CHECKOUT_ERROR Ljava/lang/String;
 	public static final field CLEAR_ERROR_BUTTON Ljava/lang/String;
 	public static final field CONFIG_FAILED_DISMISS Ljava/lang/String;
@@ -1550,13 +1635,18 @@ public final class com/mobilebytelabs/paycraft/ui/PayCraftTestTags {
 	public static final field PAYWALL_SCREEN Ljava/lang/String;
 	public static final field PAYWALL_SHEET Ljava/lang/String;
 	public static final field PAYWALL_SHIMMER Ljava/lang/String;
+	public static final field PLAN_CANCEL Ljava/lang/String;
+	public static final field PLAN_CANCEL_CONFIRM Ljava/lang/String;
 	public static final field PLAN_CARD_INTERVAL Ljava/lang/String;
 	public static final field PLAN_CARD_NAME Ljava/lang/String;
 	public static final field PLAN_CARD_POPULAR_BADGE Ljava/lang/String;
 	public static final field PLAN_CARD_PREFIX Ljava/lang/String;
 	public static final field PLAN_CARD_PRICE Ljava/lang/String;
 	public static final field PLAN_CARD_TRIAL_CHIP Ljava/lang/String;
+	public static final field PLAN_CHANGE Ljava/lang/String;
+	public static final field PLAN_KEEP Ljava/lang/String;
 	public static final field PLAN_SELECTOR_ROW Ljava/lang/String;
+	public static final field PLAN_SIGN_IN_TO_MANAGE Ljava/lang/String;
 	public static final field PREMIUM_EMAIL_LABEL Ljava/lang/String;
 	public static final field PREMIUM_EXPIRY_LABEL Ljava/lang/String;
 	public static final field PREMIUM_PLAN_LABEL Ljava/lang/String;
@@ -1597,6 +1687,7 @@ public final class com/mobilebytelabs/paycraft/ui/PayCraftTestTags {
 	public static final field WINBACK_CLAIM Ljava/lang/String;
 	public static final field WINBACK_DECLINE Ljava/lang/String;
 	public static final field WINBACK_OFFER Ljava/lang/String;
+	public final fun changePlanOption (Ljava/lang/String;)Ljava/lang/String;
 	public final fun deviceRemove (Ljava/lang/String;)Ljava/lang/String;
 	public final fun exitReason (Ljava/lang/String;)Ljava/lang/String;
 }
@@ -1626,12 +1717,22 @@ public final class com/mobilebytelabs/paycraft/ui/components/BenefitItemKt {
 	public static final fun BenefitItem (Lcom/mobilebytelabs/paycraft/model/BillingBenefit;ILandroidx/compose/ui/Modifier;Landroidx/compose/runtime/Composer;II)V
 }
 
+public final class com/mobilebytelabs/paycraft/ui/components/BillingIssueContentKt {
+	public static final fun BillingIssueContent (Lcom/mobilebytelabs/paycraft/model/BillingState$BillingIssue;Lkotlin/jvm/functions/Function0;Landroidx/compose/ui/Modifier;Landroidx/compose/runtime/Composer;II)V
+}
+
 public final class com/mobilebytelabs/paycraft/ui/components/BrandingFooterLineKt {
 	public static final fun BrandingFooterLine (Ljava/lang/String;Ljava/lang/String;Landroidx/compose/runtime/Composer;I)V
 }
 
 public final class com/mobilebytelabs/paycraft/ui/components/BuiltInPaywallKt {
 	public static final fun BuiltInPaywall (Ljava/util/List;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function0;Landroidx/compose/ui/Modifier;Landroidx/compose/runtime/Composer;II)V
+}
+
+public final class com/mobilebytelabs/paycraft/ui/components/ComposableSingletons$BillingIssueContentKt {
+	public static final field INSTANCE Lcom/mobilebytelabs/paycraft/ui/components/ComposableSingletons$BillingIssueContentKt;
+	public fun <init> ()V
+	public final fun getLambda$-550567710$io_github_mobilebytelabs_cmp_paycraft ()Lkotlin/jvm/functions/Function3;
 }
 
 public final class com/mobilebytelabs/paycraft/ui/components/ComposableSingletons$BuiltInPaywallKt {

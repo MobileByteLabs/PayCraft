@@ -4,6 +4,7 @@ import { useState } from "react"
 import { ConfigTtlCard } from "@/components/settings/config-ttl-card"
 import { AttributionCard } from "@/components/settings/attribution-card"
 import { AlertChannelsCard } from "@/components/settings/alert-channels-card"
+import { SecurityCard } from "@/components/settings/security-card"
 import { Eye, EyeOff, AlertTriangle, Globe, Webhook, Building2 } from "lucide-react"
 
 // Password field with visibility toggle
@@ -134,6 +135,9 @@ export default function SettingsPage() {
 
         {/* Ad attribution — persisted: /api/settings/attribution → tenant_attribution_* (migration 208). */}
         <AttributionCard />
+
+        {/* Security — persisted: /api/settings/security → tenants.identity_enforcement (239/242). */}
+        <SecurityCard />
 
         {/* Webhooks Card */}
         <section className="bg-white rounded-xl border border-ink-200 shadow-sm overflow-hidden">
