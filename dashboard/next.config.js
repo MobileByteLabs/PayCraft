@@ -63,8 +63,11 @@ const nextConfig = {
       {
         // Apply CORS to all SDK-facing /api routes EXCEPT webhooks (which
         // never come from browsers, and a permissive CORS header on them
-        // would weaken the signature-only auth model).
-        source: '/api/((?!webhooks).*)',
+        // would weaken the signature-only auth model) and geo, which every
+        // customer site's web SDK calls and which sets its own `*` — this rule
+        // is applied over the route's headers, so matching geo broke it for
+        // every site that is not the dashboard.
+        source: '/api/((?!webhooks|geo).*)',
         headers: CORS_HEADERS,
       },
     ]

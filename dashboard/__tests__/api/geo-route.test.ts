@@ -27,4 +27,17 @@ describe("/api/geo", () => {
     expect(res.status).toBe(204)
     expect(res.headers.get("access-control-allow-methods")).toContain("GET")
   })
+
+  // next.config.js headers() are applied OVER the route's own. Its /api/* CORS rule sends the dashboard's
+  // origins comma-joined — a value browsers reject — so if it matched /api/geo, every customer site's
+  // web SDK would lose the buyer's country (seen live 2026-12-12: an Indian buyer priced in USD).
+  it("is not overridden by the dashboard's /api CORS rule", async () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const config = require("../../next.config.js")
+    const rules: { source: string; headers: { key: string }[] }[] = await config.headers()
+    const corsOnGeo = rules.filter(r =>
+      new RegExp(`^${r.source}$`).test("/api/geo") &&
+      r.headers.some(h => h.key.toLowerCase() === "access-control-allow-origin"))
+    expect(corsOnGeo).toEqual([])
+  })
 })
