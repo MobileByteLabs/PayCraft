@@ -36,6 +36,11 @@ Deno.test("catalog, card declines, server errors and signatures", () => {
   assertEquals(failureReason("stripe_init", "internal_error").cause, "server")
   assertEquals(failureReason("stripe_expired", null).cause, "buyer")
   assertEquals(failureReason("reconcile_failed", "google_play").cause, "server")
+  // url_open / os_refused: the device refused to open the checkout page (the iOS bug SDK 3.0.20 fixed).
+  const urlOpen = failureReason("url_open", "os_refused")
+  assertEquals(urlOpen.cause, "server")
+  assertStringIncludes(urlOpen.text, "wouldn't open the payment page")
+  assert(urlOpen.fix !== undefined)
   assertEquals(failureReason(null, null), { cause: "unknown", text: "Unrecognised failure (no code)" })
   assertEquals(failureClassText("store_query"), "The store failed while loading the plan")
 })
