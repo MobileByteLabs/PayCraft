@@ -32,7 +32,6 @@ describe("/api/geo", () => {
   // origins comma-joined — a value browsers reject — so if it matched /api/geo, every customer site's
   // web SDK would lose the buyer's country (seen live 2026-12-12: an Indian buyer priced in USD).
   it("is not overridden by the dashboard's /api CORS rule", async () => {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
     const config = require("../../next.config.js")
     const rules: { source: string; headers: { key: string }[] }[] = await config.headers()
     const corsOnGeo = rules.filter(r =>
