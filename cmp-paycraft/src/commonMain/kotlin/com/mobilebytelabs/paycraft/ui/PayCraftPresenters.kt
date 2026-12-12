@@ -46,12 +46,12 @@ import com.mobilebytelabs.paycraft.ui.components.PayCraftManageDevices
  * so it no longer needs to name it.
  */
 @Composable
-internal fun rememberRestorePresenter(): () -> Unit {
+internal fun rememberRestorePresenter(signInOnly: Boolean = false): () -> Unit {
     var visible by remember { mutableStateOf(false) }
     // Emitted unconditionally; PayCraftRestore itself returns early when not visible, BEFORE
     // resolving anything from Koin. That early return is what keeps a @Preview of a host screen
     // containing one from needing a started graph.
-    PayCraftRestore(visible = visible, onDismiss = { visible = false })
+    PayCraftRestore(visible = visible, onDismiss = { visible = false }, signInOnly = signInOnly)
     return remember { { visible = true } }
 }
 

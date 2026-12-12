@@ -49,6 +49,21 @@ class StoreSubscriptionsUrlTest {
     }
 
     @Test
+    fun webBilledSubscriberIsNeverSentToAStore() {
+        // Device check 2026-12-10: a Stripe subscriber on Android tapped Manage and landed on Google
+        // Play, which knows nothing about a Stripe subscription. Their page is the provider's, or none.
+        assertNull(storeSubscriptionsUrlFor("android", provider = "stripe"))
+        assertNull(storeSubscriptionsUrlFor("ios", provider = "razorpay"))
+    }
+
+    @Test
+    fun storeBilledOrUnknownSubscriberKeepsTheStorePage() {
+        assertEquals(storeSubscriptionsUrlFor("android"), storeSubscriptionsUrlFor("android", provider = "google_play"))
+        assertEquals(storeSubscriptionsUrlFor("ios"), storeSubscriptionsUrlFor("ios", provider = "app_store"))
+        assertEquals(storeSubscriptionsUrlFor("android"), storeSubscriptionsUrlFor("android", provider = null))
+    }
+
+    @Test
     fun platformsWithNoStorePageReturnNull() {
         // Honest "nowhere to send them" — the caller hides the affordance rather than opening a
         // page that cannot help. Guessing a store here is how the original defect happened.

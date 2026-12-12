@@ -59,6 +59,7 @@ import com.mobilebytelabs.paycraft.generated.resources.paycraft_plan_action_chan
 import com.mobilebytelabs.paycraft.generated.resources.paycraft_plan_action_keep
 import com.mobilebytelabs.paycraft.generated.resources.paycraft_plan_action_sign_in
 import com.mobilebytelabs.paycraft.generated.resources.paycraft_plan_action_sign_in_subtitle
+import com.mobilebytelabs.paycraft.generated.resources.paycraft_plan_action_sign_in_subtitle_here
 import com.mobilebytelabs.paycraft.generated.resources.paycraft_plan_change_confirm
 import com.mobilebytelabs.paycraft.generated.resources.paycraft_plan_change_current
 import com.mobilebytelabs.paycraft.generated.resources.paycraft_plan_change_scheduled
@@ -108,6 +109,7 @@ internal fun rememberInAppPlanActions(
     )
     val endsOn = status.expiresAt?.let { formatRenewalDate(it, todayAt) }
     val planName = plans.firstOrNull { it.sku == currentSku }?.name ?: copy.premiumLabel
+    val showSignIn = rememberRestorePresenter(signInOnly = true)
     val showCancel = rememberCancelPlanPresenter(repo, planName, endsOn) { cancelledHere = true }
     val showChange = rememberChangePlanPresenter(repo, targets, currentSku, copy) { plan, effective ->
         // "now" → the refreshed card shows the new plan; a date → say when it switches (Razorpay, cycle end).
@@ -123,11 +125,31 @@ internal fun rememberInAppPlanActions(
         onChangePlan = showChange.takeIf { actions.change },
         onCancel = showCancel.takeIf { actions.cancel },
         cancelSubtitle = endsOn?.let { stringResource(Res.string.paycraft_plan_action_cancel_subtitle, planName, it) },
-        onSignInToManage = if (actions.signInToManage) ({ repo.manageSubscription() }) else null,
-        signInSubtitle = provider?.let {
-            stringResource(Res.string.paycraft_plan_action_sign_in_subtitle, storeDisplayName(it))
-        },
+        // The row's job is a sign-in: the restore sheet is the SDK's verified sign-in (Google / Apple →
+        // identity-token), which verifies this device. It used to call manageSubscription(), a no-op for
+        // Stripe with no portal.
+        onSignInToManage = showSignIn.takeIf { actions.signInToManage },
+        // Offer the provider's page only when one exists (the plan section's Manage row opens it).
+        signInSubtitle = provider?.takeIf { repo.manageSubscriptionUrl() != null }
+            ?.let { stringResource(Res.string.paycraft_plan_action_sign_in_subtitle, storeDisplayName(it)) }
+            ?: stringResource(Res.string.paycraft_plan_action_sign_in_subtitle_here),
     )
+}
+
+/**
+ * The plan card's title. A subscriber sees the plan they hold ("Starter"), not the tenant's one premium label:
+ * device check 2026-12-10 showed "Creator" on a Starter subscription because SoReelX's label names its top tier.
+ * The label stays the fallback for a plan missing from the catalogue (retired, or not loaded yet).
+ */
+internal fun statusLabelFor(
+    tier: EntitlementTier,
+    planSku: String?,
+    plans: List<BillingPlan>,
+    copy: PlanSectionCopy,
+): String = when (tier) {
+    EntitlementTier.FREE -> copy.freeLabel
+    EntitlementTier.TRIAL -> copy.trialLabel
+    EntitlementTier.PREMIUM -> plans.firstOrNull { it.sku == planSku }?.name ?: copy.premiumLabel
 }
 
 /** Visibility + in-flight + error of one action surface; [submit] runs the request and applies its answer. */

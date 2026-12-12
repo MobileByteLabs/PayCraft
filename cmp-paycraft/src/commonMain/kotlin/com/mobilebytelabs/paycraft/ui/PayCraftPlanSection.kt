@@ -321,11 +321,7 @@ internal fun rememberSubscriptionSettingsState(
         provider = providerFor(entitlement.tier, status.provider),
         cancelled = inApp.cancelled,
         isTest = entitlement.tier != EntitlementTier.FREE && status.isTest,
-        statusLabel = when (entitlement.tier) {
-            EntitlementTier.FREE -> copy.freeLabel
-            EntitlementTier.TRIAL -> copy.trialLabel
-            EntitlementTier.PREMIUM -> copy.premiumLabel
-        },
+        statusLabel = statusLabelFor(entitlement.tier, entitlement.planSku ?: status.plan, sellablePlans, copy),
         supportingText = inApp.supportingText,
         canManage = manageUrl != null,
         onManage = { repo.manageSubscription() },

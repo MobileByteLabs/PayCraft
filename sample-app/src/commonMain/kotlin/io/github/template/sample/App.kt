@@ -25,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.mobilebytelabs.paycraft.sample.BillingStateDebugPanel
 import com.mobilebytelabs.paycraft.ui.PayCraftPlanBanner
+import com.mobilebytelabs.paycraft.ui.PayCraftPlanSection
 import com.mobilebytelabs.paycraft.ui.PayCraftSheet
 
 /**
@@ -77,6 +78,11 @@ private fun SampleScreen() {
             // upgrade raises the SDK's paywall, manage opens the store/provider page, and restore
             // opens the SDK's restore sheet, all without this screen holding any state for them.
             PayCraftPlanBanner(modifier = Modifier.fillMaxWidth())
+
+            // PayCraftPlanSection — the subscription rows a settings screen carries: Manage, Restore, devices,
+            // and (SDK 3.1) in-app Cancel / Change plan for Stripe & Razorpay, or "Sign in to manage" when the
+            // server wants a verified device.
+            PayCraftPlanSection(modifier = Modifier.fillMaxWidth())
 
             // Debug panel — displays BillingState with testTag assertions
             BillingStateDebugPanel(modifier = Modifier.fillMaxWidth())
