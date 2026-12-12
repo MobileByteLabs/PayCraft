@@ -55,6 +55,7 @@ describe("alerts inbox", () => {
   it("inboxOrder and labels", () => {
     expect(inboxOrder([{ read_at: "x", created_at: "2" }, { read_at: null, created_at: "1" }]).map((r) => r.created_at)).toEqual(["1", "2"])
     expect(alertKindLabel("webhook_sig_fail")).toBe("Webhook signature failures")
+    expect(alertKindLabel("billing_issue")).toBe("Billing issue")
     expect(alertKindLabel("brand_new_kind")).toBe("brand new kind")
   })
 })

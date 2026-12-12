@@ -64,6 +64,25 @@ class PayCraftRestoreContentTest {
     }
 
     @Test
+    fun sign_in_to_manage_skips_the_store_check() = runComposeUiTest {
+        // Device check 2026-12-10: opened from "Sign in to manage" on a live Stripe subscription, the store step
+        // answered Restored and the sheet closed itself before offering any sign-in.
+        val fake = FakeBillingManager()
+        var closed = false
+        setContent {
+            PayCraftRestoreContent(
+                billingManager = fake,
+                onCancel = {},
+                onSuccess = { closed = true },
+                signInOnly = true,
+            )
+        }
+        waitForIdle()
+        assertEquals(0, fake.restoreStorePurchasesCallCount)
+        assertTrue(!closed)
+    }
+
+    @Test
     fun cancel_fires_onCancel_callback() = runComposeUiTest {
         val fake = FakeBillingManager()
         var cancelFired = false

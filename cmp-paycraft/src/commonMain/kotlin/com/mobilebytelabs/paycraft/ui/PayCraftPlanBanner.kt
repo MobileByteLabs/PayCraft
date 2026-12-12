@@ -225,9 +225,18 @@ fun PayCraftPlanBanner(
                     plans = plans,
                     topTierPlan = plans.maxByOrNull { it.rank },
                     supportEmail = supportEmail,
-                    onManageClick = { repository.manageSubscription() },
+                    // No page owns this subscription (a web-billed one with no portal) → the paywall, which is
+                    // where "Upgrade Plan" leads anyway, instead of a button that does nothing.
+                    onManageClick = {
+                        if (PayCraft.manageSubscriptionUrl(state.status.email) != null) {
+                            repository.manageSubscription()
+                        } else {
+                            showPaywall()
+                        }
+                    },
                     modifier = Modifier.fillMaxWidth(),
                 )
+
                 else -> FreeBannerCard(
                     benefits = benefits,
                     paywall = paywall,

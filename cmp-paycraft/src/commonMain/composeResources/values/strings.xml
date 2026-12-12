@@ -369,6 +369,7 @@
     <string name="paycraft_plan_action_keep">Keep plan</string>
     <string name="paycraft_plan_action_sign_in">Sign in to manage</string>
     <string name="paycraft_plan_action_sign_in_subtitle">Sign in with your account to cancel or change here, or manage it on %1$s</string>
+    <string name="paycraft_plan_action_sign_in_subtitle_here">Sign in with your account to cancel or change your plan here</string>
     <string name="paycraft_plan_change_current">Current</string>
     <string name="paycraft_plan_change_confirm">Confirm</string>
     <string name="paycraft_plan_change_scheduled">Changes to %1$s on %2$s</string>

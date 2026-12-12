@@ -250,6 +250,16 @@ class PayCraftPlanSectionLogicTest {
     }
 
     @Test
+    fun subscriberCardIsTitledWithTheHeldPlanNotThePremiumLabel() {
+        // Device check 2026-12-10: SoReelX's premium label is "Creator" (its top tier); a Starter
+        // subscriber's card said "Creator". The held plan names the card; the label is the fallback.
+        val withCreatorLabel = bundled.copy(premiumLabel = "Creator")
+        assertEquals("annual", statusLabelFor(EntitlementTier.PREMIUM, "annual", catalogue, withCreatorLabel))
+        assertEquals("Creator", statusLabelFor(EntitlementTier.PREMIUM, "retired", catalogue, withCreatorLabel))
+        assertEquals(bundled.freeLabel, statusLabelFor(EntitlementTier.FREE, "annual", catalogue, bundled))
+    }
+
+    @Test
     fun trialQuotesTheHeldPlanToo() {
         // TRIAL is not FREE: a trialist holds a plan, and the card must show what it will cost when
         // the trial converts. Falling into the FREE branch would quote the cheapest plan instead of
