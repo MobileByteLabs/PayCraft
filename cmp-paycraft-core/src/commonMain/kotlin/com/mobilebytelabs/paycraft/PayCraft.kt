@@ -43,6 +43,7 @@ import com.mobilebytelabs.paycraft.debug.PayCraftLogger
 import com.mobilebytelabs.paycraft.debug.payCraftScope
 import com.mobilebytelabs.paycraft.model.BillingBenefit
 import com.mobilebytelabs.paycraft.model.BillingPlan
+import com.mobilebytelabs.paycraft.model.BillingState
 import com.mobilebytelabs.paycraft.model.SubscriptionActionResult
 import com.mobilebytelabs.paycraft.network.CheckoutInitiateClient
 import com.mobilebytelabs.paycraft.network.CouponClient
@@ -2009,7 +2010,14 @@ object PayCraft {
         return storeSubscriptionsUrl()
     }
 
-    private fun storeSubscriptionsUrl(): String? = storeSubscriptionsUrlFor(PlatformInfo.platform)
+    private fun storeSubscriptionsUrl(): String? {
+        val provider = when (val state = runCatching { billingManager?.billingState?.value }.getOrNull()) {
+            is BillingState.Premium -> state.status.provider
+            is BillingState.BillingIssue -> state.provider
+            else -> null
+        }
+        return storeSubscriptionsUrlFor(PlatformInfo.platform, provider)
+    }
 
     // ─── Phase-4 paywall-presentation API (AC-10, AC-11, AC-12) ─────────────
     //

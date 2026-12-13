@@ -12,6 +12,7 @@ import {
   type Aggregate,
   buildPrompt,
   costUsd,
+  currentIsoWeekToDate,
   estimateWorstCaseUsd,
   INSIGHT_SCHEMA,
   type LlmClient,
@@ -82,22 +83,26 @@ class FakeInsightsDb {
     const t = this.tenants.find((x) => x.id === args.p_tenant_id)
     switch (fn) {
       case "attempt_insights_due":
+        // Only a WEEKLY (on_demand = false), completed row marks a week done — migration 245's due().
         return ok(this.tenants
           .filter((x) => x.budget > 0 && x.cur.total > 0)
-          .filter((x) => ![...this.insights.values()].some((i) => i.tenant_id === x.id && i.week_start === args.p_week_start))
+          .filter((x) => ![...this.insights.values()].some((i) =>
+            i.tenant_id === x.id && i.week_start === args.p_week_start && i.on_demand === false && i.status !== "reserved"))
           .map((x) => ({ tenant_id: x.id, budget_usd: x.budget, model: x.model })))
       case "attempt_insights_aggregate":
         return ok(args.p_since === "2026-11-16T00:00:00.000Z" ? t!.cur : t!.prev)
       case "attempt_insights_month_spend_usd":
         return ok(t!.spent + [...this.insights.values()].filter((i) => i.tenant_id === t!.id).reduce((s, i) => s + Number(i.cost_usd), 0))
       case "attempt_insights_reserve": {
-        if ([...this.insights.values()].some((i) => i.tenant_id === t!.id && i.week_start === args.p_week_start)) {
+        // Dedupe is per (tenant, week_start, on_demand) — a weekly row and a "week so far" row for the same week coexist.
+        const onDemand = args.p_on_demand === true
+        if ([...this.insights.values()].some((i) => i.tenant_id === t!.id && i.week_start === args.p_week_start && i.on_demand === onDemand)) {
           return ok({ id: null, reason: "already_recorded" })
         }
         const spent = t!.spent + [...this.insights.values()].filter((i) => i.tenant_id === t!.id).reduce((s, i) => s + Number(i.cost_usd), 0)
         if (spent + Number(args.p_reserve_usd) > t!.budget) return ok({ id: null, reason: "budget_exhausted" })
         const id = crypto.randomUUID()
-        this.insights.set(id, { id, tenant_id: t!.id, week_start: args.p_week_start, status: "reserved", cost_usd: args.p_reserve_usd, model: args.p_model })
+        this.insights.set(id, { id, tenant_id: t!.id, week_start: args.p_week_start, status: "reserved", cost_usd: args.p_reserve_usd, model: args.p_model, on_demand: onDemand })
         return ok({ id })
       }
       case "attempt_insights_complete": {
@@ -202,6 +207,16 @@ Deno.test("previousIsoWeek: the last COMPLETE ISO week, Monday to Monday UTC", (
   assertEquals(previousIsoWeek(new Date("2026-11-29T23:59:00Z")).label, "2026-W47")
   // ISO week 1 of 2027 starts Monday 2027-01-04; the week before it is 2026-W53.
   assertEquals(previousIsoWeek(new Date("2027-01-04T09:00:00Z")).label, "2026-W53")
+})
+
+Deno.test("currentIsoWeekToDate: this ISO week so far — its Monday 00:00 UTC up to now, marked partial", () => {
+  // Wednesday of W48 (W48's Monday is 2026-11-23).
+  assertEquals(currentIsoWeekToDate(new Date("2026-11-25T13:30:00.000Z")), {
+    label: "2026-W48", weekStart: "2026-11-23", since: "2026-11-23T00:00:00.000Z",
+    until: "2026-11-25T13:30:00.000Z", prevSince: "2026-11-16T00:00:00.000Z", partial: true,
+  })
+  // On its own Monday morning, the window is this Monday 00:00 → now (a few hours), not the week just ended.
+  assertEquals(currentIsoWeekToDate(new Date("2026-11-23T09:00:00.000Z")).weekStart, "2026-11-23")
 })
 
 Deno.test("costUsd prices the requested model, a fallback hop at its own model, an unknown model at the ceiling", () => {
@@ -349,6 +364,47 @@ Deno.test("an unparseable answer stays billed on the ledger, is not delivered, a
   assertEquals(out.skipped, [{ tenant_id: T1, reason: "unparseable_answer" }])
 })
 
+// ── on-demand "week so far" (migration 245) ─────────────────────────────────────────────────────────────
+
+const WED = new Date("2026-11-25T13:30:00.000Z") // Wednesday of W48
+
+Deno.test("window:current runs this week so far — reserves on_demand, alert keyed + titled distinctly", async () => {
+  const db = new FakeInsightsDb([seed()])
+  const llm = new FakeLlm()
+  const out = await runInsights(db, llm, { now: WED, window: "current", channelDeps: channelDeps().deps })
+
+  assertEquals(out.week, "2026-W48")
+  assertEquals(out.stored, 1)
+  const reserve = db.calls.find((c) => c.fn === "attempt_insights_reserve")!
+  assertEquals(reserve.args.p_on_demand, true)
+  assertEquals(reserve.args.p_week_start, "2026-11-23")
+  assertEquals(db.stored()[0].on_demand, true)
+  // Distinct from the weekly alert so it neither dedupes against nor is mistaken for the complete insight.
+  assertEquals(db.alerts[0].dedupe_key, "ai-insight-2026-W48-sofar")
+  assertStringIncludes(String(db.alerts[0].title), "(week so far)")
+})
+
+Deno.test("the weekly default stays on_demand=false with the plain weekly alert key", async () => {
+  const db = new FakeInsightsDb([seed()])
+  await runInsights(db, new FakeLlm(), { now: NOW, channelDeps: channelDeps().deps })
+  assertEquals(db.calls.find((c) => c.fn === "attempt_insights_reserve")!.args.p_on_demand, false)
+  assertEquals(db.stored()[0].on_demand, false)
+  assertEquals(db.alerts[0].dedupe_key, "ai-insight-2026-W47")
+})
+
+Deno.test("an on-demand run and the weekly run for the SAME ISO week coexist — neither blocks the other", async () => {
+  const db = new FakeInsightsDb([seed()])
+  const llm = new FakeLlm()
+  // Owner runs "this week so far" mid-week (W48, week_start 2026-11-23, on_demand).
+  await runInsights(db, llm, { now: WED, window: "current", channelDeps: channelDeps().deps })
+  // Next Monday the cron summarises the now-complete W48 (same week_start, on_demand=false).
+  await runInsights(db, llm, { now: new Date("2026-11-30T09:00:00.000Z"), channelDeps: channelDeps().deps })
+
+  assertEquals(db.stored().length, 2)
+  assertEquals([...new Set(db.stored().map((r) => r.week_start))], ["2026-11-23"])
+  assertEquals(db.stored().map((r) => r.on_demand).sort(), [false, true])
+})
+
 // ── the HTTP entry ─────────────────────────────────────────────────────────────────────────────────────
 
 const serviceJwt = () => `x.${btoa(JSON.stringify({ role: "service_role" })).replace(/=+$/, "")}.y`
@@ -385,6 +441,24 @@ Deno.test("a service-role run returns the outcome counts", async () => {
   const body = await res.json()
   assertEquals(body.week, "2026-W47")
   assertEquals(body.stored, 1)
+})
+
+Deno.test("scope=current summarises this week so far; an unknown scope is a 400", async () => {
+  const db = new FakeInsightsDb([seed()])
+  const res = await handleAttemptInsights(
+    new Request("https://fn.test/attempt-insights?now=2026-11-25T13:30:00.000Z&scope=current", { method: "POST", headers: { Authorization: `Bearer ${serviceJwt()}` } }),
+    { env: () => "sk-ant-test", db: () => db, llm: () => new FakeLlm(), channelDeps: channelDeps().deps },
+  )
+  assertEquals(res.status, 200)
+  assertEquals((await res.json()).week, "2026-W48")
+  assertEquals(db.stored()[0].on_demand, true)
+
+  const bad = await handleAttemptInsights(
+    new Request("https://fn.test/attempt-insights?scope=nonsense", { method: "POST", headers: { Authorization: `Bearer ${serviceJwt()}` } }),
+    { env: () => "sk-ant-test", db: () => new FakeInsightsDb([]), llm: () => new FakeLlm() },
+  )
+  assertEquals(bad.status, 400)
+  assertEquals((await bad.json()).error, "bad_scope")
 })
 
 // ── paycraft-ga4-analytics-audit sub-plan 04: GA4 in the prompt, findings to analytics_findings ─────────────

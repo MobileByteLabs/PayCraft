@@ -134,6 +134,13 @@ const CODES: Record<string, Entry> = {
     fix: "Look at the webhook function logs; paid buyers may be waiting for access.",
   },
   offer_not_usable: { cause: "setup", text: "the discount couldn't be applied at checkout, so the buyer was sent at full price" },
+  os_refused: {
+    cause: "server",
+    text: "the phone wouldn't open the payment page in a browser",
+    fix: "The device refused to open the checkout URL — no default browser or an OS restriction. A spike right " +
+      "after a release usually means a build regressed opening links (SDK ≥ 3.0.20 fixed the iOS case that was " +
+      "silently killing every Stripe checkout).",
+  },
 }
 
 const OUTCOMES: Record<string, Entry> = {

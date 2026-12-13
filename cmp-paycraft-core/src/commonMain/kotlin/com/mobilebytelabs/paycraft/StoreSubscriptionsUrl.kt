@@ -13,9 +13,17 @@ package com.mobilebytelabs.paycraft
  * caller hide the affordance instead of opening a page that cannot help, which is the failure this
  * whole path exists to fix.
  */
-internal fun storeSubscriptionsUrlFor(platform: String): String? = when (platform.lowercase()) {
-    "android" -> "https://play.google.com/store/account/subscriptions"
-    // One Apple account page serves both.
-    "ios", "macos" -> "https://apps.apple.com/account/subscriptions"
-    else -> null
+internal fun storeSubscriptionsUrlFor(platform: String, provider: String? = null): String? {
+    // A web-billed subscription (Stripe, Razorpay, …) is unknown to the store: its page would show nothing.
+    // Null [provider] = not known yet → the store page, as before.
+    if (provider != null && provider.lowercase() !in STORE_PROVIDER_SLUGS) return null
+    return when (platform.lowercase()) {
+        "android" -> "https://play.google.com/store/account/subscriptions"
+        // One Apple account page serves both.
+        "ios", "macos" -> "https://apps.apple.com/account/subscriptions"
+        else -> null
+    }
 }
+
+/** Store-billed provider slugs: status rows say google_play / app_store, entitlements play / apple. */
+private val STORE_PROVIDER_SLUGS = setOf("google_play", "app_store", "play", "google", "apple")

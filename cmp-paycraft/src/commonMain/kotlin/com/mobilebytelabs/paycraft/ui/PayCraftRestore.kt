@@ -136,6 +136,9 @@ internal fun PayCraftRestore(
     modifier: Modifier = Modifier,
     // Set when the paywall found this email already paying: the sheet says so instead of the generic copy.
     alreadySubscribedEmail: String? = null,
+    // "Sign in to manage": skip the store-first restore. On a device whose entitlement is already live (a web
+    // subscription included) that step reports Restored and closes the sheet before any sign-in is offered.
+    signInOnly: Boolean = false,
 ) {
     // The visibility check comes BEFORE anything is resolved from Koin, and NOTHING here is a
     // `koinInject()` default, because a DEFAULT ARGUMENT IS EVALUATED AT THE CALL SITE — before this
@@ -156,6 +159,7 @@ internal fun PayCraftRestore(
         modifier = modifier,
         alreadySubscribedEmail = alreadySubscribedEmail,
         billingManager = koinInject(),
+        signInOnly = signInOnly,
     )
 }
 
@@ -165,6 +169,7 @@ private fun PayCraftRestoreSheet(
     modifier: Modifier,
     billingManager: BillingManager,
     alreadySubscribedEmail: String? = null,
+    signInOnly: Boolean = false,
 ) {
     // Re-apply the dashboard brand theme at the dialog boundary: a Dialog is a separate window that
     // does NOT inherit the PayCraftThemeProvider wrapping the paywall, so without this restore renders
@@ -185,6 +190,7 @@ private fun PayCraftRestoreSheet(
                 PayCraftRestoreContent(
                     billingManager = billingManager,
                     alreadySubscribedEmail = alreadySubscribedEmail,
+                    signInOnly = signInOnly,
                     onCancel = onDismiss,
                     onSuccess = onDismiss,
                 )
@@ -210,6 +216,7 @@ internal fun PayCraftRestoreContent(
     // Host override, else NATIVE sign-in by default — Apple only where it can complete (iOS, or an
     // Apple Services ID elsewhere). See rememberPayCraftSignIn. A parameter so tests drive each D6 state.
     signIn: PayCraftSignIn? = rememberPayCraftSignIn(),
+    signInOnly: Boolean = false,
 ) {
     ResetStaleSignIn(signIn)
     val signInState = signIn?.state ?: SignInState.Idle
@@ -266,7 +273,7 @@ internal fun PayCraftRestoreContent(
     // sign-in (Apple requires that a Restore tap works without an account). Returns false (a
     // no-op) where there is no native store; the sign-in buttons are then the way to restore.
     LaunchedEffect(Unit) {
-        if (billingManager.restoreStorePurchases()) outcome = RestoreOutcome.Restored
+        if (!signInOnly && billingManager.restoreStorePurchases()) outcome = RestoreOutcome.Restored
     }
 
     // Each conclusion is reported once (`paycraft_restore_result`); success auto-dismisses after 1.5 s.

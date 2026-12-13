@@ -38,7 +38,6 @@ const supabase = createClient(
 const LIMIT_WARN_THRESHOLD = () => knob("tenant_alerts_limit_warn");
 const WEBHOOK_FAIL_THRESHOLD = () => knob("tenant_alerts_webhook_fail_threshold");
 const EXPIRY_WARN_DAYS = () => knob("tenant_alerts_expiry_warn_days");
-const DEDUP_HOURS = () => knob("tenant_alerts_dedup_hours");
 
 serve(async (_req) => {
   await knobsReady();
@@ -77,21 +76,17 @@ serve(async (_req) => {
         const ratio = current / tenant.subscriber_limit;
 
         if (ratio >= 1.0 && prefs.limit_hit) {
-          if (await canSend(tenant.id, "limit_hit")) {
-            const email = limitHitEmail(tenant.name, tenant.subscriber_limit);
-            const sent = await recordAndDispatch(tenant, "limit_hit", "critical", email.subject, email.html,
-              `${tenant.name} has reached its limit of ${tenant.subscriber_limit} subscribers. New subscribers cannot be added until you upgrade.`,
-              { current, limit: tenant.subscriber_limit });
-            if (sent) results.limit_hit++; else results.skipped++;
-          } else { results.skipped++; }
+          const email = limitHitEmail(tenant.name, tenant.subscriber_limit);
+          const sent = await recordAndDispatch(tenant, "limit_hit", "critical", email.subject, email.html,
+            `${tenant.name} has reached its limit of ${tenant.subscriber_limit} subscribers. New subscribers cannot be added until you upgrade.`,
+            { current, limit: tenant.subscriber_limit });
+          if (sent) results.limit_hit++; else results.skipped++;
         } else if (ratio >= LIMIT_WARN_THRESHOLD() && prefs.limit_warn) {
-          if (await canSend(tenant.id, "limit_warn")) {
-            const email = limitWarningEmail(tenant.name, current, tenant.subscriber_limit);
-            const sent = await recordAndDispatch(tenant, "limit_warn", "digest", email.subject, email.html,
-              `${tenant.name} has ${current} of ${tenant.subscriber_limit} subscribers (${Math.round(ratio * 100)}% of its limit).`,
-              { current, limit: tenant.subscriber_limit });
-            if (sent) results.limit_warn++; else results.skipped++;
-          } else { results.skipped++; }
+          const email = limitWarningEmail(tenant.name, current, tenant.subscriber_limit);
+          const sent = await recordAndDispatch(tenant, "limit_warn", "digest", email.subject, email.html,
+            `${tenant.name} has ${current} of ${tenant.subscriber_limit} subscribers (${Math.round(ratio * 100)}% of its limit).`,
+            { current, limit: tenant.subscriber_limit });
+          if (sent) results.limit_warn++; else results.skipped++;
         }
       }
 
@@ -106,24 +101,22 @@ serve(async (_req) => {
 
         const consecutive = recentLogs?.every((l: any) => l.status === "failed");
         if (consecutive && recentLogs && recentLogs.length >= WEBHOOK_FAIL_THRESHOLD()) {
-          if (await canSend(tenant.id, "webhook_fail")) {
-            // Get last error message
-            const { data: lastFailed } = await supabase
-              .from("webhook_logs")
-              .select("error_message")
-              .eq("tenant_id", tenant.id)
-              .eq("status", "failed")
-              .order("created_at", { ascending: false })
-              .limit(1)
-              .single();
+          // Get last error message
+          const { data: lastFailed } = await supabase
+            .from("webhook_logs")
+            .select("error_message")
+            .eq("tenant_id", tenant.id)
+            .eq("status", "failed")
+            .order("created_at", { ascending: false })
+            .limit(1)
+            .single();
 
-            const lastError = lastFailed?.error_message || "Unknown error";
-            const email = webhookFailEmail(tenant.name, WEBHOOK_FAIL_THRESHOLD(), lastError);
-            const sent = await recordAndDispatch(tenant, "webhook_fail", "critical", email.subject, email.html,
-              `The last ${WEBHOOK_FAIL_THRESHOLD()} webhooks for ${tenant.name} all failed. Last error: ${lastError}`,
-              { consecutive_failures: WEBHOOK_FAIL_THRESHOLD(), last_error: lastError });
-            if (sent) results.webhook_fail++; else results.skipped++;
-          } else { results.skipped++; }
+          const lastError = lastFailed?.error_message || "Unknown error";
+          const email = webhookFailEmail(tenant.name, WEBHOOK_FAIL_THRESHOLD(), lastError);
+          const sent = await recordAndDispatch(tenant, "webhook_fail", "critical", email.subject, email.html,
+            `The last ${WEBHOOK_FAIL_THRESHOLD()} webhooks for ${tenant.name} all failed. Last error: ${lastError}`,
+            { consecutive_failures: WEBHOOK_FAIL_THRESHOLD(), last_error: lastError });
+          if (sent) results.webhook_fail++; else results.skipped++;
         }
       }
 
@@ -134,13 +127,11 @@ serve(async (_req) => {
         const daysLeft = Math.ceil((periodEnd.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
 
         if (daysLeft > 0 && daysLeft <= EXPIRY_WARN_DAYS()) {
-          if (await canSend(tenant.id, "sub_expiry")) {
-            const email = subscriptionExpiryEmail(tenant.name, daysLeft);
-            const sent = await recordAndDispatch(tenant, "sub_expiry", "digest", email.subject, email.html,
-              `The PayCraft subscription for ${tenant.name} expires in ${daysLeft} day${daysLeft === 1 ? "" : "s"}.`,
-              { days_left: daysLeft, billing_period_end: tenant.billing_period_end });
-            if (sent) results.sub_expiry++; else results.skipped++;
-          } else { results.skipped++; }
+          const email = subscriptionExpiryEmail(tenant.name, daysLeft);
+          const sent = await recordAndDispatch(tenant, "sub_expiry", "digest", email.subject, email.html,
+            `The PayCraft subscription for ${tenant.name} expires in ${daysLeft} day${daysLeft === 1 ? "" : "s"}.`,
+            { days_left: daysLeft, billing_period_end: tenant.billing_period_end });
+          if (sent) results.sub_expiry++; else results.skipped++;
         }
       }
     }
@@ -155,8 +146,9 @@ serve(async (_req) => {
 
 /**
  * Store the alert and fan it out to every enabled channel. False when tenant_alerts already holds this kind
- * for the tenant within 24 h (or the tenant turned it off) — nothing was sent. The tenant_alert_log mirror is
- * written only for an alert that was actually raised.
+ * for the tenant within 24 h (or the tenant turned it off) — nothing was sent. The 24 h dedupe is owned by the
+ * shared sender (tenant_alert_record, migration 211); this function no longer keeps its own tenant_alert_log
+ * mirror or canSend() pre-check — one dedupe, not two.
  */
 async function recordAndDispatch(
   tenant: { id: string; owner_email: string },
@@ -173,36 +165,11 @@ async function recordAndDispatch(
   if (!r.alertId) return false;
   const failed = r.deliveries.filter((d) => !d.ok);
   if (failed.length) console.warn(`tenant-alerts ${tenant.id}/${kind}: ${failed.map((d) => `${d.channel}: ${d.error}`).join("; ")} (retried by attempt-alerts)`);
-  await logAlert(tenant.id, kind, tenant.owner_email);
   return true;
 }
 
-/** Check if we already sent this alert type to this tenant within DEDUP_HOURS. */
-async function canSend(tenantId: string, alertType: string): Promise<boolean> {
-  const cutoff = new Date(Date.now() - DEDUP_HOURS() * 60 * 60 * 1000).toISOString();
-  const { count } = await supabase
-    .from("tenant_alert_log")
-    .select("*", { count: "exact", head: true })
-    .eq("tenant_id", tenantId)
-    .eq("alert_type", alertType)
-    .gte("sent_at", cutoff);
-
-  return (count || 0) === 0;
-}
-
-/** Log the alert for dedup and audit. */
-async function logAlert(tenantId: string, alertType: string, recipient: string) {
-  try {
-    await supabase.from("tenant_alert_log").insert({
-      tenant_id: tenantId,
-      alert_type: alertType,
-      recipient,
-      resend_id: null,
-    });
-  } catch (err) {
-    console.error("Failed to log alert:", err);
-  }
-}
+// canSend()/logAlert() removed: the shared sender's 24 h dedupe (tenant_alert_record) replaces the
+// tenant_alert_log second layer — one dedupe, not two.
 
 function jsonResponse(body: Record<string, any>, status = 200) {
   return new Response(JSON.stringify(body), {

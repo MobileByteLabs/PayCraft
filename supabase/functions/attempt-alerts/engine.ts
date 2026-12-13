@@ -155,13 +155,20 @@ export function webhookFailureDraft(r: Any, now: Date): AlertDraft {
   }
 }
 
+/**
+ * Order-of-magnitude bucket of a spike, so a spike that gets ~10x worse in the same 24 h re-alerts instead of
+ * being silenced by the stage-only dedupe. 5 failures → b0, 50 → b1, 500 → b2. Stateless (no "previous" needed).
+ */
+export const spikeBucket = (failures: number) => `b${Math.floor(Math.log10(Math.max(1, failures)))}`
+
 export function spikeDraft(r: Any, now: Date): AlertDraft {
   const rate = Number(r.baseline_rate_per_hour)
   return {
     tenantId: r.tenant_id,
     kind: "failure_rate_spike",
     severity: "critical",
-    dedupeKey: r.stage,
+    // stage + magnitude bucket: the first spike alerts, and a 10x-worse one re-alerts within the 24 h window.
+    dedupeKey: `${r.stage}:${spikeBucket(Number(r.failures))}`,
     title: `Failure spike at the ${r.stage} stage — ${plural(r.failures, "failure")} in the last hour`,
     body: [
       `${plural(r.failures, "purchase-attempt failure")} at the ${r.stage} stage between ${hhmm(r.window_start)} and ` +
@@ -179,7 +186,7 @@ export function spikeDraft(r: Any, now: Date): AlertDraft {
   }
 }
 
-export function digestDraft(kind: "abandon_digest" | "decline_digest", r: Any, now: Date): AlertDraft {
+export function digestDraft(kind: "abandon_digest" | "decline_digest", r: Any, now: Date, daily = false): AlertDraft {
   const reasons = explainReasons(r.reasons, kind === "abandon_digest")
   // "Declined" only when every failure was a refused payment; a store or network error is not a decline.
   const allDeclined = reasons.length > 0 && reasons.every((x) => x.cause === "declined")
@@ -187,12 +194,16 @@ export function digestDraft(kind: "abandon_digest" | "decline_digest", r: Any, n
     ? plural(r.count, "checkout") + " abandoned"
     : plural(r.count, "payment") + (allDeclined ? " declined" : " failed")
   const top = kind === "decline_digest" && reasons[0] ? `: ${reasons[0].text}` : ""
+  const day = new Date(r.window_start).toISOString().slice(0, 10)
   return {
     tenantId: r.tenant_id,
     kind,
     severity: "digest",
-    dedupeKey: `hour-${new Date(r.window_start).toISOString().slice(0, 13)}`,
-    title: `${noun} between ${hhmm(r.window_start)} and ${hhmm(r.window_end)} UTC${top}`,
+    // daily: one per UTC day; hourly: one per UTC hour. Daily tenants never also get the hourly row (engine routes).
+    dedupeKey: daily ? `day-${day}` : `hour-${new Date(r.window_start).toISOString().slice(0, 13)}`,
+    title: daily
+      ? `${noun} on ${day} (UTC)${top}`
+      : `${noun} between ${hhmm(r.window_start)} and ${hhmm(r.window_end)} UTC${top}`,
     body: [
       reasons.length ? ["Why:", ...reasons.map(reasonLine)].join("\n") : breakdown("Reasons", r.top_codes),
       breakdown("By provider", r.by_provider),
@@ -240,6 +251,33 @@ export function reasonLine(x: ExplainedReason): string {
   ].filter(Boolean).join("\n")
 }
 
+/**
+ * The owner's alerts are not getting through: in the window, every external-channel delivery failed and none
+ * was delivered. Inbox-visible (tenant_alerts is read directly), dedupe one per tenant per day. Never
+ * suppressible — the one alert that says alerting is broken. Source: alert_channel_health (migration 243).
+ */
+export function channelHealthDraft(r: Any, now: Date): AlertDraft {
+  const channels = Array.isArray(r.channels) && r.channels.length ? ` (${r.channels.join(", ")})` : ""
+  return {
+    tenantId: r.tenant_id,
+    kind: "channel_health",
+    severity: "critical",
+    dedupeKey: `day-${now.toISOString().slice(0, 10)}`,
+    title: "Alerts aren't being delivered",
+    body: [
+      `${plural(Number(r.alerts), "alert")} in the last ${knob("alerts_channel_health_window_min")} minutes could not ` +
+      `reach any of your external channels${channels} — every attempt failed. You are reading this in the dashboard ` +
+      `inbox because that is the only channel still working.`,
+      `Check Settings ▸ Alert channels: a rotated Slack URL, a changed webhook secret or a bouncing owner email are the usual causes.`,
+    ].join("\n"),
+    payload: {
+      alerts: Number(r.alerts), failed_deliveries: Number(r.failed_deliveries), channels: r.channels ?? [],
+      window_start: r.first_at, window_end: r.last_at,
+    },
+    at: now,
+  }
+}
+
 // ── Runs ────────────────────────────────────────────────────────────────────────────────────────────────
 
 async function retryInto(db: Any, result: AlertRunResult, deps: ChannelDeps) {
@@ -250,11 +288,30 @@ async function retryInto(db: Any, result: AlertRunResult, deps: ChannelDeps) {
   })
 }
 
+/**
+ * Per-tenant threshold overrides (migration 244 tenants.alert_overrides). An owner RAISES a floor to cut noise
+ * on a high-volume app; the engine drops candidates below the tenant's own floor before alerting. Absent → the
+ * global rconfig knob. (Lowering below the global floor is out of scope — the aggregate pre-filters on it.)
+ */
+async function loadOverrides(db: Any, result: AlertRunResult): Promise<(tid: string, key: string, value: number) => boolean> {
+  const overrides = new Map<string, Record<string, number>>()
+  try {
+    for (const r of await rpcRows(db, "alert_threshold_overrides", {})) {
+      overrides.set(r.tenant_id, (r.overrides ?? {}) as Record<string, number>)
+    }
+  } catch (e) {
+    result.errors.push(`alert_threshold_overrides: ${(e as Error).message}`)
+  }
+  const g = knob as unknown as (k: string) => number
+  return (tid, key, value) => value >= (overrides.get(tid)?.[key] ?? g(key))
+}
+
 /** The critical rules, then due retries. */
 export async function runCritical(db: Any, now: Date, deps: ChannelDeps = {}): Promise<AlertRunResult> {
   const d: ChannelDeps = { ...deps, now: () => now }
   const result = newResult("critical", now)
   const iso = now.toISOString()
+  const floorOk = await loadOverrides(db, result)
   await rule(result, "paid_not_granted", async () => {
     for (const r of await rpcRows(db, "attempt_alert_paid_not_granted", { p_now: iso, p_lookback_minutes: knob("alerts_paid_not_granted_lookback_min") })) {
       await raise(db, result, paidNotGrantedDraft(r, now), d)
@@ -273,42 +330,84 @@ export async function runCritical(db: Any, now: Date, deps: ChannelDeps = {}): P
         p_multiplier: knob("alerts_spike_multiplier"),
       })
     ) {
+      if (!floorOk(r.tenant_id, "alerts_spike_min_failures", Number(r.failures))) continue
       await raise(db, result, spikeDraft(r, now), d)
     }
   })
-  const analytics = async (name: string, fn: string, args: Record<string, unknown>, draft: (r: Any, now: Date) => AlertDraft | null) => {
+  // floor: the per-tenant override field that gates this rule (RAISE-only, migration 244).
+  const analytics = async (
+    name: string,
+    fn: string,
+    args: Record<string, unknown>,
+    draft: (r: Any, now: Date) => AlertDraft | null,
+    floor?: { knob: string; field: string },
+  ) => {
     await rule(result, name, async () => {
       for (const r of await rpcRows(db, fn, { p_now: iso, ...args })) {
+        if (floor && !floorOk(r.tenant_id, floor.knob, Number(r[floor.field]))) continue
         const a = draft(r, now)
         if (a) await raise(db, result, a, d)
       }
     })
   }
   await analytics("release_regression", "analytics_alert_release_regression",
-    { p_window_days: knob("alerts_release_window_days"), p_min_devices: knob("alerts_release_min_devices") }, releaseRegressionDraft)
+    { p_window_days: knob("alerts_release_window_days"), p_min_devices: knob("alerts_release_min_devices") }, releaseRegressionDraft,
+    { knob: "alerts_release_min_devices", field: "paywall_view_devices" })
   await analytics("sign_in_failing", "analytics_alert_sign_in_failing",
-    { p_window_minutes: knob("alerts_signin_window_min"), p_min_fails: knob("alerts_signin_min_fails") }, signInFailingDraft)
+    { p_window_minutes: knob("alerts_signin_window_min"), p_min_fails: knob("alerts_signin_min_fails") }, signInFailingDraft,
+    { knob: "alerts_signin_min_fails", field: "sign_in_fails" })
   await analytics("paywall_silent", "analytics_alert_paywall_silent",
-    { p_window_minutes: knob("alerts_silent_window_min"), p_min_baseline: knob("alerts_silent_min_baseline") }, paywallSilentDraft)
+    { p_window_minutes: knob("alerts_silent_window_min"), p_min_baseline: knob("alerts_silent_min_baseline") }, paywallSilentDraft,
+    { knob: "alerts_silent_min_baseline", field: "baseline_mean" })
+  await rule(result, "channel_health", async () => {
+    for (
+      const r of await rpcRows(db, "alert_channel_health", {
+        p_now: iso,
+        p_window_min: knob("alerts_channel_health_window_min"),
+        p_min_alerts: knob("alerts_channel_health_min_alerts"),
+      })
+    ) {
+      await raise(db, result, channelHealthDraft(r, now), d)
+    }
+  })
   await retryInto(db, result, d)
   return result
 }
 
-/** The hourly abandon + decline digests of the previous whole UTC hour, then due retries. */
+/**
+ * The abandon + decline digests, then due retries. Each tenant is on exactly one cadence (migration 244
+ * tenant_alert_prefs.digest_daily): hourly tenants get the previous whole UTC hour every run; daily tenants are
+ * skipped hourly and get the previous whole UTC day once, at the configured UTC hour.
+ */
 export async function runDigest(db: Any, now: Date, deps: ChannelDeps = {}): Promise<AlertRunResult> {
   const d: ChannelDeps = { ...deps, now: () => now }
   const result = newResult("digest", now)
   const iso = now.toISOString()
-  await rule(result, "abandon_digest", async () => {
-    for (const r of await rpcRows(db, "attempt_hourly_abandon_summary", { p_now: iso })) {
-      if (r.count > 0) await raise(db, result, digestDraft("abandon_digest", r, now), d)
-    }
-  })
-  await rule(result, "decline_digest", async () => {
-    for (const r of await rpcRows(db, "attempt_hourly_decline_summary", { p_now: iso })) {
-      if (r.count > 0) await raise(db, result, digestDraft("decline_digest", r, now), d)
-    }
-  })
+  const daily = new Set<string>()
+  try {
+    for (const r of await rpcRows(db, "attempt_daily_digest_tenants", {})) daily.add(r.tenant_id)
+  } catch (e) {
+    result.errors.push(`attempt_daily_digest_tenants: ${(e as Error).message}`)
+  }
+  const hourly = (kind: "abandon_digest" | "decline_digest", fn: string) =>
+    rule(result, kind, async () => {
+      for (const r of await rpcRows(db, fn, { p_now: iso })) {
+        if (r.count > 0 && !daily.has(r.tenant_id)) await raise(db, result, digestDraft(kind, r, now), d)
+      }
+    })
+  await hourly("abandon_digest", "attempt_hourly_abandon_summary")
+  await hourly("decline_digest", "attempt_hourly_decline_summary")
+  // Daily cadence: one run a day, at the configured UTC hour, for the daily-opted tenants only.
+  if (now.getUTCHours() === knob("alerts_daily_digest_hour_utc")) {
+    const dailyRule = (kind: "abandon_digest" | "decline_digest", fn: string) =>
+      rule(result, `${kind}_daily`, async () => {
+        for (const r of await rpcRows(db, fn, { p_now: iso })) {
+          if (r.count > 0 && daily.has(r.tenant_id)) await raise(db, result, digestDraft(kind, r, now, true), d)
+        }
+      })
+    await dailyRule("abandon_digest", "attempt_daily_abandon_summary")
+    await dailyRule("decline_digest", "attempt_daily_decline_summary")
+  }
   await retryInto(db, result, d)
   return result
 }

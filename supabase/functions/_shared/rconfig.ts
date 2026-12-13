@@ -40,6 +40,9 @@ export const DEFAULTS = {
   alerts_signin_window_min: 60,
   alerts_silent_min_baseline: 5,
   alerts_silent_window_min: 60,
+  alerts_channel_health_window_min: 360,
+  alerts_channel_health_min_alerts: 2,
+  alerts_daily_digest_hour_utc: 9,
   // tenant-alerts/index.ts
   tenant_alerts_limit_warn: 0.8,
   tenant_alerts_webhook_fail_threshold: 5,

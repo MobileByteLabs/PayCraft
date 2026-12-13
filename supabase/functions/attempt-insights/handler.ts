@@ -1,9 +1,11 @@
 // supabase/functions/attempt-insights/handler.ts
 //
-// POST /functions/v1/attempt-insights[?now=ISO][&tenant_id=UUID] — the weekly AI insight run (engine.ts).
-// Called by 211's `paycraft_attempt_insights` pg_cron job (Monday 09:00 UTC) through attempt_insights_dispatch()
-// (migration 212), or by an operator holding the service-role key: `now` moves the clock the "last ISO week" is
-// measured on, `tenant_id` limits the run to one app.
+// POST /functions/v1/attempt-insights[?now=ISO][&tenant_id=UUID][&scope=previous|current] — the AI insight run
+// (engine.ts). Called by 211's `paycraft_attempt_insights` pg_cron job (Monday 09:00 UTC) through
+// attempt_insights_dispatch() (migration 212), or by an operator holding the service-role key: `now` moves the
+// clock the window is measured on, `tenant_id` limits the run to one app, and `scope` picks the window —
+// `previous` (default) is the last COMPLETE ISO week (the cron), `current` is THIS week so far (the dashboard's
+// "run this week's insight now" button, recorded as an on_demand row per migration 245).
 //
 // The model key is the org-level vault alias `mbs-claude-api-key-1`, set as the function secret
 // ANTHROPIC_API_KEY (`supabase secrets set`). Without it the run refuses with 503 `anthropic_key_missing`
@@ -74,6 +76,10 @@ export async function handleAttemptInsights(req: Request, deps: HandlerDeps): Pr
   if (Number.isNaN(now.getTime())) return json(400, { error: "bad_now", detail: "now must be an ISO-8601 instant" })
   const tenantId = q.get("tenant_id")
   if (tenantId !== null && !UUID.test(tenantId)) return json(400, { error: "bad_tenant_id" })
+  const scope = q.get("scope")
+  if (scope !== null && scope !== "previous" && scope !== "current") {
+    return json(400, { error: "bad_scope", detail: "scope must be 'previous' or 'current'" })
+  }
 
   const apiKey = deps.env("ANTHROPIC_API_KEY")?.trim()
   if (!apiKey) {
@@ -89,7 +95,8 @@ export async function handleAttemptInsights(req: Request, deps: HandlerDeps): Pr
   try {
     const db = deps.db()
     const result = await runInsights(db, deps.llm(apiKey), {
-      now, tenantId, channelDeps: deps.channelDeps, ga4: deps.ga4 ?? ga4FromConnections(db, deps.env),
+      now, tenantId, window: scope === "current" ? "current" : "previous",
+      channelDeps: deps.channelDeps, ga4: deps.ga4 ?? ga4FromConnections(db, deps.env),
     })
     console.log(`[attempt-insights] ${JSON.stringify(result)}`)
     return json(result.errors.length ? 500 : 200, { ok: result.errors.length === 0, ...result })

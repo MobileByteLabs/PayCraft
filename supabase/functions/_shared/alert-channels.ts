@@ -49,6 +49,7 @@ export type AlertKind =
   | "sign_in_failing"
   | "paywall_silent"
   | "billing_issue"
+  | "channel_health"
 
 /** An alert to store and deliver. */
 export interface AlertDraft {
