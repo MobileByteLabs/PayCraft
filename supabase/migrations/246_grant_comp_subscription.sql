@@ -1,4 +1,4 @@
--- 243 — grant_comp_subscription: a tenant's SERVER may grant a COMPLIMENTARY subscription (scope subscribers:write).
+-- 246 — grant_comp_subscription: a tenant's SERVER may grant a COMPLIMENTARY subscription (scope subscribers:write).
 --
 -- THE GAP THIS FILLS
 -- change-plan / cancel (237) only act on an ALREADY-ACTIVE subscription, and every other path to premium
@@ -104,4 +104,4 @@ GRANT  EXECUTE ON FUNCTION public.grant_comp_subscription(UUID, TEXT, TEXT, TEXT
 COMMENT ON FUNCTION public.grant_comp_subscription(UUID, TEXT, TEXT, TEXT, INT) IS
   'Grant a complimentary subscription (provider=comp) by tenant+email: writes the same active subscriptions + '
   'entitlement_records rows a paid checkout would, so is_premium / get_subscription / get_entitlements / the '
-  'dashboard all agree. Idempotent per (tenant,email,mode). 243 — pcsk_ subscribers:write via POST /v1/subscribers/grant.';
+  'dashboard all agree. Idempotent per (tenant,email,mode). 246 — pcsk_ subscribers:write via POST /v1/subscribers/grant.';
