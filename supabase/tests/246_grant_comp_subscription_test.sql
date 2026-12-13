@@ -1,14 +1,14 @@
--- Assertions for migration 243 (grant_comp_subscription — complimentary subscription by tenant+email).
---   docker exec -i supabase_db_PayCraft psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/tests/243_grant_comp_subscription_test.sql
+-- Assertions for migration 246 (grant_comp_subscription — complimentary subscription by tenant+email).
+--   docker exec -i supabase_db_PayCraft psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/tests/246_grant_comp_subscription_test.sql
 BEGIN;
 DO $$
 DECLARE
   t UUID; t2 UUID; res JSONB; n INT; v_sub UUID; v_end TIMESTAMPTZ; v_end2 TIMESTAMPTZ;
 BEGIN
   INSERT INTO tenants (name, owner_email, api_key_test, api_key_live, webhook_secret_test, webhook_secret_live)
-  VALUES ('comp-243','c243@test.local','pk_test_'||gen_random_uuid(),'pk_live_'||gen_random_uuid(),'w','w') RETURNING id INTO t;
+  VALUES ('comp-246','c246@test.local','pk_test_'||gen_random_uuid(),'pk_live_'||gen_random_uuid(),'w','w') RETURNING id INTO t;
   INSERT INTO tenants (name, owner_email, api_key_test, api_key_live, webhook_secret_test, webhook_secret_live)
-  VALUES ('other-243','o243@test.local','pk_test_'||gen_random_uuid(),'pk_live_'||gen_random_uuid(),'w','w') RETURNING id INTO t2;
+  VALUES ('other-246','o246@test.local','pk_test_'||gen_random_uuid(),'pk_live_'||gen_random_uuid(),'w','w') RETURNING id INTO t2;
 
   -- 1. A live grant writes BOTH rows and the user reads premium across every path.
   res := grant_comp_subscription(t, '  Owner@X.test ', 'premium-yearly', 'live', 365);
@@ -72,6 +72,6 @@ BEGIN
   BEGIN PERFORM grant_comp_subscription(t, 'x@y.test', 'premium-yearly', 'prod', 365); RAISE EXCEPTION 'FAIL: bad mode accepted';
   EXCEPTION WHEN raise_exception THEN IF SQLERRM <> 'invalid_mode' THEN RAISE; END IF; END;
 
-  RAISE NOTICE '243 grant_comp_subscription: ALL ASSERTIONS PASSED';
+  RAISE NOTICE '246 grant_comp_subscription: ALL ASSERTIONS PASSED';
 END $$;
 ROLLBACK;
