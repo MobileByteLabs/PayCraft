@@ -40,6 +40,8 @@ it("owner → invokes attempt-insights for this tenant with the service role and
   expect(await res.json()).toMatchObject({ ok: true, week: "2026-W48", stored: 1 })
   const [url, init] = fetchMock.mock.calls[0]
   expect(String(url)).toContain("/functions/v1/attempt-insights?tenant_id=t-1")
+  // scope=current → the function runs THIS week so far (migration 245 on_demand), not the last complete week.
+  expect(String(url)).toContain("scope=current")
   expect((init as { headers: Record<string, string> }).headers.Authorization).toBe("Bearer svc-role-key")
 })
 

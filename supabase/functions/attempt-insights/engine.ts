@@ -74,6 +74,8 @@ export interface IsoWeek {
   until: string
   /** Start of the week before, for the trend line. */
   prevSince: string
+  /** True for a "week so far" run (currentIsoWeekToDate): an on-demand window that ends at `now`, not a full week. */
+  partial?: boolean
 }
 
 export interface LlmUsage {
@@ -112,24 +114,50 @@ export interface LlmClient {
 
 const DAY_MS = 86_400_000
 
-/** The last COMPLETE ISO week before `now` (Monday 00:00 UTC → next Monday 00:00 UTC). */
-export function previousIsoWeek(now: Date): IsoWeek {
-  const today = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())
-  const isoDow = new Date(today).getUTCDay() || 7 // Monday = 1 … Sunday = 7
-  const thisMonday = today - (isoDow - 1) * DAY_MS
-  const start = new Date(thisMonday - 7 * DAY_MS)
+/** The ISO week label (e.g. 2026-W47) for the week whose Monday 00:00 UTC is `mondayMs`. */
+function isoWeekLabel(mondayMs: number): string {
   // ISO week-year: the year of that week's Thursday.
-  const thursday = new Date(start.getTime() + 3 * DAY_MS)
-  const year = thursday.getUTCFullYear()
+  const year = new Date(mondayMs + 3 * DAY_MS).getUTCFullYear()
   const jan4 = Date.UTC(year, 0, 4)
   const week1Monday = jan4 - (((new Date(jan4).getUTCDay() || 7) - 1) * DAY_MS)
-  const week = Math.floor((start.getTime() - week1Monday) / (7 * DAY_MS)) + 1
+  const week = Math.floor((mondayMs - week1Monday) / (7 * DAY_MS)) + 1
+  return `${year}-W${String(week).padStart(2, "0")}`
+}
+
+/** Monday 00:00 UTC of the ISO week containing `now`. */
+function mondayOfWeek(now: Date): number {
+  const today = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())
+  const isoDow = new Date(today).getUTCDay() || 7 // Monday = 1 … Sunday = 7
+  return today - (isoDow - 1) * DAY_MS
+}
+
+/** The last COMPLETE ISO week before `now` (Monday 00:00 UTC → next Monday 00:00 UTC) — the weekly cron's window. */
+export function previousIsoWeek(now: Date): IsoWeek {
+  const thisMonday = mondayOfWeek(now)
+  const startMs = thisMonday - 7 * DAY_MS
   return {
-    label: `${year}-W${String(week).padStart(2, "0")}`,
-    weekStart: start.toISOString().slice(0, 10),
-    since: start.toISOString(),
+    label: isoWeekLabel(startMs),
+    weekStart: new Date(startMs).toISOString().slice(0, 10),
+    since: new Date(startMs).toISOString(),
     until: new Date(thisMonday).toISOString(),
-    prevSince: new Date(start.getTime() - 7 * DAY_MS).toISOString(),
+    prevSince: new Date(startMs - 7 * DAY_MS).toISOString(),
+  }
+}
+
+/**
+ * The ISO week IN PROGRESS, up to `now` (this Monday 00:00 UTC → now) — an owner's on-demand "week so far" run.
+ * weekStart is this Monday (the same the next weekly cron will use), so the on-demand row and the eventual complete
+ * row are kept apart by attempt_insights.on_demand (migration 245), never colliding on (tenant, week_start).
+ */
+export function currentIsoWeekToDate(now: Date): IsoWeek {
+  const thisMonday = mondayOfWeek(now)
+  return {
+    label: isoWeekLabel(thisMonday),
+    weekStart: new Date(thisMonday).toISOString().slice(0, 10),
+    since: new Date(thisMonday).toISOString(),
+    until: now.toISOString(),
+    prevSince: new Date(thisMonday - 7 * DAY_MS).toISOString(),
+    partial: true,
   }
 }
 
@@ -356,6 +384,12 @@ export interface RunDeps {
   channelDeps?: ChannelDeps
   /** Limit the run to one tenant (an operator re-run); every due tenant when absent. */
   tenantId?: string | null
+  /**
+   * Which window to summarise. "previous" (default) is the last COMPLETE ISO week — the weekly cron. "current" is
+   * this week so far (an owner's on-demand "run now"): a partial window recorded as an on_demand row that never
+   * collides with or suppresses the Monday complete run (migration 245).
+   */
+  window?: "previous" | "current"
   /** The tenant's GA4 week (paycraft-ga4-analytics-audit); null / absent = the digest runs on PayCraft data alone. */
   ga4?: (tenantId: string, week: IsoWeek) => Promise<Ga4Week | null>
 }
@@ -387,10 +421,11 @@ function alertDraft(tenantId: string, week: IsoWeek, insight: Insight, model: st
     tenantId,
     kind: "ai_insight",
     severity: "digest",
-    // tenant_alerts dedupes per (tenant, kind, key) for 24 h; the ledger's UNIQUE (tenant, week_start) makes it
-    // once per week for good.
-    dedupeKey: `ai-insight-${week.label}`,
-    title: `Payment insights ${week.label}: ${insight.headline}`.slice(0, 200),
+    // tenant_alerts dedupes per (tenant, kind, key) for 24 h; the ledger's UNIQUE (tenant, week_start, on_demand)
+    // makes it once per week per kind. A "week so far" run carries a distinct key + title so it never dedupes
+    // against — nor is mistaken for — that week's eventual complete insight.
+    dedupeKey: week.partial ? `ai-insight-${week.label}-sofar` : `ai-insight-${week.label}`,
+    title: `Payment insights ${week.label}${week.partial ? " (week so far)" : ""}: ${insight.headline}`.slice(0, 200),
     body: `${insight.summary}${recs}`.slice(0, 4000),
     payload: {
       week: week.label,
@@ -429,6 +464,7 @@ async function runTenant(
   // The authoritative check: atomic under a per-tenant lock, holding the worst case on the ledger.
   const reserved = await rpc<{ id: string | null; reason?: string }>(db, "attempt_insights_reserve", {
     p_tenant_id: tenantId, p_week_start: week.weekStart, p_model: tenant.model, p_reserve_usd: worst, p_now: deps.now.toISOString(),
+    p_on_demand: week.partial === true,
   })
   if (!reserved?.id) return (reserved?.reason as SkipReason) ?? "budget_exhausted"
 
@@ -466,7 +502,8 @@ async function runTenant(
   result.stored++
   // Each issue becomes a finding on the owner's AI audit (migration 216) — refreshed if this week's is already
   // there, never reopened once fixed. /idea-paycraft-analytics drains the open ones.
-  const weekEnd = new Date(Date.parse(week.until) - 86_400_000).toISOString().slice(0, 10)
+  // A complete week's `until` is next Monday 00:00 (last day = Sunday, so −1 day); a "week so far" ends at now.
+  const weekEnd = new Date(Date.parse(week.until) - (week.partial ? 0 : 86_400_000)).toISOString().slice(0, 10)
   for (const issue of insight.issues) {
     await rpc<string>(db, "analytics_finding_upsert", {
       p_tenant_id: tenantId, p_kind: issue.kind, p_severity: issue.severity, p_title: issue.title, p_summary: issue.evidence,
@@ -487,7 +524,7 @@ async function runTenant(
 
 /** The weekly run over every due tenant. One tenant failing never stops the others. */
 export async function runInsights(db: Any, llm: LlmClient, deps: RunDeps): Promise<RunResult> {
-  const week = previousIsoWeek(deps.now)
+  const week = deps.window === "current" ? currentIsoWeekToDate(deps.now) : previousIsoWeek(deps.now)
   const result: RunResult = { week: week.label, at: deps.now.toISOString(), due: 0, stored: 0, delivered: 0, spent_usd: 0, skipped: [], delivery_failures: [], errors: [] }
   const due = await rpc<Array<{ tenant_id: string; budget_usd: number | string; model: string }>>(db, "attempt_insights_due", {
     p_week_start: week.weekStart, p_since: week.since, p_until: week.until,

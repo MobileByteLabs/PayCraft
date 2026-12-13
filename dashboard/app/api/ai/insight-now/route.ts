@@ -5,10 +5,12 @@ import { requireTenant } from "@/lib/tenant"
 export const dynamic = "force-dynamic"
 
 /**
- * POST /api/ai/insight-now — run THIS WEEK's AI insight for the current app now, instead of waiting for the
- * Monday 09:00 UTC cron (attempt-insights). Owner/admin only: it spends the app's AI budget. The function dedupes
- * one insight per ISO week, so this can't be spammed — a second call in the same week finds it already recorded
- * and spends nothing. The result lands in the alerts inbox (kind ai_insight) exactly like the weekly one.
+ * POST /api/ai/insight-now — run THIS WEEK's AI insight for the current app now (scope=current: this Monday →
+ * now), instead of waiting for the Monday 09:00 UTC cron, which only ever summarises the last COMPLETE week.
+ * Owner/admin only: it spends the app's AI budget. The function dedupes one on-demand insight per ISO week
+ * (migration 245), so this can't be spammed — a second call the same week finds it already recorded and spends
+ * nothing — and it never collides with or suppresses that week's eventual complete (cron) insight. The result
+ * lands in the alerts inbox (kind ai_insight, titled "… (week so far)") exactly like the weekly one.
  */
 export async function POST(_req: NextRequest) {
   const { tenant, userId } = await requireTenant()
@@ -32,7 +34,7 @@ export async function POST(_req: NextRequest) {
 
   // The function authenticates the service role itself and limits the run to this one app; the weekly dedupe is
   // the rate-limit. Its own shape is surfaced as-is (503 anthropic_key_missing, 500 a tenant failed, 200 ok …).
-  const res = await fetch(`${base}/functions/v1/attempt-insights?tenant_id=${encodeURIComponent(tenant.id)}`, {
+  const res = await fetch(`${base}/functions/v1/attempt-insights?tenant_id=${encodeURIComponent(tenant.id)}&scope=current`, {
     method: "POST",
     headers: { Authorization: `Bearer ${serviceRole}`, "Content-Type": "application/json" },
   })
