@@ -38,6 +38,11 @@
 
   "observability": { "enabled": true },
 
+  // Background product→provider reconciler ("works overtime"): every 10 min the scheduled() handler in worker.ts
+  // POSTs /api/cron/sync-reconcile, re-syncing any product whose rollup sync_status isn't `synced`. Needs the
+  // SYNC_RECONCILE_SECRET var/secret set on the Worker (same value the route checks).
+  "triggers": { "crons": ["*/10 * * * *"] },
+
   // The three hostnames are Worker routes on the proxied CNAMEs that still point at the old Pages project:
   // a route takes the traffic before Pages sees it, so deleting a route hands that host straight back to
   // Pages — the rollback. (mcp./api. are routed by middleware.ts on the Host header.)

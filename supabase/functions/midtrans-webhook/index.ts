@@ -2,6 +2,7 @@ import { serve } from "https://deno.land/std@0.177.0/http/server.ts";
 import { withWebhookRateLimit } from "../_shared/webhook-rate-limit.ts";
 import { tenantIdFromPath } from "../_shared/webhook-path.ts";
 import { handleSubscriptionEvent } from "../_shared/subscription-handler.ts";
+import { lifetimePeriodEnd } from "../_shared/subscription-period.ts";
 
 /**
  * Midtrans Webhook (Notification) Handler.
@@ -51,7 +52,10 @@ serve(withWebhookRateLimit({ bucket: "webhook:midtrans" }, async (req) => {
     const statusMap: Record<string, string> = {
       capture: "active",
       settlement: "active",
-      pending: "active", // treat pending payment as active (optimistic)
+      // F7: `pending` is an UNPAID transaction — the funds are not captured. Granting on it is
+      // grant-before-payment, which the B1 lifetime period below would make a perpetual false grant.
+      // Map it to the canonical `pending` (not entitled) and wait for settlement/capture.
+      pending: "pending",
       cancel: "canceled",
       deny: "canceled",
       expire: "canceled",
@@ -73,7 +77,9 @@ serve(withWebhookRateLimit({ bucket: "webhook:midtrans" }, async (req) => {
         status,
         mode,
         periodStart: notification.transaction_time ? new Date(notification.transaction_time) : null,
-        periodEnd: null,
+        // B1: a settled Midtrans order is a one-time purchase = perpetual access. A null periodEnd
+        // read as not-premium and locked the paying buyer out; stamp the lifetime horizon on a grant.
+        periodEnd: status === "active" ? lifetimePeriodEnd() : null,
         cancelAtPeriodEnd: false,
         tenantId,
         eventType: `transaction.${txStatus}`,

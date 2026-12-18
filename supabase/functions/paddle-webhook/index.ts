@@ -2,6 +2,9 @@ import { serve } from "https://deno.land/std@0.177.0/http/server.ts";
 import { withWebhookRateLimit } from "../_shared/webhook-rate-limit.ts";
 import { tenantIdFromPath } from "../_shared/webhook-path.ts";
 import { handleSubscriptionEvent } from "../_shared/subscription-handler.ts";
+import { supabaseAdmin } from "../_shared/supabase-admin.ts";
+import { deliverAlert } from "../_shared/alert-channels.ts";
+import { refundAlertDraft } from "../_shared/refund.ts";
 
 /**
  * Paddle Webhook Handler.
@@ -100,6 +103,23 @@ serve(withWebhookRateLimit({ bucket: "webhook:paddle" }, async (req) => {
           tenantId,
           eventType,
         });
+        break;
+      }
+      case "adjustment.created": {
+        // M3 (refund visibility): Paddle signals a refund as an adjustment with action=refund. Alert
+        // the owner; no auto-revoke (operator policy). `subscription_id` can be null (one-time txn).
+        if (data.action === "refund") {
+          const amountMinor = data.totals?.total != null ? Number(data.totals.total) : null;
+          await deliverAlert(supabaseAdmin, refundAlertDraft({
+            provider: "paddle",
+            tenantId,
+            subscriptionRef: data.subscription_id ?? null,
+            paymentRef: data.transaction_id ?? data.id ?? null,
+            amountMinor: Number.isFinite(amountMinor) ? amountMinor : null,
+            currency: data.currency_code ?? null,
+            mode,
+          })).catch((e) => console.warn(`[paddle-webhook] refund alert failed: ${(e as Error).message}`));
+        }
         break;
       }
     }

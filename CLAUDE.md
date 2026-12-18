@@ -131,6 +131,26 @@ tiers; `__tests__/lib/sku.test.ts` fails if the mirror drifts from the migration
   that `sku`. Tests: `ExitOfferFlowTest`, `supabase/tests/226_exit_offer_test.sql`. Web: `WebExitSurvey.exitOffer`
   → `showExitSurvey` asks `answerSurvey("exit_offer")` first (starts the cap, not an answer) and shows the survey on
   No thanks (`ExitSurveyDialogTest`).
+- **Web abandon recovery (246):** the OUT-of-session, buyer-directed win-back for the web lane (the exit offer/survey
+  above is in-session only; owner alerts go to the owner; this reaches the buyer after they leave). When
+  `attempt-stitch` closes a WEB attempt `abandoned`/recoverable-`payment_failed`, the SAME tick runs `attempt-recover`
+  (`attempt-recover/{run.ts pure, deps.ts real, index.ts entry}`): `recovery_due` → `recover.ts#recoverable`
+  (drops setup/server faults) → mint a win-back offer with the tenant's **dedicated** recovery coupon
+  (`tenant_recovery_config.coupon_id`) → ask the Worker for the copy (`POST /api/ai/recovery-copy`, the ONLY AI step,
+  MBS router `AGENTS` binding — edge can't reach the router; refusal/over-budget/unreachable → `recover.ts#fallbackCopy`,
+  so a missing model never skips a buyer) → send ONE email (`_shared/email.ts#abandonRecoveryEmail`, Resend, tenant
+  verified sender else PayCraft shared — OQ1) whose CTA deep-links to `${checkout_url}?plan=&pc_offer=` (the web SDK's
+  existing `claimOffer`) → `recovery_record` (idempotent on `attempt_ref`). The owner gets an immediate dollar-weighted
+  `high_value_abandon` alert (`attempt-alerts/engine.ts`, floor `alerts_high_value_abandon_min_cents`, per-currency —
+  NOT USD-normalised, the house convention). The loop closes when the buyer subscribes: the `recovery_close_on_subscribe`
+  trigger on `subscriptions` stamps the open recovery `recovered` + revenue. Ledger `attempt_recoveries` (buyer email +
+  AI body live HERE, never in `paywall_events`/`attempt_events` — the PII boundary); opt-out `recovery_optouts` +
+  `recovery-optout` edge fn (the email's unsubscribe link); `recovery_due` excludes premium buyers, the per-buyer cap
+  (`recover_cap_days`) and opt-outs. Default OFF per tenant (`tenant_recovery_config`, saved by
+  `tenant_recovery_config_save`; dashboard mirror `dashboard/lib/recovery.ts`, Settings + funnel at `/recovery`,
+  `/api/recovery`). Knobs: `recover_{lookback_min,cap_days,offer_hours,ai_budget_usd}`, `alerts_high_value_abandon_*`.
+  Not 100%/110% — it maximises *recoverable* recovery; the provider's hosted page stays un-instrumentable. Tests:
+  `246_web_abandon_recovery_test.sql`, `__tests__/{attempt-recover,high-value-abandon}.test.ts`, `__tests__/lib/recovery.test.ts`.
 - **Store coupon periods:** `dashboard/lib/coupon-periods.ts#couponPeriodCount` is the one rule for both stores (Play
   `recurrenceCount`, App Store `numberOfPeriods`): counted in the plan's own period, a plan the duration doesn't fit is
   skipped. App Store coupons are PROMOTIONAL offers (`appstore-coupon-sync.ts`, `subscriptionPromotionalOffers`,

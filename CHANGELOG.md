@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- **Web abandon recovery.** A signed-in web buyer who leaves checkout without paying now gets one AI-personalised
+  win-back email (with a dedicated-coupon discount that deep-links straight back into checkout), and the owner gets an
+  immediate dollar-weighted "high-value abandon" alert. The buyer email is generated through the MBS AI router (with a
+  deterministic fallback so a missing model never skips a buyer), sent from the tenant's verified sender or PayCraft's
+  shared sender, and honours a per-buyer frequency cap + an unsubscribe link. The loop closes itself: when the buyer
+  subscribes, the recovery is stamped recovered with its revenue, surfaced in the dashboard's recovery funnel. Off by
+  default per app (Settings ▸ Abandon recovery). Server + dashboard only — no SDK/app change (the web SDK already
+  carries the offer into checkout). Migration 246; `attempt-recover` edge function on the existing stitch tick.
+
 ## 3.1.1
 
 - **Android: PayCraft works in apps with a domain-specific network security config.** The Android HTTP engine is now

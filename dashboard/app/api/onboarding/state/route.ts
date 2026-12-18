@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server"
 import { createClient } from "@/lib/supabase-server"
 import { MembershipLookupError, resolveTenantForUser } from "@/lib/tenant"
-import { readState, validateStepWrite, writeStep, type StepWriteInput } from "@/lib/onboarding-state"
+import { readState, validateStepWrite, verifyStepFact, writeStep, type StepWriteInput } from "@/lib/onboarding-state"
 
 /**
  * The wizard's window onto the onboarding SoT.
@@ -91,6 +91,16 @@ export async function PATCH(req: Request) {
   const v = validateStepWrite(body)
   if (!v.ok) {
     return NextResponse.json(v.detail ? { error: v.error, detail: v.detail } : { error: v.error }, { status: 400 })
+  }
+
+  // B4: a step whose truth is server-checkable (A2 = provider connected) must be TRUE, not merely
+  // carry evidence. Reject a false pass before it reaches the SoT.
+  const factError = await verifyStepFact(supabase, v.value)
+  if (factError) {
+    return NextResponse.json(
+      { error: factError, detail: "A2 (provider connected) requires an active payment provider on this app" },
+      { status: factError === "provider_not_connected" ? 409 : 503 },
+    )
   }
 
   // RLS (oas_owner_rw / ocs_owner_rw) authorizes the key value for this user's client.

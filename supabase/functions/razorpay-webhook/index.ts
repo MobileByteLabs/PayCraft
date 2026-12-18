@@ -6,6 +6,8 @@ import { razorpaySubscriptionState } from "../_shared/razorpay-subscription-stat
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.106.1?target=deno";
 import { handleConsumablePurchase } from "../_shared/consumable-handler.ts";
 import { handleSubscriptionEvent } from "../_shared/subscription-handler.ts";
+import { deliverAlert } from "../_shared/alert-channels.ts";
+import { refundAlertDraft } from "../_shared/refund.ts";
 import { razorpayAttempt, recordAttempt } from "../_shared/checkout-attempts.ts";
 import { supabaseAdmin } from "../_shared/supabase-admin.ts";
 import {
@@ -261,6 +263,25 @@ serve(withWebhookRateLimit({ bucket: "webhook:razorpay" }, async (req) => {
   console.log(
     `[razorpay-webhook] event=${eventType} mode=${mode} tenant=${tenantId ?? "self-hosted"}`,
   );
+
+  // M3 (refund visibility): a refund revokes nothing automatically (operator policy — a single-cycle
+  // refund isn't a cancellation), but the owner is alerted so they can act. `refund.processed` is the
+  // completion signal; `refund.created` carries a misleading status, so don't act on it.
+  if (eventType === "refund.processed") {
+    const refund = (parsed.payload as { refund?: { entity?: { id?: string; amount?: number; currency?: string; payment_id?: string } } })?.refund?.entity;
+    await attemptBestEffort("razorpay refund alert", () =>
+      deliverAlert(supabaseAdmin, refundAlertDraft({
+        provider: "razorpay",
+        tenantId,
+        paymentRef: refund?.payment_id ?? refund?.id ?? null,
+        amountMinor: refund?.amount ?? null,
+        currency: refund?.currency ?? null,
+        mode,
+      })));
+    return new Response(JSON.stringify({ received: true, refund: true }), {
+      status: 200, headers: { "Content-Type": "application/json" },
+    });
+  }
 
   if (!sub) {
     // A captured PAYMENT with no subscription envelope is how a one-time / consumable purchase

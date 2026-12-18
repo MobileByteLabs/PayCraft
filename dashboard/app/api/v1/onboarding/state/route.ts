@@ -2,7 +2,7 @@ import { NextResponse } from "next/server"
 import { withApiKey } from "@/lib/api-v1-helpers"
 import { auditApiAction, type ApiKeyContext } from "@/lib/api-key-auth"
 import { queryFailed } from "@/lib/api-security"
-import { readState, validateStepWrite, writeStep, type StepWriteInput } from "@/lib/onboarding-state"
+import { readState, validateStepWrite, verifyStepFact, writeStep, type StepWriteInput } from "@/lib/onboarding-state"
 export const dynamic = "force-dynamic"
 
 /**
@@ -46,6 +46,16 @@ export async function PATCH(req: Request) {
     const v = validateStepWrite({ ...input, scope: "app", tenant_id: ctx.tenantId })
     if (!v.ok) {
       return NextResponse.json(v.detail ? { error: v.error, detail: v.detail } : { error: v.error }, { status: 400 })
+    }
+
+    // B4: the same server-side fact probe the dashboard route runs — an agent/MCP caller must not be
+    // able to record A2=passed while no provider is connected either.
+    const factError = await verifyStepFact(ctx.admin, v.value)
+    if (factError) {
+      return NextResponse.json(
+        { error: factError, detail: "A2 (provider connected) requires an active payment provider on this app" },
+        { status: factError === "provider_not_connected" ? 409 : 503 },
+      )
     }
 
     const { steps, error } = await writeStep(ctx.admin, v.value, ctx.tenantId)

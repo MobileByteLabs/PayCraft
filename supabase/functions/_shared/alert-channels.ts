@@ -50,6 +50,8 @@ export type AlertKind =
   | "paywall_silent"
   | "billing_issue"
   | "channel_health"
+  | "high_value_abandon"
+  | "refund"
 
 /** An alert to store and deliver. */
 export interface AlertDraft {

@@ -221,3 +221,32 @@ export function escapeHtml(str: string): string {
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;");
 }
+
+/**
+ * The web abandon-recovery email (migration 246). `subject`/`body`/`ctaLabel` come from the AI router (or the
+ * deterministic fallback); `ctaUrl` deep-links back into checkout with the offer pre-claimed; `unsubUrl` opts the
+ * buyer out. `to` is the buyer; `from` is the tenant's verified sender when set, else PayCraft's shared sender
+ * (resolved by the caller). Plain HTML, same shell as every other PayCraft email.
+ */
+export function abandonRecoveryEmail(
+  to: string,
+  subject: string,
+  body: string,
+  ctaUrl: string,
+  ctaLabel: string,
+  unsubUrl: string,
+  from?: string,
+): EmailParams {
+  return {
+    to,
+    subject,
+    from,
+    html: wrap(`
+      <p style="color: #374151; white-space: pre-line;">${escapeHtml(body)}</p>
+      <p style="margin: 28px 0;">
+        <a href="${escapeHtml(ctaUrl)}" style="background:#111827;color:#fff;padding:12px 22px;border-radius:999px;text-decoration:none;font-weight:600;">${escapeHtml(ctaLabel)}</a>
+      </p>
+      <p style="color:#9ca3af;font-size:12px;">Not interested? <a href="${escapeHtml(unsubUrl)}" style="color:#9ca3af;">Don't send these again</a>.</p>
+    `),
+  };
+}

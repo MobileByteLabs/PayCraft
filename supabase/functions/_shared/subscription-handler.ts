@@ -110,7 +110,8 @@ export async function handleSubscriptionEvent(data: SubscriptionEvent) {
 
   try {
     if (data.email) {
-      // Full upsert — we have the email (checkout completed)
+      // Full upsert — we have the email (checkout completed). A one-time lane sets a lifetime periodEnd
+      // at its own webhook (B1, subscription-period.ts); the handler just persists whatever it was given.
       const row: Record<string, any> = {
         email: data.email.toLowerCase(),
         provider: data.provider,
