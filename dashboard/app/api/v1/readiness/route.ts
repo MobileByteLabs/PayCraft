@@ -3,6 +3,7 @@ import { requireApiKey, requestedTenant, isFailure, auditApiAction } from "@/lib
 import { queryFailed, withSecurityHeaders } from "@/lib/api-security"
 import type { PaywallGap } from "@/lib/paywall-coverage"
 import type { SecurityStatus } from "@/lib/identity-enforcement"
+import { type ProductSyncRow, unsyncedSellable } from "@/lib/sync-coverage"
 
 export const dynamic = "force-dynamic"
 
@@ -35,6 +36,17 @@ export async function GET(req: Request) {
     return queryFailed("v1/readiness", gapError)
   }
   const paywallGaps = (gapRows ?? []) as PaywallGap[]
+
+  // Sync-status gate (slice 3): an active product not synced to a connected provider is sellable-but-dead on
+  // that lane — the reels Android class. Readiness names it so CI / the dashboard can block before a buyer hits it.
+  const { data: prodRows, error: prodError } = await ctx.admin
+    .from("tenant_products")
+    .select("id,sku,active,sync_status,sync_state")
+    .eq("tenant_id", ctx.tenantId)
+  if (prodError) {
+    return queryFailed("v1/readiness", prodError)
+  }
+  const syncGaps = unsyncedSellable((prodRows ?? []) as ProductSyncRow[])
 
   // Identity enforcement (paycraft-device-identity-hardening AC-11): a CI job or agent asking "is this app safe
   // to enforce" needs the mode and how much traffic enforcing would refuse, without a second scope.
@@ -70,6 +82,8 @@ export async function GET(req: Request) {
     providers: rows,
     // Active products the published paywall cannot render — each with the package role a card would need.
     paywall_gaps: paywallGaps,
+    // Active products not synced to a connected provider (dead lane) — each with the providers still unsynced.
+    unsynced_products: syncGaps,
     // off | warn | enforce, and the requests enforcing would have refused in the last 7 days (GET /v1/security has
     // the per-surface breakdown and installs by SDK version).
     identity_enforcement: {
@@ -86,6 +100,7 @@ export async function GET(req: Request) {
       live_ready: rows.filter((r) => r.live_ready).length,
       test_ready: rows.filter((r) => r.test_ready).length,
       paywall_gaps: paywallGaps.length,
+      unsynced_products: syncGaps.length,
     },
     }),
   )

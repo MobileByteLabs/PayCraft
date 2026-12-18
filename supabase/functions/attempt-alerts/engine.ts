@@ -186,6 +186,37 @@ export function spikeDraft(r: Any, now: Date): AlertDraft {
   }
 }
 
+/**
+ * A web-lane buyer abandoned a purchase worth at least the high-value floor (246). Immediate, so the owner can
+ * follow up personally; the price leads the title (dollar-weighted), the "why" comes from failure-reason, and the
+ * body notes the automatic win-back is on its way when recovery is enabled. Dedupe one per attempt per 24 h.
+ */
+export function highValueAbandonDraft(r: Any, now: Date): AlertDraft {
+  const price = `${(Number(r.base_price_cents) / 100).toFixed(2)} ${r.base_currency ?? ""}`.trim()
+  const what = r.plan ? `${r.plan} via ${r.provider}` : `a ${r.provider} checkout`
+  const why = r.outcome === "payment_failed"
+    ? failureReason(r.error_class, r.error_code).text
+    : "the buyer left checkout without paying"
+  return {
+    tenantId: r.tenant_id,
+    kind: "high_value_abandon",
+    severity: "critical",
+    dedupeKey: r.attempt_ref,
+    title: `High-value abandon — ${price} · ${what}${testMode(r.mode)}`,
+    body: [
+      `A buyer abandoned a ${price} purchase (${what}): ${why}.`,
+      `Worth a personal follow-up — an AI win-back email goes out automatically when recovery is enabled.`,
+    ].join("\n"),
+    payload: {
+      attempt_ref: r.attempt_ref, plan: r.plan, provider: r.provider, outcome: r.outcome,
+      base_price_cents: r.base_price_cents, base_currency: r.base_currency,
+    },
+    stage: "checkout",
+    code: r.error_code ?? null,
+    at: now,
+  }
+}
+
 export function digestDraft(kind: "abandon_digest" | "decline_digest", r: Any, now: Date, daily = false): AlertDraft {
   const reasons = explainReasons(r.reasons, kind === "abandon_digest")
   // "Declined" only when every failure was a refused payment; a store or network error is not a decline.
@@ -332,6 +363,17 @@ export async function runCritical(db: Any, now: Date, deps: ChannelDeps = {}): P
     ) {
       if (!floorOk(r.tenant_id, "alerts_spike_min_failures", Number(r.failures))) continue
       await raise(db, result, spikeDraft(r, now), d)
+    }
+  })
+  await rule(result, "high_value_abandon", async () => {
+    const minCents = Number(knob("alerts_high_value_abandon_min_cents"))
+    for (
+      const r of await rpcRows(db, "attempt_alert_high_value_abandons", {
+        p_now: iso,
+        p_window_min: knob("alerts_high_value_abandon_window_min"),
+      })
+    ) {
+      if (Number(r.base_price_cents) >= minCents) await raise(db, result, highValueAbandonDraft(r, now), d)
     }
   })
   // floor: the per-tenant override field that gates this rule (RAISE-only, migration 244).
