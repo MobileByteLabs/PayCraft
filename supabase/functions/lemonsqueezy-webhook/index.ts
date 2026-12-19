@@ -2,6 +2,9 @@ import { serve } from "https://deno.land/std@0.177.0/http/server.ts";
 import { withWebhookRateLimit } from "../_shared/webhook-rate-limit.ts";
 import { tenantIdFromPath } from "../_shared/webhook-path.ts";
 import { handleSubscriptionEvent } from "../_shared/subscription-handler.ts";
+import { supabaseAdmin } from "../_shared/supabase-admin.ts";
+import { deliverAlert } from "../_shared/alert-channels.ts";
+import { refundAlertDraft } from "../_shared/refund.ts";
 
 /**
  * LemonSqueezy Webhook Handler.
@@ -58,6 +61,22 @@ serve(withWebhookRateLimit({ bucket: "webhook:lemonsqueezy" }, async (req) => {
       subscription_expired: "canceled",
     };
 
+    // M3 (refund visibility): alert the owner on a refund; no auto-revoke (operator policy).
+    // `subscription_payment_refunded` is a subscription invoice (carries subscription_id);
+    // `order_refunded` is a one-time order. LS amounts are minor units.
+    if ((eventName === "subscription_payment_refunded" || eventName === "order_refunded") && attrs) {
+      await deliverAlert(supabaseAdmin, refundAlertDraft({
+        provider: "lemonsqueezy",
+        tenantId,
+        subscriptionRef: attrs.subscription_id != null ? String(attrs.subscription_id) : null,
+        paymentRef: event.data?.id != null ? String(event.data.id) : null,
+        amountMinor: typeof attrs.total === "number" ? attrs.total : null,
+        currency: attrs.currency ?? null,
+        isFull: attrs.status !== "partial_refund",
+        mode,
+      })).catch((e) => console.warn(`[lemonsqueezy-webhook] refund alert failed: ${(e as Error).message}`));
+    }
+
     const status = statusMap[eventName];
     if (status && attrs) {
       await handleSubscriptionEvent({
@@ -68,8 +87,13 @@ serve(withWebhookRateLimit({ bucket: "webhook:lemonsqueezy" }, async (req) => {
         plan: attrs.variant_id?.toString() || attrs.product_id?.toString() || "unknown",
         status,
         mode,
-        periodStart: attrs.renews_at ? new Date(attrs.renews_at) : null,
-        periodEnd: attrs.ends_at ? new Date(attrs.ends_at) : null,
+        // B2 fix: LemonSqueezy `renews_at` is the NEXT billing date (the access expiry for an active
+        // sub) and `ends_at` is only set once the sub is cancelled (access until that date, else null).
+        // The old mapping had them swapped — periodEnd=ends_at was null for every active sub, so active
+        // LemonSqueezy subscribers read as not-premium (NULL > now() is false). Access expiry is
+        // `ends_at ?? renews_at`: the remaining-access date when cancelled, else the next renewal.
+        periodStart: null,
+        periodEnd: attrs.ends_at ? new Date(attrs.ends_at) : attrs.renews_at ? new Date(attrs.renews_at) : null,
         cancelAtPeriodEnd: attrs.cancelled === true,
         tenantId,
         eventType: eventName,

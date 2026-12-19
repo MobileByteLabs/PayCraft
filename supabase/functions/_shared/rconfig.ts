@@ -43,6 +43,16 @@ export const DEFAULTS = {
   alerts_channel_health_window_min: 360,
   alerts_channel_health_min_alerts: 2,
   alerts_daily_digest_hour_utc: 9,
+  // Web abandon recovery (246). high-value owner alert fires for a web abandon whose product base price is at
+  // or above this many minor units (per-currency, not USD-normalised — the house convention; ~$5 / ₹5 / €5).
+  alerts_high_value_abandon_min_cents: 500,
+  alerts_high_value_abandon_window_min: 60,
+  // The buyer-recovery email loop (Worker-side): how long an abandon stays eligible, the per-buyer cap, the
+  // offer life, and the per-message AI budget. Read by the dashboard recovery cron (dashboard/lib/rconfig.ts).
+  recover_lookback_min: 1440,
+  recover_cap_days: 14,
+  recover_offer_hours: 72,
+  recover_ai_budget_usd: 0.05,
   // tenant-alerts/index.ts
   tenant_alerts_limit_warn: 0.8,
   tenant_alerts_webhook_fail_threshold: 5,

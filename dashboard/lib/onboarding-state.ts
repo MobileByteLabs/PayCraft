@@ -104,6 +104,38 @@ export function validateStepWrite(body: StepWriteInput): Validated {
 }
 
 /**
+ * B4 fix: "evidence present" must not mean "evidence true". validateStepWrite only checks that
+ * `evidence` is non-null; the wizard (and any MCP/agent caller) could therefore record
+ * `A2 passed` — the step that claims a payment provider is connected — while NO provider was
+ * connected, the exact phantom-truth class migration 117's header was written to kill. Before a
+ * step whose truth is a server-checkable FACT is written `passed`, we PROBE that fact. Shared by
+ * both writers (the cookie route and `/api/v1/onboarding/state`) so the gate can't be bypassed by
+ * picking a route.
+ *
+ * Returns an error code to reject with, or null when the write may proceed:
+ *   - "provider_not_connected" — A2 passed but the app has no active provider (409).
+ *   - "provider_check_failed"  — the probe itself errored; fail CLOSED on a money-adjacent gate so a
+ *                                false pass is never recorded during a DB blip (503, caller retries).
+ */
+export async function verifyStepFact(
+  client: SupabaseClient<any>,
+  w: StepWrite,
+): Promise<string | null> {
+  // A2 = "payment provider connected" (the wizard's convention; deriveStep gates step 3 on it).
+  if (w.scope === "app" && w.step_id === "A2" && w.status === "passed" && w.tenant_id) {
+    const { data, error } = await client
+      .from("tenant_providers")
+      .select("provider")
+      .eq("tenant_id", w.tenant_id)
+      .eq("is_active", true)
+      .limit(1)
+    if (error) return "provider_check_failed"
+    if (!data || data.length === 0) return "provider_not_connected"
+  }
+  return null
+}
+
+/**
  * Upsert one step. `keyVal` is the tenant id (scope=app) or the owner user id (scope=customer) —
  * the caller supplies it from an AUTHORIZED source, never straight from the body for customer scope.
  */
