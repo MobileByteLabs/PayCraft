@@ -13,6 +13,7 @@ import { EmptyState } from "@/components/ui/empty-state"
 import { AppsMatrix, type AppMatrixRow } from "@/components/dashboard/apps-matrix"
 import { AppsComparisonChart } from "@/components/charts/apps-comparison-chart"
 import { OverviewMetrics, type OverviewPoint } from "@/components/dashboard/overview-metrics"
+import { GoLiveChecklist } from "@/components/dashboard/go-live-checklist"
 
 /**
  * Account overview — a RevenueCat-style landing across EVERY app the signed-in
@@ -223,6 +224,9 @@ function OverviewBody({ apps, data }: { apps: AccountApp[]; data: Awaited<Return
           </>
         }
       />
+
+      {/* Go-live checklist (M10) — renders only while the active app can't yet take a payment. */}
+      <GoLiveChecklist />
 
       {/* ── Account metrics: FOUR EQUAL PEERS ────────────────────────────────
           No gradient hero card. On a multi-app billing account no single number
