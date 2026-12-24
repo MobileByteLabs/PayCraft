@@ -12,6 +12,7 @@ import { useSearchParams } from "next/navigation"
 import { useQuery } from "@tanstack/react-query"
 import { useDashboard } from "@/components/app-providers"
 import { QueryError, QueryLoading, unwrap } from "@/components/providers/query-state"
+import { PlatformReachPanel } from "@/components/providers/platform-reach-panel"
 import { PageHeader } from "@/components/ui/page-header"
 import { Card, CardBody } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
@@ -180,6 +181,8 @@ export function ProvidersOverview() {
           ) : undefined
         }
       />
+
+      <PlatformReachPanel />
 
       {query.isPending ? (
         <QueryLoading label="Loading payment providers…" rows={4} />
