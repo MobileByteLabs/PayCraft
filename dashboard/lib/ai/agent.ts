@@ -27,7 +27,7 @@ export const READ_TOOLS = [
   "paycraft_provider_accounts", "paycraft_apps", "paycraft_sync_report", "paycraft_sync_events",
   "paycraft_coupons", "paycraft_paywall", "paycraft_onboarding_state", "paycraft_store_readiness",
   "paycraft_webhooks", "paycraft_attempts", "paycraft_attempt", "paycraft_payment_health", "paycraft_funnel",
-  "paycraft_analytics",
+  "paycraft_analytics", "paycraft_revenue",
 ] as const
 
 /** Write tools: the agent may only propose these; the user confirms each one. */

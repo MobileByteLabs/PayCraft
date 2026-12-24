@@ -1,5 +1,6 @@
 import { GET as readinessGET } from "@/app/api/v1/readiness/route"
 import { GET as platformStatusGET } from "@/app/api/v1/platform-status/route"
+import { GET as revenueGET } from "@/app/api/v1/revenue/route"
 import { GET as syncGET, POST as syncPOST } from "@/app/api/v1/sync/route"
 import { GET as productsGET, POST as productsPOST } from "@/app/api/v1/products/route"
 import { GET as productGET, PATCH as productPATCH } from "@/app/api/v1/products/[id]/route"
@@ -209,6 +210,20 @@ export const MCP_TOOLS: McpTool[] = [
       "readiness + public store-liveness + product sync. Requires readiness:read.",
     inputSchema: obj({ ...TENANT }),
     invoke: (_a, auth, origin) => call(platformStatusGET, "GET", "/api/v1/platform-status", auth, origin),
+  },
+  {
+    name: "paycraft_revenue",
+    title: "Revenue & lifecycle metrics",
+    description:
+      "Revenue and lifecycle rollup for a window (default 30 days): per-currency MRR (a current snapshot, " +
+      "NOT summed across currencies and not historical), cohort trial→paid conversion (of trials that STARTED " +
+      "in the window, how many converted), refund rate (refunded over the paid cohort touched in the window), " +
+      "and failed-renewal recovery rate (of billing issues that reached an outcome, how many recovered). All " +
+      "from real tables. Use for 'what's our MRR / trial conversion / refund rate / dunning recovery?'. " +
+      "paycraft_analytics is the funnel + payment-health view; this is the money + retention view. Requires subscribers:read.",
+    inputSchema: obj({ ...TENANT, days: { type: "integer", minimum: 1, maximum: 365, description: "Window length in days back from now. Default 30." } }),
+    invoke: (a, auth, origin) =>
+      call(revenueGET, "GET", `/api/v1/revenue${a.days ? `?days=${a.days}` : ""}`, auth, origin),
   },
   {
     name: "paycraft_security",
