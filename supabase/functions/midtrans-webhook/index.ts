@@ -1,8 +1,11 @@
 import { serve } from "https://deno.land/std@0.177.0/http/server.ts";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.106.1?target=deno";
 import { withWebhookRateLimit } from "../_shared/webhook-rate-limit.ts";
 import { tenantIdFromPath } from "../_shared/webhook-path.ts";
 import { handleSubscriptionEvent } from "../_shared/subscription-handler.ts";
 import { lifetimePeriodEnd } from "../_shared/subscription-period.ts";
+import { deliverAlert } from "../_shared/alert-channels.ts";
+import { refundAlertDraft } from "../_shared/refund.ts";
 
 /**
  * Midtrans Webhook (Notification) Handler.
@@ -48,6 +51,32 @@ serve(withWebhookRateLimit({ bucket: "webhook:midtrans" }, async (req) => {
 
   console.log(`Midtrans event: ${txStatus} | order=${notification.order_id} | tenant=${tenantId || "self-hosted"}`);
 
+  // M3 refund policy: a refund RECORDS + ALERTS the owner but does NOT auto-revoke (the real cancel
+  // arrives as cancel/expire). Previously `refund` mapped to `canceled` and silently revoked with no
+  // alert. Amount omitted on purpose — Midtrans gross_amount is in the currency's major units (IDR has
+  // none), so dividing by 100 would misreport it; the order ref is what the owner traces by.
+  if (txStatus === "refund" || txStatus === "partial_refund") {
+    const SERVICE_ROLE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
+    const SUPABASE_URL = Deno.env.get("SUPABASE_URL") || "";
+    if (tenantId && SERVICE_ROLE && SUPABASE_URL) {
+      const admin = createClient(SUPABASE_URL, SERVICE_ROLE, { auth: { persistSession: false, autoRefreshToken: false } });
+      try {
+        await deliverAlert(admin, refundAlertDraft({
+          provider: "midtrans",
+          tenantId,
+          paymentRef: notification.order_id ?? null,
+          isFull: txStatus === "refund",
+          mode,
+        }));
+      } catch (err) {
+        console.error("Midtrans refund alert failed:", err);
+      }
+    }
+    return new Response(JSON.stringify({ received: true, refund: true }), {
+      status: 200, headers: { "Content-Type": "application/json" },
+    });
+  }
+
   try {
     const statusMap: Record<string, string> = {
       capture: "active",
@@ -59,7 +88,6 @@ serve(withWebhookRateLimit({ bucket: "webhook:midtrans" }, async (req) => {
       cancel: "canceled",
       deny: "canceled",
       expire: "canceled",
-      refund: "canceled",
     };
 
     const status = statusMap[txStatus];
