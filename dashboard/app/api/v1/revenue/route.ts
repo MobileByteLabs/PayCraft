@@ -27,5 +27,7 @@ export async function GET(req: Request) {
   })
   if (error) return queryFailed("v1/revenue", error)
 
-  return withSecurityHeaders(NextResponse.json({ tenant_id: ctx.tenantId, days, ...(data as object) }))
+  return withSecurityHeaders(
+    NextResponse.json({ tenant_id: ctx.tenantId, days, ...(data as object) }),
+  )
 }
