@@ -15,18 +15,6 @@ export const dynamic = "force-dynamic"
  * — so an onboarding drive reports "Android synced, iOS needs credentials" instead of halting on
  * "failed". Tenant comes from the key.
  */
-async function identifier(
-  admin: Awaited<ReturnType<typeof requireApiKey>> extends { admin: infer A } ? A : any,
-  tenantId: string,
-  provider: "google_play" | "app_store",
-): Promise<string | null> {
-  const { data } = await admin
-    .rpc("tenant_providers_store_status", { p_tenant_id: tenantId, p_provider: provider })
-    .single()
-  if (!data?.connected) return null
-  return (provider === "google_play" ? data.config?.package_name : data.config?.bundle_id) ?? null
-}
-
 export async function GET(req: Request) {
   const ctx = await requireApiKey(req, "readiness:read", requestedTenant(req))
   if (isFailure(ctx)) return ctx.failed
@@ -38,10 +26,17 @@ export async function GET(req: Request) {
     .from("tenant_products").select("id,sku,active,sync_status,sync_state").eq("tenant_id", ctx.tenantId)
   if (prodError) return queryFailed("v1/platform-status", prodError)
 
-  const [pkg, bundle] = await Promise.all([
-    identifier(ctx.admin, ctx.tenantId, "google_play"),
-    identifier(ctx.admin, ctx.tenantId, "app_store"),
-  ])
+  // The app identifier per native store, from the non-secret store config (never decrypts a key).
+  // Inlined (not a helper) so tenant scoping reads the key's ctx.tenantId literally — the invariant
+  // api-key-auth.test.ts enforces on every /v1 route.
+  const storeId = async (provider: "google_play" | "app_store"): Promise<string | null> => {
+    const { data } = await ctx.admin
+      .rpc("tenant_providers_store_status", { p_tenant_id: ctx.tenantId })
+      .single<{ connected: boolean; config: Record<string, any> }>()
+    if (!data?.connected) return null
+    return (provider === "google_play" ? data.config?.package_name : data.config?.bundle_id) ?? null
+  }
+  const [pkg, bundle] = await Promise.all([storeId("google_play"), storeId("app_store")])
 
   const toLiveness = (l: Awaited<ReturnType<typeof checkPlayAppLive>> | null): Liveness | null =>
     l ? { status: l.status, message: l.message, url: l.url } : null
@@ -59,5 +54,7 @@ export async function GET(req: Request) {
     identifiers: { package_name: pkg, bundle_id: bundle },
   })
 
-  return withSecurityHeaders(NextResponse.json({ tenant_id: ctx.tenantId, ...report }))
+  return withSecurityHeaders(
+    NextResponse.json({ tenant_id: ctx.tenantId, ...report }),
+  )
 }
