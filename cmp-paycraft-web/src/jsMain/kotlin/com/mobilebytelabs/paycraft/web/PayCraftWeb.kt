@@ -68,7 +68,21 @@ class PayCraftWeb(
     private val mode = when (mode?.lowercase()) {
         "test" -> "test"
         "live" -> "live"
-        else -> if (apiKey.startsWith("pk_test_")) "test" else "live"
+        else -> {
+            val prefixed = apiKey.startsWith("pk_test_") || apiKey.startsWith("pk_live_")
+            // A modeless key (`pk_<hex>`, migration 148+) carries no tier signal. The web client has no
+            // build-identity to resolve mode from (the KMP SDK's basis), so an un-prefixed key with no
+            // explicit `mode` resolves to LIVE — which silently transacted real money on staging sites.
+            // Don't flip the default (a prod site relies on it), but make the ambiguity LOUD so the
+            // integrator sets mode explicitly. Passing `mode = "test"` on staging silences this.
+            if (!prefixed) {
+                console.warn(
+                    "PayCraftWeb: key has no pk_test_/pk_live_ prefix and no explicit mode — defaulting " +
+                        "to LIVE (real charges). Pass mode = \"test\" on staging/dev to be sure.",
+                )
+            }
+            if (apiKey.startsWith("pk_test_")) "test" else "live"
+        }
     }
     internal val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val json = Json {

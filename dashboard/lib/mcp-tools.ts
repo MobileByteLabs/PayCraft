@@ -1,4 +1,5 @@
 import { GET as readinessGET } from "@/app/api/v1/readiness/route"
+import { GET as platformStatusGET } from "@/app/api/v1/platform-status/route"
 import { GET as syncGET, POST as syncPOST } from "@/app/api/v1/sync/route"
 import { GET as productsGET, POST as productsPOST } from "@/app/api/v1/products/route"
 import { GET as productGET, PATCH as productPATCH } from "@/app/api/v1/products/[id]/route"
@@ -194,6 +195,20 @@ export const MCP_TOOLS: McpTool[] = [
       "test payments yet'. Requires scope readiness:read.",
     inputSchema: obj({ ...TENANT }),
     invoke: (_a, auth, origin) => call(readinessGET, "GET", "/api/v1/readiness", auth, origin),
+  },
+  {
+    name: "paycraft_platform_status",
+    title: "Per-platform reach",
+    description:
+      "Which PLATFORMS this app has reached, one row each — Android (Google Play), iOS/macOS (App Store), Web — " +
+      "with a single reach verdict: live (connected + app published + products synced), connected (connected but " +
+      "app unpublished or nothing synced yet), not_registered (no provider connected — carries `requirements`: the " +
+      "exact credentials to supply and the page to connect them), or needs_attention (a connected credential is " +
+      "rejected — the only 'failed' case). Use this to answer 'which platforms are set up and what does the rest " +
+      "need?' — it reaches what it can and names the flow for the rest, never a blanket failure. Composes provider " +
+      "readiness + public store-liveness + product sync. Requires readiness:read.",
+    inputSchema: obj({ ...TENANT }),
+    invoke: (_a, auth, origin) => call(platformStatusGET, "GET", "/api/v1/platform-status", auth, origin),
   },
   {
     name: "paycraft_security",

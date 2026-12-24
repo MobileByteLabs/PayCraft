@@ -2,6 +2,8 @@
 
 import {
   TrendingDown,
+  TrendingUp,
+  Minus,
   Users,
   CreditCard,
   LogOut,
@@ -330,6 +332,16 @@ function MetricsSection({ mrrRes, churnRes, subCountRes, revenueRes, webhookRes,
   const trialSubs = subCountRes.data?.trial_count ?? 0
   const churnLatest =
     (churnRes.data && churnRes.data[churnRes.data.length - 1]?.churn_rate) ?? 0
+  // The badge must read the real rate, not a hardcoded "Healthy": a 40% churn with a green
+  // down-arrow is a lie the owner acts on. No churn rows = no data, said as "—", never 0% Healthy.
+  const hasChurnData = (churnRes.data?.length ?? 0) > 0
+  const churnBadge = !hasChurnData
+    ? { Icon: Minus, cls: "text-ink-400", label: "No data" }
+    : churnLatest <= 0.03
+      ? { Icon: TrendingDown, cls: "text-success-600", label: "Healthy" }
+      : churnLatest <= 0.07
+        ? { Icon: Minus, cls: "text-warning-600", label: "Watch" }
+        : { Icon: TrendingUp, cls: "text-danger-600", label: "High" }
   const webhookSuccessRate = webhookRes.data?.success_rate ?? 1
   const webhookSuccess = webhookRes.data?.success ?? 0
   const webhookTotal = webhookRes.data?.total ?? 0
@@ -472,11 +484,11 @@ function MetricsSection({ mrrRes, churnRes, subCountRes, revenueRes, webhookRes,
           </div>
           <div className="flex items-baseline gap-2">
             <span className="text-2xl font-extrabold tabular-nums text-ink-900">
-              {(churnLatest * 100).toFixed(1)}%
+              {hasChurnData ? `${(churnLatest * 100).toFixed(1)}%` : "—"}
             </span>
-            <span className="text-xs font-bold text-success-600 flex items-center gap-0.5">
-              <TrendingDown className="w-3.5 h-3.5" strokeWidth={2.5} />
-              Healthy
+            <span className={`text-xs font-bold ${churnBadge.cls} flex items-center gap-0.5`}>
+              <churnBadge.Icon className="w-3.5 h-3.5" strokeWidth={2.5} />
+              {churnBadge.label}
             </span>
           </div>
         </div>
@@ -512,7 +524,7 @@ function MetricsSection({ mrrRes, churnRes, subCountRes, revenueRes, webhookRes,
                 Monthly recurring revenue
               </h3>
               <p className="text-xs text-ink-500 mt-0.5">
-                Real-time growth across all billing cycles
+                Estimated — active subscribers each month at today&apos;s ARPU
               </p>
             </div>
             <span className="px-2.5 py-1 bg-ink-100 text-ink-600 text-[10px] font-bold rounded-full uppercase tracking-widest">
@@ -525,8 +537,8 @@ function MetricsSection({ mrrRes, churnRes, subCountRes, revenueRes, webhookRes,
           <div className="h-64">
             {mrrSeries.length === 0 ? (
               <div className="flex h-full flex-col items-center justify-center rounded-lg border border-dashed border-ink-200 px-6 text-center">
-              <p className="text-sm font-medium text-ink-700">"No revenue history yet"</p>
-              <p className="mt-1 text-xs text-ink-500">"This chart fills in as subscriptions are created. Nothing is estimated."</p>
+              <p className="text-sm font-medium text-ink-700">No revenue history yet</p>
+              <p className="mt-1 text-xs text-ink-500">This chart fills in as subscriptions are created.</p>
             </div>
             ) : (
               <MRRChart data={mrrSeries} />

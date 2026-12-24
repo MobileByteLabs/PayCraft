@@ -4,7 +4,7 @@
 // refundAlertDraft builds that owner alert — kind "refund", a stable per-refund dedupe key, and a body
 // that names what to trace it by and states access was not auto-changed.
 import { assert, assertEquals } from "https://deno.land/std@0.224.0/assert/mod.ts"
-import { refundAlertDraft } from "../_shared/refund.ts"
+import { chargebackAlertDraft, refundAlertDraft } from "../_shared/refund.ts"
 
 Deno.test("subscription refund: kind, dedupe, amount, and the no-auto-change notice", () => {
   const d = refundAlertDraft({
@@ -31,4 +31,19 @@ Deno.test("missing amount and refs degrade safely (no crash, 'unknown' key)", ()
   assertEquals(d.dedupeKey, "refund:paypal:unknown")
   assertEquals(d.tenantId, "") // deliverAlert gets an empty tenant rather than null
   assert(!d.title.includes("NaN") && !d.title.includes("undefined"))
+})
+
+Deno.test("chargeback: own kind + dedupe, critical, respond-by surfaced, access-not-changed notice", () => {
+  const by = new Date("2026-12-31T00:00:00Z")
+  const d = chargebackAlertDraft({
+    provider: "stripe", tenantId: "t1", paymentRef: "ch_1", amountMinor: 4999, currency: "usd",
+    disputeStatus: "needs_response", respondBy: by, mode: "live",
+  })
+  assertEquals(d.kind, "chargeback")
+  assertEquals(d.severity, "critical")
+  assertEquals(d.dedupeKey, "chargeback:stripe:ch_1") // payment/charge ref wins for a dispute
+  assert(d.title.includes("49.99 USD"))
+  assert(d.body.includes("2026-12-31"))
+  assert(d.body.toLowerCase().includes("not changed automatically"))
+  assertEquals(d.payload?.dispute_status, "needs_response")
 })

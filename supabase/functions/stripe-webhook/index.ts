@@ -9,6 +9,7 @@ import { handleConsumablePurchase } from "../_shared/consumable-handler.ts";
 import { handleSubscriptionEvent } from "../_shared/subscription-handler.ts";
 import { onPaymentFailed, onPaymentRecovered, onSubscriptionEnded, supabaseIssueStore } from "../_shared/billing-issues.ts";
 import { deliverAlert } from "../_shared/alert-channels.ts";
+import { chargebackAlertDraft, refundAlertDraft } from "../_shared/refund.ts";
 import { sendEmail } from "../_shared/email.ts";
 import {
   attemptBestEffort,
@@ -125,6 +126,7 @@ const ATTRIBUTED_EVENTS = new Set([
   "invoice.paid",
   "invoice.payment_failed",
   "charge.refunded",
+  "charge.dispute.created",
   "checkout.session.expired",
   "checkout.session.async_payment_failed",
 ]);
@@ -544,14 +546,13 @@ serve(withWebhookRateLimit({ bucket: "webhook:stripe" }, async (req) => {
       }
 
       case "charge.refunded": {
-        // Phase 4 of paycraft-v2-production-readiness — full refund flow.
-        // When a charge is fully refunded, locate the related subscription
-        // (via the invoice → subscription chain) and mark it canceled.
-        // Partial refunds keep the subscription active.
+        // M3 refund-parity policy (the same one every other PSP follows via refund.ts): RECORD + ALERT
+        // the owner, but do NOT auto-cancel the subscription. A refund — even a full one — is not a
+        // cancellation; the real cancel arrives on `customer.subscription.deleted`. Stripe used to be
+        // the lone provider that silently revoked here with no alert (the inverse of the chosen policy).
         const charge = event.data.object as Stripe.Charge;
         const isFullRefund =
           charge.refunded === true && charge.amount_refunded >= charge.amount;
-        if (!isFullRefund) break;
 
         let subscriptionId: string | null = null;
         if (charge.invoice) {
@@ -560,22 +561,42 @@ serve(withWebhookRateLimit({ bucket: "webhook:stripe" }, async (req) => {
           );
           subscriptionId = invoiceSubscriptionId(invoice);
         }
-        if (!subscriptionId) break;
 
-        await handleSubscriptionEvent({
-          email: null,
-          provider: "stripe",
-          customerId: charge.customer as string | null,
-          subscriptionId,
-          plan: null,
-          status: "canceled",
-          mode: stripeMode,
-          periodStart: null,
-          periodEnd: null,
-          cancelAtPeriodEnd: false,
-          tenantId,
-          eventType: event.type,
-        });
+        if (supabase && tenantId) {
+          await attemptBestEffort(`stripe refund alert ${charge.id}`, () =>
+            deliverAlert(supabase, refundAlertDraft({
+              provider: "stripe",
+              tenantId,
+              subscriptionRef: subscriptionId,
+              paymentRef: charge.id,
+              amountMinor: charge.amount_refunded,
+              currency: charge.currency,
+              isFull: isFullRefund,
+              mode: stripeMode,
+            })));
+        }
+        break;
+      }
+
+      case "charge.dispute.created": {
+        // A chargeback — funds clawed back, response deadline running. More urgent than a refund and
+        // previously unhandled entirely. Alert critical; do not auto-revoke (a dispute can be won).
+        const dispute = event.data.object as Stripe.Dispute;
+        if (supabase && tenantId) {
+          await attemptBestEffort(`stripe dispute alert ${dispute.id}`, () =>
+            deliverAlert(supabase, chargebackAlertDraft({
+              provider: "stripe",
+              tenantId,
+              paymentRef: (dispute.charge as string | null) ?? dispute.id,
+              amountMinor: dispute.amount,
+              currency: dispute.currency,
+              disputeStatus: dispute.status,
+              respondBy: dispute.evidence_details?.due_by
+                ? new Date(dispute.evidence_details.due_by * 1000)
+                : null,
+              mode: stripeMode,
+            })));
+        }
         break;
       }
 

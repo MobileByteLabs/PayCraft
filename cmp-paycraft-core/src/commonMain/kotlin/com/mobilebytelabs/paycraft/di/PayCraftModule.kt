@@ -30,6 +30,7 @@ import io.github.jan.supabase.postgrest.Postgrest
 import io.github.jan.supabase.realtime.Realtime
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.HttpClientEngine
+import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.plugins.defaultRequest
 import io.ktor.client.request.header
@@ -51,7 +52,18 @@ internal fun payCraftSupabaseClient(backend: PayCraftBackend, engine: HttpClient
     // populated only AFTER the async cloud SuiteConfig fetch, later than Koin's lazy singleton materialization.
     createSupabaseClient(supabaseUrl = backend.supabaseUrl, supabaseKey = backend.supabaseAnonKey) {
         engine?.let { httpEngine = it }
-        httpConfig { defaultRequest { header(PayCraftContract.SDK_HEADER, PayCraftSdkVersion.VALUE) } }
+        httpConfig {
+            // Without this, a reachable-but-silent host (the common mobile-network case) never produces
+            // a read error, so register_device / check_premium / config RPCs hang forever and the
+            // paywall sits on Loading — the "lags a lot / can't resolve the key" symptom. A stall now
+            // throws, which the callers' existing fallback paths already handle.
+            install(HttpTimeout) {
+                requestTimeoutMillis = 15_000
+                connectTimeoutMillis = 10_000
+                socketTimeoutMillis = 15_000
+            }
+            defaultRequest { header(PayCraftContract.SDK_HEADER, PayCraftSdkVersion.VALUE) }
+        }
         install(Postgrest)
         // No Auth: buyers never become Supabase users (PLAN-paycraft-verified-identity) — ID tokens
         // are verified by the identity-token edge function.
@@ -158,6 +170,13 @@ val PayCraftModule = module {
 
     single<HttpClient> {
         HttpClient {
+            // Same reason as the Supabase client above: coupon / identity-token / checkout calls must
+            // fail loud on a silent host, never hang the flow that opened the sheet.
+            install(HttpTimeout) {
+                requestTimeoutMillis = 15_000
+                connectTimeoutMillis = 10_000
+                socketTimeoutMillis = 15_000
+            }
             install(ContentNegotiation) {
                 json(
                     Json {

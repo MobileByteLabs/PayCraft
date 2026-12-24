@@ -59,3 +59,48 @@ export function refundAlertDraft(f: RefundFacts, at: Date = new Date()): AlertDr
     at,
   };
 }
+
+/**
+ * A chargeback (dispute) is a refund's more urgent sibling: the bank has clawed the funds back, often
+ * fraud, and the merchant has a deadline to respond. Same visibility policy — RECORD + ALERT, never
+ * auto-revoke (a dispute is not yet a confirmed loss; the owner decides). `respondBy` is surfaced so
+ * the owner can act before the window closes.
+ */
+export interface ChargebackFacts extends RefundFacts {
+  /** Provider dispute status (e.g. Stripe `needs_response` / `warning_needs_response`). */
+  disputeStatus?: string | null;
+  /** When the provider's evidence deadline passes, if known. */
+  respondBy?: Date | null;
+}
+
+export function chargebackAlertDraft(f: ChargebackFacts, at: Date = new Date()): AlertDraft {
+  const ref = f.paymentRef || f.subscriptionRef || "unknown";
+  const amount =
+    f.amountMinor != null && f.currency
+      ? ` ${(f.amountMinor / 100).toFixed(2)} ${f.currency.toUpperCase()}`
+      : "";
+  const by = f.respondBy ? ` Respond by ${f.respondBy.toISOString().slice(0, 10)}.` : "";
+  return {
+    tenantId: f.tenantId ?? "",
+    kind: "chargeback",
+    severity: "critical",
+    dedupeKey: `chargeback:${f.provider}:${ref}`,
+    title: `Chargeback opened on ${f.provider}${amount}`,
+    body:
+      `A buyer disputed a ${f.provider} payment${amount}` +
+      (f.paymentRef ? ` (charge ${f.paymentRef})` : "") +
+      `.${by} Access was NOT changed automatically — respond with evidence in the provider dashboard, ` +
+      `and cancel the subscription there or via /v1/subscribers/cancel if you concede.`,
+    payload: {
+      provider: f.provider,
+      subscription_ref: f.subscriptionRef ?? null,
+      payment_ref: f.paymentRef ?? null,
+      amount_minor: f.amountMinor ?? null,
+      currency: f.currency ?? null,
+      dispute_status: f.disputeStatus ?? null,
+      respond_by: f.respondBy ? f.respondBy.toISOString() : null,
+      mode: f.mode ?? null,
+    },
+    at,
+  };
+}
