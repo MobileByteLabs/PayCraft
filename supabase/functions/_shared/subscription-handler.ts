@@ -3,6 +3,7 @@ import { reconcileEntitlement, type CanonicalState } from "./entitlement-reconci
 import { resolveInboundTenant } from "./inbound-tenant.ts";
 import { buyerRef } from "./winback-offer.ts";
 import { attemptBestEffort, closeAsFailed } from "./payment-attempts.ts";
+import { timedPassPeriodEnd } from "./subscription-period.ts";
 
 const supabase = createClient(
   Deno.env.get("SUPABASE_URL")!,
@@ -136,12 +137,28 @@ export async function handleSubscriptionEvent(data: SubscriptionEvent) {
       // tenant checkout fail with `column "idx_subscriptions_tenant_email" does not exist`.
       // ponytail: a concurrent duplicate insert hits the unique index and throws → the provider retries
       // and lands on the update path.
-      let existingQuery = supabase.from("subscriptions").select("id").eq("email", row.email).limit(1);
+      let existingQuery = supabase.from("subscriptions").select("id, current_period_end").eq("email", row.email).limit(1);
       existingQuery = data.tenantId
         ? existingQuery.eq("tenant_id", data.tenantId)
         : existingQuery.is("tenant_id", null);
       const { data: existing, error: lookupError } = await existingQuery;
       if (lookupError) throw new Error(`DB lookup failed: ${lookupError.message}`);
+
+      // Timed access pass (migration 247): a one_time product carrying access_duration_hours grants
+      // premium for THAT window, not the lifetime period its one-time webhook stamped. Done here — the
+      // single full-upsert chokepoint every PSP webhook funnels through — so all ten PSP lanes honour it
+      // with one override. Stacks from the buyer's existing period end, so a second pass extends.
+      if (data.plan) {
+        let pq = supabase.from("tenant_products").select("type, access_duration_hours").eq("sku", data.plan).limit(1);
+        pq = data.tenantId ? pq.eq("tenant_id", data.tenantId) : pq.is("tenant_id", null);
+        const { data: prod } = await pq.maybeSingle();
+        if (prod?.type === "one_time" && prod.access_duration_hours) {
+          const prior = existing && existing.length > 0 && existing[0].current_period_end
+            ? new Date(existing[0].current_period_end) : null;
+          row.current_period_end = timedPassPeriodEnd(prod.access_duration_hours, new Date(), prior).toISOString();
+        }
+      }
+
       const { error } = existing && existing.length > 0
         ? await supabase.from("subscriptions").update(row).eq("id", existing[0].id)
         : await supabase.from("subscriptions").insert(row);

@@ -26,3 +26,16 @@ export const LIFETIME_PERIOD_MS = 100 * 365 * 24 * 60 * 60 * 1000;
 export function lifetimePeriodEnd(now: Date = new Date()): Date {
   return new Date(now.getTime() + LIFETIME_PERIOD_MS);
 }
+
+/**
+ * The period end a TIMED access pass grants (migration 247) — the refinement this file's note
+ * anticipated. A one_time product with `access_duration_hours` is premium for exactly that window,
+ * then lapses like any expired subscription. Stacking EXTENDS rather than resets: a second pass bought
+ * before the first lapses grows from the later of now and the buyer's existing period end, so two 24h
+ * passes = 48h. Byte-for-byte the SQL `paycraft_timed_period_end` so the PSP and SQL lanes never
+ * disagree about what "24 hours" means.
+ */
+export function timedPassPeriodEnd(hours: number, now: Date = new Date(), existing: Date | null = null): Date {
+  const base = existing && existing.getTime() > now.getTime() ? existing : now;
+  return new Date(base.getTime() + hours * 60 * 60 * 1000);
+}
