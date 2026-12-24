@@ -77,6 +77,7 @@ export const MERGEABLE_COLUMNS = [
   "daily_earn_cap",
   "ad_reward_quantity",
   "daily_ad_reward_cap",
+  "access_duration_hours",
 ] as const
 
 /**
@@ -218,6 +219,15 @@ function validateField(key: string, raw: unknown): { value: unknown } | Validati
       }
       return { value: raw }
     }
+    case "access_duration_hours": {
+      // Timed access pass (migration 247): hours of premium one one_time purchase grants. null = a
+      // lifetime one_time grant (unchanged). The type↔duration rule is enforced cross-field below.
+      if (raw === null) return { value: null }
+      if (!Number.isInteger(raw) || (raw as number) < 1) {
+        return { error: "access_duration_hours_must_be_a_positive_integer_or_null" }
+      }
+      return { value: raw }
+    }
     case "display_order": {
       if (!Number.isInteger(raw)) return { error: "display_order_must_be_integer" }
       return { value: raw }
@@ -316,6 +326,16 @@ export function buildProductRow(
     // still cheap to catch, which is why it mirrors interval_required_for_subscription above.
     if (row.type === "consumable" && !(Number(row.grant_quantity) > 0)) {
       return { error: "grant_quantity_required_for_consumable" }
+    }
+  }
+
+  // Timed access pass (247): access_duration_hours is a one_time-only concept — a subscription renews,
+  // a consumable grants units, a lifetime is forever. Mirror the DB constraint with a clean message
+  // (applies on create AND update, e.g. switching a day-pass to subscription without clearing the hours).
+  if (row.access_duration_hours != null && row.type !== "one_time") {
+    return {
+      error: "access_duration_hours_requires_one_time",
+      detail: "A timed access pass (day pass, weekend pass, N-hour unlock) must be type:one_time. Clear access_duration_hours, or set type to one_time.",
     }
   }
 
