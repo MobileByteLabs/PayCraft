@@ -134,4 +134,23 @@ class ConsumableCatalogueMappingTest {
         assertEquals(listOf("ripples_300"), store.map { it.sku })
         assertEquals(listOf("monthly"), paywall.map { it.sku })
     }
+
+    @Test
+    fun a_timed_pass_carries_its_window_and_is_rebuyable_but_is_not_a_pack() {
+        // `config` serves a one_time product as "lifetime"; access_duration_hours is what makes it a pass.
+        val plans = configOf(
+            product("day-pass", type = "lifetime").copy(accessDurationHours = 24),
+            product("pro-lifetime", type = "lifetime", order = 1),
+        ).mapped().plans
+
+        val pass = plans.single { it.sku == "day-pass" }
+        assertEquals(24, pass.accessDurationHours)
+        assertTrue(pass.isRepurchasable, "a timed pass must be consumed on finish so it can be bought again")
+        assertTrue(!pass.isConsumable, "a pass grants access, not units")
+        assertEquals(com.mobilebytelabs.paycraft.billing.NativeProductType.ONE_TIME, pass.nativeProductType)
+
+        val lifetime = plans.single { it.sku == "pro-lifetime" }
+        assertEquals(null, lifetime.accessDurationHours)
+        assertTrue(!lifetime.isRepurchasable, "a permanent unlock is owned once — never consumed")
+    }
 }

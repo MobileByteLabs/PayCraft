@@ -18,6 +18,8 @@ import { serve } from "https://deno.land/std@0.177.0/http/server.ts";
 import { handleConsumablePurchase } from "../_shared/consumable-handler.ts";
 import { resolveInboundTenant } from "../_shared/inbound-tenant.ts";
 import { googleToCanonical, isEntitledState, reconcileEntitlement } from "../_shared/entitlement-reconcile.ts";
+import { latestOwnedExpiry, oneTimeKind, oneTimeProductFacts, playProductToCanonical, refundOneTimeAccess } from "../_shared/one-time-grant.ts";
+import { toAlpha2 } from "../_shared/country-code.ts";
 import {
   attemptBestEffort,
   closeAsFailed,
@@ -45,19 +47,20 @@ async function oneTimeProductPurchase(
   sku: string,
   token: string,
   jwt: string,
-): Promise<{ appUserId: string | null; attemptId: string | null }> {
+): Promise<{ appUserId: string | null; attemptId: string | null; raw: Record<string, any> | null }> {
   const res = await fetch(
     `https://androidpublisher.googleapis.com/androidpublisher/v3/applications/${packageName}/purchases/products/${encodeURIComponent(sku)}/tokens/${encodeURIComponent(token)}`,
     { headers: { Authorization: `Bearer ${jwt}` } },
   );
   if (!res.ok) {
     console.error(`[google-rtdn] purchases.products.get failed (${res.status})`);
-    return { appUserId: null, attemptId: null };
+    return { appUserId: null, attemptId: null, raw: null };
   }
   const purchase = await res.json();
   return {
     appUserId: purchase?.obfuscatedExternalAccountId ?? null,
     attemptId: resolveAttemptIdFromPlay(purchase),
+    raw: purchase as Record<string, any>,
   };
 }
 
@@ -91,6 +94,9 @@ serve(async (req: Request) => {
         // Only a PURCHASE grants. A cancellation/refund is a negative ledger row, which belongs
         // with the refund path rather than being inferred here — granting on it would be wrong and
         // silently reversing a spend the player has already made would be worse.
+        // ...except an ACCESS pass: CANCELED (2) means canceled or revoked, so its premium row is refunded.
+        // No-op for a coin pack or a never-granted pending purchase (no entitlement row keyed on the token).
+        if (oneTime.notificationType === 2) await refundOneTimeAccess(supabaseAdmin, "google_play", oneTime.purchaseToken);
         return new Response("ok", { status: 200 });
       }
       const { tenantId: packTenantId } = await resolveInboundTenant({
@@ -105,6 +111,27 @@ serve(async (req: Request) => {
       attemptId = purchase.attemptId;
       if (!appUserId) {
         console.error(`[google-rtdn] one-time purchase ${oneTime.sku} has no account id — cannot attribute the grant`);
+        return new Response("ok", { status: 200 });
+      }
+      // A timed/permanent ACCESS pass grants premium via an entitlement record, not a balance — the
+      // server backstop for a pass the SDK's register-play-purchase call may have missed. Only a RESOLVED
+      // access product takes this branch; a coin pack (units) and an unresolvable product fall through to
+      // the unchanged handleConsumablePurchase path below.
+      const facts = packTenantId
+        ? await oneTimeProductFacts(supabaseAdmin, packTenantId, "play_product_id", oneTime.sku)
+        : null;
+      if (facts && oneTimeKind(facts) === "access") {
+        const existing = await latestOwnedExpiry(supabaseAdmin, "google_play", appUserId, oneTime.sku, oneTime.purchaseToken);
+        const canonical = {
+          ...playProductToCanonical(purchase.raw ?? {}, oneTime.sku, oneTime.purchaseToken, {
+            appUserId,
+            accessDurationHours: facts.accessDurationHours,
+            existingExpiry: existing,
+            country: toAlpha2(purchase.raw?.regionCode),
+          }),
+          tenantId: packTenantId,
+        };
+        await reconcileEntitlement(canonical, { attemptId });
         return new Response("ok", { status: 200 });
       }
       const grant = await handleConsumablePurchase({
@@ -141,6 +168,13 @@ serve(async (req: Request) => {
     // report it merely as EXPIRED, so it is recorded as `refunded` here — support has to tell a
     // refund from a lapse. Until 2026-11 this notification was acked and dropped.
     const voided = rtdn.voidedPurchaseNotification;
+    // A voided ONE-TIME product (productType 2 = PRODUCT_TYPE_ONE_TIME per the RTDN reference; 1 = subscription): flip an ACCESS pass to refunded so premium is lost. A coin
+    // pack has no entitlement record → no-op (reversing spent coins is intentionally not done). Until now this
+    // fell through to the ack-and-drop below, so a refunded day pass kept its access.
+    if (voided?.purchaseToken && voided.productType === 2) {
+      await refundOneTimeAccess(supabaseAdmin, "google_play", voided.purchaseToken);
+      return new Response("ok", { status: 200 });
+    }
     if (voided?.purchaseToken && voided.productType === 1) {
       const { tenantId: voidTenantId } = await resolveInboundTenant({
         appIdentifier: rtdn.packageName,

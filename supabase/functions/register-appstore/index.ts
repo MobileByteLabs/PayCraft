@@ -35,7 +35,9 @@
 // closes it as granted. A failure is recorded on it at stage `server` and the HTTP answer is unchanged.
 
 import { serve } from "https://deno.land/std@0.177.0/http/server.ts";
-import { appleToCanonical, reconcileEntitlement } from "../_shared/entitlement-reconcile.ts";
+import { appleToCanonical, type CanonicalEvent, reconcileEntitlement } from "../_shared/entitlement-reconcile.ts";
+import { appleOneTimeToCanonical, latestOwnedExpiry, oneTimeKind, oneTimeProductFacts } from "../_shared/one-time-grant.ts";
+import { toAlpha2 } from "../_shared/country-code.ts";
 import {
   claimStoreTransaction,
   StoreTransactionOwnedError,
@@ -139,23 +141,41 @@ serve(async (req: Request) => {
     // 2. Ownership — the JWS is verified, so this only decides WHO holds the subscription.
     await claimStoreTransaction("app_store", originalTxn, appUserId);
 
-    // 3. Authoritative re-fetch. The verified JWS proves the transaction is real, but its state can
-    //    already be stale (a refund or cancellation issued after purchase), so Apple is asked.
-    //    Environment comes from the signed payload, never from the client body.
+    // 3-4. Build ONE canonical record. A CONSUMABLE / NON-CONSUMABLE (one-time) is fully described by the
+    //    verified signed transaction — it carries no subscription status to re-fetch — and takes its window
+    //    from the PayCraft product (timed pass via access_duration_hours, else permanent). A SUBSCRIPTION is
+    //    re-fetched from Apple (its state can already be stale: a refund/cancel after purchase) and mapped the
+    //    same way the ASSN-V2 path does, so a later notification converges rather than conflicts.
     //    The APP (resolved in 1b from the SIGNED bundleId) decides both the record's tenant and which
-    //    App Store key may ask Apple (each app connects its own).
+    //    App Store key may ask Apple (each app connects its own). Environment comes from the signed payload.
     const sandbox = txInfo.environment === "Sandbox";
-    const truth = await getAllSubscriptionStatuses(originalTxn, await tenantAppStoreServerJwt(tenantId), sandbox);
-
-    // 4. Reconcile ONE canonical record. appleToCanonical resolves grace/billing-retry/revoked the
-    //    same way the ASSN-V2 path does, so a later notification for this same subscription
-    //    converges rather than conflicting.
-    const canonical = appleToCanonical(truth, originalTxn);
-    // Bind the record to THIS app user — the canonical mapper keys on the Apple transaction and has
-    // no knowledge of our identity namespace.
+    const isOneTime = txInfo.type === "Consumable" || txInfo.type === "Non-Consumable";
+    let canonical: CanonicalEvent;
+    if (isOneTime) {
+      const facts = tenantId
+        ? await oneTimeProductFacts(supabaseAdmin, tenantId, "app_store_product_id", txInfo.productId ?? "")
+        : null;
+      // A coin pack (units) credits a balance via the ONE_TIME_CHARGE notification lane — not a premium
+      // entitlement, not registered here. Keeps this endpoint's EntitlementDto contract premium-only.
+      if (oneTimeKind(facts) === "units") {
+        return Response.json(
+          { error: "this is a consumable coin pack — its balance is credited via the store notification lane, not registered", code: "not_a_premium_product" },
+          { status: 422 },
+        );
+      }
+      const existing = await latestOwnedExpiry(supabaseAdmin, "app_store", appUserId, txInfo.productId ?? "", originalTxn);
+      canonical = appleOneTimeToCanonical(txInfo, {
+        appUserId, accessDurationHours: facts?.accessDurationHours ?? null, existingExpiry: existing, country: toAlpha2(txInfo.storefront),
+      });
+      // Key the record on originalTransactionId (what the claim used) so a restore stays idempotent.
+      canonical.stableTxnId = originalTxn;
+    } else {
+      const truth = await getAllSubscriptionStatuses(originalTxn, await tenantAppStoreServerJwt(tenantId), sandbox);
+      canonical = appleToCanonical(truth, originalTxn);
+    }
+    // Bind the record to THIS app user (the mapper keys on the Apple transaction, not our identity namespace)
+    // and attribute it to the APP — a NULL tenant never matches get_entitlements' filter, so it would vanish on read.
     canonical.appUserId = appUserId;
-    // Attributed to the APP — a NULL tenant never matches get_entitlements' tenant filter, so the
-    // purchase would vanish on read.
     canonical.tenantId = tenantId;
     if (attempt && isEntitledState(canonical.canonicalState)) {
       const purchaseMs = Number(txInfo.purchaseDate);

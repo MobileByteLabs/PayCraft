@@ -52,6 +52,10 @@ class AttemptContractTest {
         assertEquals(attempt, play["attempt_id"]!!.jsonPrimitive.content)
         assertEquals("tok", play["purchase_token"]!!.jsonPrimitive.content)
         assertEquals("com.app", play["package_name"]!!.jsonPrimitive.content)
+        // A subscription unless named: the server reads subscriptionsv2 for "subs", purchases.products for "inapp".
+        assertEquals("subs", play["product_type"]!!.jsonPrimitive.content)
+        val pass = PayCraftContract.registerPlayPurchaseBody("tok", "day_pass", "user", "com.app", null, null, "inapp")
+        assertEquals("inapp", pass["product_type"]!!.jsonPrimitive.content)
         val apple = PayCraftContract.registerAppStoreBody("jws", "user", "pro.monthly", "pk_x", attempt)
         assertEquals(attempt, apple["attempt_id"]!!.jsonPrimitive.content)
         assertEquals("jws", apple["signed_transaction"]!!.jsonPrimitive.content)

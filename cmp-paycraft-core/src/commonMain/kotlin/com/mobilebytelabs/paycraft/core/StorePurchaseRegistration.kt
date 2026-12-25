@@ -1,6 +1,7 @@
 package com.mobilebytelabs.paycraft.core
 
 import com.mobilebytelabs.paycraft.PayCraft
+import com.mobilebytelabs.paycraft.billing.NativeProductType
 import com.mobilebytelabs.paycraft.billing.NativePurchase
 import com.mobilebytelabs.paycraft.debug.PayCraftLogger
 import com.mobilebytelabs.paycraft.network.EntitlementDto
@@ -29,6 +30,8 @@ internal suspend fun PayCraftService.registerStorePurchase(
         productId = purchase.productId,
         appUserId = appUserId,
         packageName = purchase.packageName.orEmpty(),
+        attemptId = null,
+        productType = playRegistrationProductType(purchase.productId),
     )
     "ios", "macos" -> registerAppStorePurchase(
         signedTransaction = purchase.purchaseToken,
@@ -80,3 +83,30 @@ internal suspend fun PayCraftService.relinkStorePurchases(
  */
 internal fun isConsumableStoreProduct(storeProductId: String): Boolean =
     PayCraft.plans.firstOrNull { it.storeBinding?.productId == storeProductId }?.isConsumable == true
+
+/**
+ * Must the store CONSUME this product when its purchase is finished? True for a consumable pack and for a
+ * timed pass ([com.mobilebytelabs.paycraft.model.BillingPlan.isRepurchasable]). Same safe default as
+ * [isConsumableStoreProduct]: false when the product is unknown.
+ */
+internal fun isRepurchasableStoreProduct(storeProductId: String): Boolean =
+    PayCraft.plans.firstOrNull { it.storeBinding?.productId == storeProductId }?.isRepurchasable == true
+
+/**
+ * Which native product type a Play purchase of [storeProductId] registers as: `"inapp"` for a one-time
+ * managed product (a timed access pass or a store lifetime unlock), else `"subs"` for a subscription.
+ *
+ * The server's `register-play-purchase` branches on this — `"subs"` re-fetches `subscriptionsv2`, `"inapp"`
+ * reads `purchases.products` — then routes the inapp grant by the product's catalogue facts: a coin pack
+ * (grant_quantity > 0) is refused here and credited via the RTDN balance lane, an access pass is granted
+ * premium with its timed/permanent window. Unknown product (catalogue not loaded) defaults to `"subs"`,
+ * the historical behaviour.
+ */
+internal fun playRegistrationProductType(storeProductId: String): String =
+    if (PayCraft.plans.firstOrNull { it.storeBinding?.productId == storeProductId }?.nativeProductType ==
+        NativeProductType.ONE_TIME
+    ) {
+        "inapp"
+    } else {
+        "subs"
+    }

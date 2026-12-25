@@ -211,6 +211,7 @@ public final class com/mobilebytelabs/paycraft/generated/resources/String1_commo
 	public static final fun getPaycraft_plan_action_keep (Lcom/mobilebytelabs/paycraft/generated/resources/Res$string;)Lorg/jetbrains/compose/resources/StringResource;
 	public static final fun getPaycraft_plan_action_sign_in (Lcom/mobilebytelabs/paycraft/generated/resources/Res$string;)Lorg/jetbrains/compose/resources/StringResource;
 	public static final fun getPaycraft_plan_action_sign_in_subtitle (Lcom/mobilebytelabs/paycraft/generated/resources/Res$string;)Lorg/jetbrains/compose/resources/StringResource;
+	public static final fun getPaycraft_plan_action_sign_in_subtitle_here (Lcom/mobilebytelabs/paycraft/generated/resources/Res$string;)Lorg/jetbrains/compose/resources/StringResource;
 	public static final fun getPaycraft_plan_active_description (Lcom/mobilebytelabs/paycraft/generated/resources/Res$string;)Lorg/jetbrains/compose/resources/StringResource;
 	public static final fun getPaycraft_plan_card_chip_cancelled (Lcom/mobilebytelabs/paycraft/generated/resources/Res$string;)Lorg/jetbrains/compose/resources/StringResource;
 	public static final fun getPaycraft_plan_card_chip_test (Lcom/mobilebytelabs/paycraft/generated/resources/Res$string;)Lorg/jetbrains/compose/resources/StringResource;
@@ -271,10 +272,10 @@ public final class com/mobilebytelabs/paycraft/generated/resources/String1_commo
 	public static final fun getPaycraft_settings_billed_through (Lcom/mobilebytelabs/paycraft/generated/resources/Res$string;)Lorg/jetbrains/compose/resources/StringResource;
 	public static final fun getPaycraft_settings_expires_on (Lcom/mobilebytelabs/paycraft/generated/resources/Res$string;)Lorg/jetbrains/compose/resources/StringResource;
 	public static final fun getPaycraft_settings_free (Lcom/mobilebytelabs/paycraft/generated/resources/Res$string;)Lorg/jetbrains/compose/resources/StringResource;
-	public static final fun getPaycraft_settings_free_supporting (Lcom/mobilebytelabs/paycraft/generated/resources/Res$string;)Lorg/jetbrains/compose/resources/StringResource;
 }
 
 public final class com/mobilebytelabs/paycraft/generated/resources/String2_commonMainKt {
+	public static final fun getPaycraft_settings_free_supporting (Lcom/mobilebytelabs/paycraft/generated/resources/Res$string;)Lorg/jetbrains/compose/resources/StringResource;
 	public static final fun getPaycraft_settings_from_price (Lcom/mobilebytelabs/paycraft/generated/resources/Res$string;)Lorg/jetbrains/compose/resources/StringResource;
 	public static final fun getPaycraft_settings_per_interval (Lcom/mobilebytelabs/paycraft/generated/resources/Res$string;)Lorg/jetbrains/compose/resources/StringResource;
 	public static final fun getPaycraft_settings_premium (Lcom/mobilebytelabs/paycraft/generated/resources/Res$string;)Lorg/jetbrains/compose/resources/StringResource;

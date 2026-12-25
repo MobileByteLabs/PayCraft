@@ -433,7 +433,11 @@ object PayCraftContract {
         attemptId?.let { put("attempt_id", it) }
     }
 
-    /** `register-play-purchase` body. [attemptId] maps the purchase token to the attempt on the server. */
+    /**
+     * `register-play-purchase` body. [attemptId] maps the purchase token to the attempt on the server.
+     * [productType] is `"subs"` for a subscription (the server re-fetches via subscriptionsv2) or `"inapp"`
+     * for a one-time managed product (purchases.products) — a timed access pass or a store lifetime unlock.
+     */
     fun registerPlayPurchaseBody(
         purchaseToken: String,
         productId: String,
@@ -441,11 +445,13 @@ object PayCraftContract {
         packageName: String,
         apiKey: String?,
         attemptId: String?,
+        productType: String = "subs",
     ): JsonObject = buildJsonObject {
         put("purchase_token", purchaseToken)
         put("product_id", productId)
         put("app_user_id", appUserId)
         put("package_name", packageName)
+        put("product_type", productType)
         apiKey?.let { put("api_key", it) }
         attemptId?.let { put("attempt_id", it) }
     }
