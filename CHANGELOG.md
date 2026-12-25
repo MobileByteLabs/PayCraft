@@ -16,6 +16,16 @@
   "already consumed" counts as done); and a refunded one-time purchase never revoked access, because the Play
   webhook matched voided `productType` 0 instead of 2. A Play `ONE_TIME_PRODUCT_CANCELED` now revokes a pass too.
 
+- **Hosted checkout page, and UPI as its own way to pay.** Any app can send a buyer to
+  `/pay/checkout?key=pk_…&sku=…[&email=…][&return_url=https://…]` on the PayCraft dashboard host. The page shows the
+  plan, its price in the buyer's currency (country from the host's IP-geo header, or `&country=`), and every way
+  that app can take the payment there, best first: UPI, cards, netbanking, wallets, international cards. The buyer
+  picks one, pays on the provider's page and lands on `/pay/checkout/done`, which links back to the app.
+  The options come from one capability registry (`_shared/payment-options.ts`) that `/config` now applies per
+  product (`products[].payment_options`, plus `app_name`) — adding a provider is one registry entry. `upi` is a
+  first-class option processed by Razorpay: `checkout-initiate` accepts `provider: "upi"` for an INR subscription
+  and PayCraft's pay page opens Razorpay Checkout showing UPI only (migration 251). Server + dashboard only.
+
 - **Web abandon recovery.** A signed-in web buyer who leaves checkout without paying now gets one AI-personalised
   win-back email (with a dedicated-coupon discount that deep-links straight back into checkout), and the owner gets an
   immediate dollar-weighted "high-value abandon" alert. The buyer email is generated through the MBS AI router (with a

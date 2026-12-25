@@ -53,3 +53,22 @@ Deno.test("a subscription id that is not Razorpay-shaped never becomes a path se
   assertEquals(t.url, "https://rzp.io/rzp/xyz");
   assertEquals(t.row, null);
 });
+
+Deno.test("a UPI checkout stores its method so the pay page shows UPI only", () => {
+  const t = razorpayCheckoutTarget({ ...base, method: "upi", returnUrl: "https://reelexport.com/checkout/", origin: "https://reelexport.com" });
+  assertEquals(t.url, "https://paycraft.mobilebytesensei.com/pay/razorpay/sub_ABC123");
+  assertEquals(t.row?.method, "upi");
+});
+
+Deno.test("a UPI checkout with no page to return to (an app) still uses the pay page, ending on PayCraft's result page", () => {
+  const t = razorpayCheckoutTarget({ ...base, method: "upi", returnUrl: null, origin: null });
+  assertEquals(t.url, "https://paycraft.mobilebytesensei.com/pay/razorpay/sub_ABC123");
+  assertEquals(t.row?.success_url, "https://paycraft.mobilebytesensei.com/pay/checkout/done?paycraft_checkout=success");
+  assertEquals(t.row?.cancel_url, "https://paycraft.mobilebytesensei.com/pay/checkout/done?paycraft_checkout=cancel");
+});
+
+Deno.test("without a method an app keeps Razorpay's hosted page, exactly as before", () => {
+  const t = razorpayCheckoutTarget({ ...base, returnUrl: null, origin: null });
+  assertEquals(t.url, "https://rzp.io/rzp/xyz");
+  assertEquals(t.row, null);
+});

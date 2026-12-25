@@ -1,0 +1,211 @@
+"use client"
+
+import { useId, useState } from "react"
+import { Banknote, Bitcoin, CreditCard, Landmark, QrCode, Smartphone, Wallet } from "lucide-react"
+import type { PaymentOption } from "@/lib/hosted-checkout"
+
+const ICON: Record<string, typeof CreditCard> = {
+  upi: Smartphone,
+  card: CreditCard,
+  netbanking: Landmark,
+  wallet: Wallet,
+  apple_pay: Smartphone,
+  google_pay: Smartphone,
+  paypal: Wallet,
+  bank_transfer: Landmark,
+  mobile_money: Banknote,
+  qr: QrCode,
+  crypto: Bitcoin,
+}
+
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+
+/** What the buyer is told when the server refuses — the server's own code, in their words. */
+function reasonFor(status: number, error: string): string {
+  if (status === 429) return "Too many attempts from this network. Wait a minute, then try again."
+  if (error === "upi_needs_inr") return "UPI can only pay in rupees. Choose another way to pay."
+  if (error === "product_not_found") return "This plan is no longer on sale. Go back to the app to see current plans."
+  if (error.startsWith("razorpay:") || error.startsWith("stripe:")) {
+    return "The payment provider could not start this checkout. Choose another way to pay, or try again."
+  }
+  return "The checkout could not start. Nothing was charged. Try again."
+}
+
+export function CheckoutForm(props: {
+  apiKey: string
+  sku: string
+  currency: string
+  options: PaymentOption[]
+  accent: string
+  ink: string
+  test: boolean
+  edge: string
+  initialEmail: string
+  returnUrl: string | null
+  returnHost: string | null
+  payLabel: string
+  termsUrl: string | null
+  privacyUrl: string | null
+  supportEmail: string | null
+}) {
+  const { options } = props
+  const emailId = useId()
+  const [email, setEmail] = useState(props.initialEmail)
+  const [picked, setPicked] = useState(options[0]?.id ?? "")
+  const [busy, setBusy] = useState(false)
+  const [problem, setProblem] = useState<string | null>(null)
+
+  if (options.length === 0) {
+    return (
+      <div>
+        <h2 className="text-2xl font-semibold text-ink-900">This plan can&apos;t be paid for here yet</h2>
+        <p className="mt-3 text-ink-600">
+          None of this app&apos;s payment providers can charge {props.currency} from your location.
+          {props.supportEmail ? " Write to " : " Go back to the app and contact its support."}
+          {props.supportEmail ? (
+            <a className="underline" href={`mailto:${props.supportEmail}`}>{props.supportEmail}</a>
+          ) : null}
+          {props.supportEmail ? " and they can help you buy it another way." : null}
+        </p>
+        {props.returnUrl ? (
+          <a className="mt-6 inline-block text-sm font-medium underline" href={props.returnUrl}>Back to {props.returnHost}</a>
+        ) : null}
+      </div>
+    )
+  }
+
+  async function pay(e: React.FormEvent) {
+    e.preventDefault()
+    const option = options.find((o) => o.id === picked)
+    if (!option) return
+    if (!EMAIL.test(email.trim())) {
+      setProblem("Enter the email address your receipt and access should go to.")
+      return
+    }
+    setProblem(null)
+    if (option.checkout === "link" && option.url) {
+      window.location.assign(option.url)
+      return
+    }
+    setBusy(true)
+    try {
+      // The providers send the buyer back to PayCraft's result page; it offers the way on to the app.
+      const done = new URL("/pay/checkout/done", window.location.origin)
+      done.searchParams.set("key", props.apiKey)
+      done.searchParams.set("sku", props.sku)
+      if (props.returnUrl) done.searchParams.set("return_url", props.returnUrl)
+      const res = await fetch(`${props.edge}/functions/v1/checkout-initiate?apiKey=${encodeURIComponent(props.apiKey)}`, {
+        method: "POST",
+        headers: { "content-type": "application/json", ...(props.test ? { "x-paycraft-mode": "test" } : {}) },
+        body: JSON.stringify({
+          sku: props.sku,
+          customer: { email: email.trim().toLowerCase() },
+          currency: props.currency,
+          provider: option.id,
+          return_url: done.toString(),
+        }),
+      })
+      const body = (await res.json().catch(() => ({}))) as { url?: string; error?: string }
+      if (res.ok && body.url) {
+        window.location.assign(body.url)
+        return
+      }
+      setProblem(reasonFor(res.status, String(body.error ?? "")))
+    } catch {
+      setProblem("Could not reach the payment service. Check your connection and try again.")
+    }
+    setBusy(false)
+  }
+
+  return (
+    <form onSubmit={pay} noValidate>
+      <h2 className="text-2xl font-semibold text-ink-900">How would you like to pay?</h2>
+
+      <label htmlFor={emailId} className="mt-8 block text-sm font-medium text-ink-800">Email</label>
+      <input
+        id={emailId}
+        type="email"
+        inputMode="email"
+        autoComplete="email"
+        required
+        value={email}
+        onChange={(e) => setEmail(e.target.value)}
+        placeholder="you@example.com"
+        className="mt-2 block w-full rounded-lg border border-ink-300 px-4 py-3 text-base text-ink-900 placeholder:text-ink-400 focus:border-ink-900 focus:outline-none focus:ring-2 focus:ring-ink-900/15"
+      />
+      <p className="mt-2 text-sm text-ink-500">Your receipt goes here, and it is how the app recognises your purchase.</p>
+
+      <fieldset className="mt-8">
+        <legend className="sr-only">Payment method</legend>
+        <div className="divide-y divide-ink-200 overflow-hidden rounded-xl border border-ink-200">
+          {options.map((o) => {
+            const on = o.id === picked
+            return (
+              <label
+                key={o.id}
+                className={`flex cursor-pointer gap-4 px-4 py-4 transition-colors sm:px-5 ${on ? "bg-ink-50" : "bg-white hover:bg-ink-50/60"}`}
+              >
+                <input
+                  type="radio"
+                  name="payment-option"
+                  value={o.id}
+                  checked={on}
+                  onChange={() => setPicked(o.id)}
+                  className="mt-1 h-4 w-4 shrink-0 accent-ink-900"
+                />
+                <span className="min-w-0 flex-1">
+                  <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <span className="font-medium text-ink-900">{o.name}</span>
+                    {o.recommended ? (
+                      <span className="rounded-full bg-ink-900 px-2 py-0.5 text-xs font-medium text-white">Recommended</span>
+                    ) : null}
+                  </span>
+                  <span className={o.methods.length > 1 ? "mt-2 flex flex-wrap gap-2" : "hidden"}>
+                    {o.methods.map((m) => {
+                      const Icon = ICON[m.id] ?? CreditCard
+                      return (
+                        <span key={m.id} className="inline-flex items-center gap-1.5 rounded-md border border-ink-200 bg-white px-2 py-1 text-xs text-ink-700">
+                          <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+                          {m.label}
+                        </span>
+                      )
+                    })}
+                  </span>
+                  <span className="mt-2 block text-sm text-ink-500">
+                    {o.card_brands.length ? `${o.card_brands.join(", ")}.` : null}
+                    {o.international && o.card_brands.length ? " Cards from any country work." : null}
+                    {o.note ? <span className="block">{o.note}</span> : null}
+                    {o.id !== o.via ? <span className="block">Processed by {o.via === "razorpay" ? "Razorpay" : o.via}.</span> : null}
+                  </span>
+                </span>
+              </label>
+            )
+          })}
+        </div>
+      </fieldset>
+
+      {problem ? (
+        <p role="alert" className="mt-5 rounded-lg border border-danger-500/40 bg-danger-50 px-4 py-3 text-sm text-danger-700">{problem}</p>
+      ) : null}
+
+      <button
+        type="submit"
+        disabled={busy}
+        className="mt-6 block w-full rounded-lg px-5 py-3.5 text-base font-semibold transition-opacity focus:outline-none focus-visible:ring-2 focus-visible:ring-ink-900 focus-visible:ring-offset-2 disabled:opacity-60"
+        style={{ backgroundColor: props.accent, color: props.ink }}
+      >
+        {busy ? "Opening secure payment…" : props.payLabel}
+      </button>
+
+      <p className="mt-4 text-sm text-ink-500">
+        You finish paying on the provider&apos;s own secure page.
+        {props.termsUrl ? <> By paying you agree to the <a className="underline" href={props.termsUrl}>terms</a></> : null}
+        {props.termsUrl && props.privacyUrl ? <> and <a className="underline" href={props.privacyUrl}>privacy policy</a>.</> : props.termsUrl ? "." : null}
+      </p>
+      {props.returnUrl ? (
+        <a className="mt-6 inline-block text-sm text-ink-600 underline" href={props.returnUrl}>Cancel and go back to {props.returnHost}</a>
+      ) : null}
+      {props.test ? <p className="mt-6 text-xs text-warning-700">Test mode: no real money moves.</p> : null}
+    </form>
+  )
+}
