@@ -21,6 +21,7 @@ import { GET as syncEventsGET } from "@/app/api/v1/sync/events/route"
 import { PATCH as paywallPATCH } from "@/app/api/v1/paywall/route"
 import { POST as paywallTemplatePOST } from "@/app/api/v1/paywall/templates/route"
 import { PUT as paywallWorkflowPUT, POST as paywallPublishPOST } from "@/app/api/v1/paywall/workflow/route"
+import { POST as paywallPackagePOST } from "@/app/api/v1/paywall/packages/route"
 import { GET as onboardingGET, PATCH as onboardingPATCH } from "@/app/api/v1/onboarding/state/route"
 import { GET as storeReadinessGET } from "@/app/api/v1/products/store-readiness/route"
 import { GET as attemptsGET } from "@/app/api/v1/attempts/route"
@@ -190,7 +191,7 @@ export const MCP_TOOLS: McpTool[] = [
       "carry ordered manual_steps — Google Play and App Store test mode cannot be enabled through " +
       "any API and turn green only after a real sandbox purchase. paywall_gaps lists active products " +
       "the PUBLISHED paywall tree has no package card for — sellable and invisible; fix with " +
-      "paycraft_paywall_save_workflow + paycraft_paywall_publish. identity_enforcement shows off|warn|enforce " +
+      "paycraft_paywall_add_product (or paycraft_paywall_save_workflow + paycraft_paywall_publish). identity_enforcement shows off|warn|enforce " +
       "and would_refuse_7d — enforcing with a large count cuts unverified users off premium; see " +
       "paycraft_security. Start here when asked 'can we " +
       "test payments yet'. Requires scope readiness:read.",
@@ -731,6 +732,29 @@ export const MCP_TOOLS: McpTool[] = [
     destructive: true,
     invoke: (a, auth, origin) =>
       call(paywallPATCH, "PATCH", "/api/v1/paywall", auth, origin, undefined, { fields: a.fields }),
+  },
+  {
+    name: "paycraft_paywall_add_product",
+    title: "Put a product on the paywall",
+    description:
+      "Adds a package card for one product (by sku) to the DRAFT paywall tree: a copy of the last card with " +
+      "the product's own name and note. Use after creating and syncing a product; readiness lists such " +
+      "products under paywall_gaps. publish:true also publishes, unless the draft held other unpublished " +
+      "changes (then it says so and leaves publishing to paycraft_paywall_publish). Requires paywall:write.",
+    inputSchema: obj(
+      {
+        ...TENANT,
+        sku: { type: "string", description: "The product's SKU." },
+        publish: { type: "boolean", description: "Also publish, so buyers see the card. Default false." },
+      },
+      ["sku"],
+    ),
+    destructive: true,
+    invoke: (a, auth, origin) =>
+      call(paywallPackagePOST, "POST", "/api/v1/paywall/packages", auth, origin, undefined, {
+        sku: a.sku,
+        ...(a.publish !== undefined ? { publish: a.publish } : {}),
+      }),
   },
   {
     name: "paycraft_paywall_publish",

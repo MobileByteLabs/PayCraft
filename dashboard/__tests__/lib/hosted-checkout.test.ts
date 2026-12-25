@@ -54,3 +54,27 @@ test("ink colour contrasts with the app's accent", () => {
   expect(inkOn("#128C7E")).toBe("#FFFFFF")
   expect(inkOn("#FFE066")).toBe("#111111")
 })
+
+import { checkoutEventBody } from "@/lib/hosted-checkout"
+
+describe("checkoutEventBody", () => {
+  const base = { apiKey: "pk_abc12345", deviceRef: "d1", sku: "pro-monthly", at: 1700000000000 }
+
+  it("is a web funnel event the events endpoint accepts, with no email in it", () => {
+    const b = checkoutEventBody({ ...base, test: true, name: "paycraft_checkout_start", currency: "INR", provider: "upi" })
+    expect(b).toEqual({
+      apiKey: "pk_abc12345",
+      deviceRef: "d1",
+      mode: "test",
+      events: [{ name: "paycraft_checkout_start", step: "hosted_checkout", platform: "web", trigger: "hosted_checkout", sku: "pro-monthly", currency: "INR", provider: "upi", at: 1700000000000 }],
+    })
+    expect(JSON.stringify(b)).not.toContain("@")
+  })
+
+  it("the return lands on its own step, and live mode sends no mode", () => {
+    const b = checkoutEventBody({ ...base, test: false, name: "paycraft_checkout_return", reason: "success" })
+    expect(b.events[0].step).toBe("result")
+    expect(b.events[0].reason).toBe("success")
+    expect("mode" in b).toBe(false)
+  })
+})

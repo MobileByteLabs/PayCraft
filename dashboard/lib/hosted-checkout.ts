@@ -137,3 +137,45 @@ export function inkOn(hex: string): "#FFFFFF" | "#111111" {
   const l = 0.2126 * lin((n >> 16) & 255) + 0.7152 * lin((n >> 8) & 255) + 0.0722 * lin(n & 255)
   return l > 0.4 ? "#111111" : "#FFFFFF"
 }
+
+/** A step of the hosted checkout, as the paywall funnel names it (supabase/functions/_shared/event-catalog.ts). */
+export type CheckoutEventName =
+  | "paycraft_paywall_view"
+  | "paycraft_provider_view"
+  | "paycraft_provider_select"
+  | "paycraft_checkout_start"
+  | "paycraft_checkout_return"
+
+/**
+ * The body of one funnel event from the hosted page, for POST /functions/v1/events — so a hosted checkout
+ * shows in the same funnel as an in-app paywall (platform `web`, trigger `hosted_checkout`). It carries no
+ * email: the buyer is counted by [deviceRef], a random id this browser keeps.
+ */
+export function checkoutEventBody(i: {
+  apiKey: string
+  deviceRef: string
+  test: boolean
+  name: CheckoutEventName
+  sku: string
+  currency?: string | null
+  provider?: string | null
+  reason?: string | null
+  at: number
+}) {
+  return {
+    apiKey: i.apiKey,
+    deviceRef: i.deviceRef,
+    ...(i.test ? { mode: "test" } : {}),
+    events: [{
+      name: i.name,
+      step: i.name === "paycraft_checkout_return" ? "result" : "hosted_checkout",
+      platform: "web",
+      trigger: "hosted_checkout",
+      sku: i.sku,
+      ...(i.currency ? { currency: i.currency } : {}),
+      ...(i.provider ? { provider: i.provider } : {}),
+      ...(i.reason ? { reason: i.reason } : {}),
+      at: i.at,
+    }],
+  }
+}

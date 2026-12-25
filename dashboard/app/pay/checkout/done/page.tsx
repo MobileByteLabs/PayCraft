@@ -2,6 +2,7 @@ export const dynamic = "force-dynamic"
 
 import type { Metadata } from "next"
 import { safeReturnUrl } from "@/lib/hosted-checkout"
+import { TrackOnce } from "../track"
 
 export const metadata: Metadata = {
   title: "Checkout",
@@ -24,11 +25,21 @@ export default async function CheckoutDonePage(props: {
   const retry = one("key") && one("sku")
     ? `/pay/checkout?key=${encodeURIComponent(one("key"))}&sku=${encodeURIComponent(one("sku"))}${
       one("return_url") ? `&return_url=${encodeURIComponent(one("return_url"))}` : ""
-    }`
+    }${one("mode") === "test" ? "&mode=test" : ""}`
     : null
 
   return (
     <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center px-6">
+      {/^pk_[A-Za-z0-9_]{8,}$/.test(one("key")) && one("sku") ? (
+        <TrackOnce
+          edge={process.env.NEXT_PUBLIC_SUPABASE_URL!.replace(/\/+$/, "")}
+          apiKey={one("key")}
+          test={one("key").startsWith("pk_test_") || one("mode") === "test"}
+          name="paycraft_checkout_return"
+          sku={one("sku")}
+          reason={paid ? "success" : "cancel"}
+        />
+      ) : null}
       <h1 className="text-3xl font-semibold text-ink-900">{paid ? "Payment received" : "Payment not completed"}</h1>
       <p className="mt-3 text-ink-600">
         {paid
