@@ -92,6 +92,11 @@ class PlayBillingNativeClient(context: Context, private val activityProvider: ()
 
     private val connectMutex = Mutex()
 
+    // A foreground purchase is finished twice: once by purchase() and once by the always-on purchase stream.
+    // Two consumes of one token in flight at once made Play fail one with SERVICE_UNAVAILABLE (seen on device,
+    // day pass). One at a time: the second then sees ITEM_NOT_OWNED, which is success.
+    private val finishMutex = Mutex()
+
     private val purchasesListener = PurchasesUpdatedListener { billingResult, purchases ->
         val update = PurchasesUpdate(billingResult, purchases.orEmpty())
         rawUpdates.tryEmit(update)
@@ -257,8 +262,8 @@ class PlayBillingNativeClient(context: Context, private val activityProvider: ()
      * a failure here is surfaced by leaving `isAcknowledged = false` on the next
      * [queryPurchases] — the reconcile loop retries it rather than losing it to a log line.
      */
-    override suspend fun finishPurchase(purchase: NativePurchase, consumable: Boolean) {
-        if (purchase.isPending) return // nothing to finish until payment clears
+    override suspend fun finishPurchase(purchase: NativePurchase, consumable: Boolean) = finishMutex.withLock {
+        if (purchase.isPending) return@withLock // nothing to finish until payment clears
         ensureConnected()
 
         // CONSUME, not acknowledge, for a consumable. These are different calls with different
@@ -277,7 +282,9 @@ class PlayBillingNativeClient(context: Context, private val activityProvider: ()
                     .setPurchaseToken(purchase.purchaseToken)
                     .build(),
             )
-            if (result.billingResult.responseCode != BillingResponseCode.OK) {
+            // ITEM_NOT_OWNED = already consumed (the other finisher got there first) — that IS the goal.
+            val code = result.billingResult.responseCode
+            if (code != BillingResponseCode.OK && code != BillingResponseCode.ITEM_NOT_OWNED) {
                 logW("PlayBillingNativeClient") {
                     "consumePurchase failed (${result.billingResult.responseCode}): " +
                         "${result.billingResult.debugMessage} — will retry on the next reconcile " +
@@ -285,7 +292,7 @@ class PlayBillingNativeClient(context: Context, private val activityProvider: ()
                         "auto-refunds after 72h)"
                 }
             }
-            return
+            return@withLock
         }
 
         val ack = billingClient.acknowledgePurchase(

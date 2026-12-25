@@ -6,6 +6,7 @@ import { tenantPlayDeveloperJwt } from "../_shared/play-jwt.ts";
 import { tenantAppStoreServerJwt } from "../_shared/apple-jwt.ts";
 import { processAppleNotification } from "../_shared/apple-notification.ts";
 import { reconcileEntitlement } from "../_shared/entitlement-reconcile.ts";
+import { refundOneTimeAccess } from "../_shared/one-time-grant.ts";
 import { alertOnTransitions } from "../_shared/ops-alerts.ts";
 import type { Check } from "../_shared/health.ts";
 import { knob, ready as knobsReady } from "../_shared/rconfig.ts";
@@ -54,16 +55,22 @@ async function syncPlay(app: { id: string; app_identifier: string }, days: numbe
       if (voided.length) filters.push(`stable_txn_id.in.(${voided.map((t) => `"${t}"`).join(",")})`);
       const { data, error } = await supabase
         .from("entitlement_records")
-        .select("stable_txn_id, app_user_id")
+        .select("stable_txn_id, app_user_id, raw_store_state")
         .eq("tenant_id", app.id)
         .eq("provider", "google_play")
         .or(filters.join(","))
         .limit(knob("store_sync_max_tokens"));
       if (error) throw new Error(`entitlement_records read failed: ${error.message}`);
-      return (data ?? []).map((r) => ({ token: r.stable_txn_id, appUserId: r.app_user_id }));
+      return (data ?? []).map((r) => ({
+        token: r.stable_txn_id,
+        appUserId: r.app_user_id,
+        // Stamped by one-time-grant.ts on every purchases.products record.
+        oneTime: (r.raw_store_state as { kind?: string } | null)?.kind === "one_time",
+      }));
     },
     truth: (token) => subscriptionsv2Get(app.app_identifier, token, jwt),
     reconcile: (ev) => reconcileEntitlement(ev, { preserveOwner: true }),
+    refundOneTime: (token) => refundOneTimeAccess(supabase, "google_play", token),
   });
 }
 

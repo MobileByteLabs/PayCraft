@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- **Timed passes (day pass).** A one-time product with `access_duration_hours` unlocks premium for that long; buying
+  another before it lapses extends the window. Works on every lane: the web PSPs (migration 247), UPI-direct
+  (migration 250) and — new — Google Play and the App Store. The stores carry no expiry on a one-time purchase, so the
+  server sets it (`_shared/one-time-grant.ts`) from `register-play-purchase` (`product_type: "inapp"`),
+  `register-appstore` (a consumable / non-consumable transaction) and, as a backstop, the store notifications; a store
+  refund ends the access. A coin pack still credits a balance and is refused by the register endpoints
+  (`not_a_premium_product`). Dashboard: a "Timed pass" tab on the product form; a timed pass is created as a
+  CONSUMABLE on the App Store so it can be bought again. SDK 3.2.0: `BillingPlan.accessDurationHours` /
+  `isRepurchasable`, a timed pass is consumed when finished, and Play registrations send `product_type`.
+  Verified on a physical device against Google Play (buy, grant, refund, re-buy). That run fixed two bugs: the
+  Android client finished one purchase twice at once and Play failed one consume (finishing is now serialized, and
+  "already consumed" counts as done); and a refunded one-time purchase never revoked access, because the Play
+  webhook matched voided `productType` 0 instead of 2. A Play `ONE_TIME_PRODUCT_CANCELED` now revokes a pass too.
+
 - **Web abandon recovery.** A signed-in web buyer who leaves checkout without paying now gets one AI-personalised
   win-back email (with a dedicated-coupon discount that deep-links straight back into checkout), and the owner gets an
   immediate dollar-weighted "high-value abandon" alert. The buyer email is generated through the MBS AI router (with a

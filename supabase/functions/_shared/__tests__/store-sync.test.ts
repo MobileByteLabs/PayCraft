@@ -54,6 +54,27 @@ Deno.test("one token failing does not stop the rest", async () => {
   assertEquals([r.rechecked, r.errors, written.length], [1, 1, 1]);
 });
 
+Deno.test("a one-time token is never re-read as a subscription (purchases.products has no subscriptionsv2 row)", async () => {
+  let asked = 0;
+  const { d, written } = deps({
+    knownTokens: () => Promise.resolve([{ token: "pass-1", appUserId: "u", oneTime: true }]),
+    truth: () => (asked++, Promise.reject(new Error("404"))),
+  });
+  const r = await syncPlayTenant(T, d);
+  assertEquals([asked, r.rechecked, r.refunded, r.errors, written.length], [0, 0, 0, 0, 0]);
+});
+
+Deno.test("a voided one-time token is refunded through refundOneTime", async () => {
+  const refunded: string[] = [];
+  const { d } = deps({
+    voidedTokens: () => Promise.resolve(["pass-1"]),
+    knownTokens: () => Promise.resolve([{ token: "pass-1", appUserId: "u", oneTime: true }]),
+    refundOneTime: (t) => (refunded.push(t), Promise.resolve()),
+  });
+  const r = await syncPlayTenant(T, d);
+  assertEquals([refunded, r.refunded, r.errors], [["pass-1"], 1, 0]);
+});
+
 Deno.test("Apple history follows pagination and returns every signed payload", async () => {
   const pages = [
     { notificationHistory: [{ signedPayload: "p1" }, { signedPayload: "p2" }], hasMore: true, paginationToken: "next" },

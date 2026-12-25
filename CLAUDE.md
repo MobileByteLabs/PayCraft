@@ -345,6 +345,29 @@ tiers; `__tests__/lib/sku.test.ts` fails if the mirror drifts from the migration
   Remaining device-trusting anon RPCs (premium by email, device eviction, win-back, has_active_subscription) need an
   SDK release that sends identity tokens — versioned like 162, never a server-only cut.
 
+## Timed passes and store one-time purchases — single source of truth
+
+- **A timed pass** is a `one_time` product with `access_duration_hours` (migration 247; DB CHECK: one_time only).
+  The window is computed in ONE rule — `GREATEST(now, existing_end) + hours`, so a second pass extends the first:
+  SQL `paycraft_timed_period_end` (web PSPs via `subscription-handler.ts`, UPI via migration 250) and its TS mirror
+  `timedExpiry` in `_shared/one-time-grant.ts` (stores). Never compute a window anywhere else.
+- **A store one-time purchase is one of two things**, decided by the catalogue (`oneTimeKind`): `grant_quantity > 0`
+  → UNITS, a balance credited by `handleConsumablePurchase` from the store notification; otherwise → ACCESS, an
+  `entitlement_records` row with `expires_at` = the window (null = permanent). Migration 203's premium gate reads
+  `expires_at > now()`, which is what lets a pass lapse without any further store event.
+- **Lanes:** `register-play-purchase` (`product_type: "inapp"` → purchases.products) and `register-appstore` (signed
+  `type` Consumable / Non-Consumable) grant ACCESS and answer 422 `not_a_premium_product` for a units product;
+  `google-rtdn` oneTimeProductNotification and Apple `ONE_TIME_CHARGE` take the access branch only for a RESOLVED
+  access product and otherwise run the units path unchanged. Refunds: Play voided `productType 0`, Apple
+  `REFUND` / `REVOKE` and the daily `store-sync` call `refundOneTimeAccess` (no-op for a units product — spent
+  coins are never clawed back). One-time records carry `raw_store_state.kind = "one_time"`; `store-sync` never
+  re-reads them through subscriptionsv2.
+- **Re-buyable:** the SDK consumes a timed pass on finish (`BillingPlan.isRepurchasable`) and the App Store product
+  is created CONSUMABLE (`ascInAppPurchaseType(type, hours)`; immutable at Apple — a pass created before this as
+  NON_CONSUMABLE needs a new product id). `/config` serves a one_time as type "lifetime" plus `access_duration_hours`.
+- Tests: `__tests__/one-time-grant.test.ts`, `_shared/__tests__/store-sync.test.ts`, `supabase/tests/247_*`, `250_*`,
+  `ConsumableCatalogueMappingTest`, `AttemptContractTest`, `dashboard/__tests__/lib/inapp-product-sync.test.ts`.
+
 ## Database Migrations — single source of truth
 
 **All SQL migrations live in `supabase/migrations/`.** That is the only directory
