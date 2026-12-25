@@ -20,6 +20,8 @@ export interface RazorpayReturnRow {
   short_url: string
   email: string | null
   product_name: string | null
+  /** `upi` = show UPI only (migration 251); null = every method. */
+  method?: string | null
 }
 
 const SUB_ID = /^sub_[A-Za-z0-9]{6,40}$/
@@ -41,6 +43,14 @@ export function checkoutOptionsFor(row: RazorpayReturnRow) {
     successUrl: httpUrl(row.success_url, row.short_url),
     cancelUrl: httpUrl(row.cancel_url, row.short_url),
     shortUrl: row.short_url,
+    // Razorpay Checkout's own method configuration: one block holding the chosen method, defaults hidden.
+    display: row.method === "upi"
+      ? {
+        blocks: { upi: { name: "Pay with UPI", instruments: [{ method: "upi" }] } },
+        sequence: ["block.upi"],
+        preferences: { show_default_blocks: false },
+      }
+      : null,
   }
 }
 
@@ -54,7 +64,7 @@ export async function loadRazorpayReturn(id: string): Promise<RazorpayReturnRow 
   const since = new Date(Date.now() - 7 * 86_400_000).toISOString()
   const { data } = await db
     .from("razorpay_checkout_returns")
-    .select("subscription_id, tenant_id, mode, key_id, success_url, cancel_url, short_url, email, product_name")
+    .select("subscription_id, tenant_id, mode, key_id, success_url, cancel_url, short_url, email, product_name, method")
     .eq("subscription_id", id)
     .gte("created_at", since)
     .maybeSingle()

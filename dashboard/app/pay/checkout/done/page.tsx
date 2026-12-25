@@ -1,0 +1,53 @@
+export const dynamic = "force-dynamic"
+
+import type { Metadata } from "next"
+import { safeReturnUrl } from "@/lib/hosted-checkout"
+
+export const metadata: Metadata = {
+  title: "Checkout",
+  robots: { index: false, follow: false },
+}
+
+/**
+ * Where Stripe and Razorpay send the buyer after the hosted checkout (`paycraft_checkout=success|cancel`).
+ * The way on to the app is a link the buyer presses, labelled with its host — never an automatic redirect,
+ * so this page cannot be used to bounce someone to a site they did not choose.
+ */
+export default async function CheckoutDonePage(props: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>
+}) {
+  const sp = await props.searchParams
+  const one = (k: string) => (typeof sp[k] === "string" ? (sp[k] as string) : "")
+  const paid = one("paycraft_checkout") === "success"
+  const back = safeReturnUrl(one("return_url"))
+  if (back) back.searchParams.set("paycraft_checkout", paid ? "success" : "cancel")
+  const retry = one("key") && one("sku")
+    ? `/pay/checkout?key=${encodeURIComponent(one("key"))}&sku=${encodeURIComponent(one("sku"))}${
+      one("return_url") ? `&return_url=${encodeURIComponent(one("return_url"))}` : ""
+    }`
+    : null
+
+  return (
+    <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center px-6">
+      <h1 className="text-3xl font-semibold text-ink-900">{paid ? "Payment received" : "Payment not completed"}</h1>
+      <p className="mt-3 text-ink-600">
+        {paid
+          ? "Your purchase is being switched on. It usually shows in the app within a minute; a receipt is on its way to your email."
+          : "Nothing was charged. You can try again or pick another way to pay."}
+      </p>
+      <div className="mt-8 flex flex-col gap-3 sm:flex-row">
+        {back ? (
+          <a className="rounded-lg bg-ink-900 px-5 py-3 text-center font-semibold text-white" href={back.toString()}>
+            {paid ? `Continue to ${back.host}` : `Back to ${back.host}`}
+          </a>
+        ) : null}
+        {!paid && retry ? (
+          <a className="rounded-lg border border-ink-300 px-5 py-3 text-center font-semibold text-ink-900" href={retry}>Try again</a>
+        ) : null}
+      </div>
+      {!back ? (
+        <p className="mt-8 text-sm text-ink-500">{paid ? "You can close this tab and return to the app." : "You can close this tab."}</p>
+      ) : null}
+    </main>
+  )
+}

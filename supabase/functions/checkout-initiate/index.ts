@@ -177,8 +177,11 @@ async function handleCheckoutInitiateInner(req: Request): Promise<Response> {
   const requestedCurrency = typeof body.currency === "string" ? body.currency : null;
   // Which PSP the SDK routed this buyer to (the provider /config bound for their currency). Absent from
   // older SDKs, which only ever reached this lane for Razorpay.
+  // `upi` is its own way to pay, processed by Razorpay: the same subscription, opened on PayCraft's pay page
+  // with Razorpay Checkout showing UPI only (_shared/payment-options.ts).
+  const upiOnly = body.provider === "upi";
   const provider = body.provider === "stripe" ? "stripe" : "razorpay";
-  if (body.provider != null && body.provider !== "stripe" && body.provider !== "razorpay") {
+  if (body.provider != null && body.provider !== "stripe" && body.provider !== "razorpay" && !upiOnly) {
     return json({ error: `provider ${String(body.provider)} has no server checkout` }, 400);
   }
   // The SDK's purchase-attempt id (paycraft-attempt-observability). Optional — older SDKs send none and
@@ -240,7 +243,7 @@ async function handleCheckoutInitiateInner(req: Request): Promise<Response> {
   const attempt = checkoutAttemptCtx(supabase, attemptId, provider);
   try {
     return await checkoutForTenant(supabase, req, body, attempt, {
-      tenantId, mode, provider, sku, productId, customer, requestedCurrency,
+      tenantId, mode, provider, sku, productId, customer, requestedCurrency, upiOnly,
     });
   } catch (e) {
     // An unexpected throw is a server failure of this attempt too; the outer handler still answers 500.
@@ -271,9 +274,10 @@ async function checkoutForTenant(
     productId: string | null;
     customer: CustomerInput;
     requestedCurrency: string | null;
+    upiOnly: boolean;
   },
 ): Promise<Response> {
-  const { tenantId, mode, provider, sku, productId, customer, requestedCurrency } = c;
+  const { tenantId, mode, provider, sku, productId, customer, requestedCurrency, upiOnly } = c;
   const productQuery = supabase
     .from("tenant_products")
     // One literal: supabase-js types the row from it (a concatenated string types it as an error).
@@ -341,6 +345,12 @@ async function checkoutForTenant(
   );
   if ("error" in resolved) {
     return attempt.refuse(409, { error: resolved.error }, { stage: "server", code: "no_plan_for_currency", message: resolved.error });
+  }
+  // UPI moves rupees only: a plan in another currency cannot be paid by UPI, so say so rather than open a
+  // card-less checkout the buyer cannot complete.
+  if (upiOnly && resolved.currency !== "INR") {
+    return attempt.refuse(409, { error: "upi_needs_inr", currency: resolved.currency },
+      { stage: "server", code: "upi_needs_inr", message: `UPI checkout asked for a ${resolved.currency} plan` });
   }
 
   // `tenant_psp_credential_resolve`, NOT `tenant_providers_decrypt_key`. The latter is the
@@ -439,6 +449,7 @@ async function checkoutForTenant(
     origin: req.headers.get("origin"),
     email: customer.email ?? null,
     productName: (product.display_name as string | null) ?? product.sku,
+    method: upiOnly ? "upi" : null,
   });
   let checkoutUrl = rzpJson.short_url;
   if (target.row) {
@@ -452,7 +463,7 @@ async function checkoutForTenant(
   return json({
     url: checkoutUrl,
     provider: "razorpay",
-    method: "razorpay",
+    method: upiOnly ? "upi" : "razorpay",
     currency: resolved.currency,
     subscription_id: rzpJson.id,
     status: rzpJson.status ?? "created",

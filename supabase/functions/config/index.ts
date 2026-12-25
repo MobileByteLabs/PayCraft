@@ -26,6 +26,7 @@ import { toAlpha2 } from "../_shared/country-code.ts"
 import { effectiveTrial } from "../_shared/trial.ts"
 import { preflight, withCors } from "../_shared/cors.ts"
 import { normalizeValueProps } from "../_shared/value-props.ts"
+import { type ChargeableProvider, paymentOptions } from "../_shared/payment-options.ts"
 
 /** Map a routing method name (stripe_card, razorpay_upi, direct_upi…) to its provider. */
 function methodToProvider(method: string): string {
@@ -82,6 +83,44 @@ async function methodChainForPlatform(
   })
   const methods = match?.priority_methods
   return Array.isArray(methods) ? methods.map((m: unknown) => String(m)).filter(Boolean) : []
+}
+
+/**
+ * The web providers that can charge [p] in [currency], in [providers] order — the same rule the SDKs apply
+ * (`PayCraftContract.chargeableCurrencies`): a Stripe price / Razorpay plan in that currency, or a payment
+ * link for it. Live Stripe ids a live sync has not verified may still be test ids, so they do not count live.
+ */
+function chargeableProviders(
+  p: Record<string, unknown>,
+  // deno-lint-ignore no-explicit-any
+  providers: any[],
+  currency: string,
+  isTest: boolean,
+): ChargeableProvider[] {
+  const cur = currency.toUpperCase()
+  const has = (field: string): boolean => {
+    const map = (p[field] ?? {}) as Record<string, string | null>
+    return Object.entries(map).some(([k, v]) => k.toUpperCase() === cur && typeof v === "string" && v.trim().length > 0)
+  }
+  const isSubscription = p.type === "subscription"
+  const seen = new Set<string>()
+  const out: ChargeableProvider[] = []
+  for (const pr of providers) {
+    if (seen.has(pr.provider)) continue
+    seen.add(pr.provider)
+    const links = ((isTest ? pr.test_payment_links : pr.live_payment_links) ?? {}) as Record<string, Record<string, string>>
+    const perCur = links[String(p.sku)] ?? {}
+    const url = Object.entries(perCur).find(([k, v]) => k.toUpperCase() === cur && !!v)?.[1] ?? null
+    // A per-customer checkout: Stripe for any product with a price; Razorpay for subscriptions (plans) only.
+    const server = pr.provider === "stripe"
+      ? has(isTest ? "stripe_price_id_by_currency_test" : "stripe_price_id_by_currency") &&
+        (isTest || p.live_stripe_ids_verified !== false)
+      : pr.provider === "razorpay"
+      ? isSubscription && has(isTest ? "razorpay_plan_id_by_currency_test" : "razorpay_plan_id_by_currency")
+      : false
+    if (server || url) out.push({ provider: pr.provider, server, url })
+  }
+  return out
 }
 
 /**
@@ -410,7 +449,7 @@ async function handleConfigRequestInner(req: Request): Promise<Response> {
     supabase
       .from("tenants")
       .select(
-        "plan,entitlements,config_cache_ttl_seconds,auth_google_web_client_id,auth_apple_services_id,nudge_enabled,nudge_delay_seconds,nudge_title,nudge_body",
+        "name,plan,entitlements,config_cache_ttl_seconds,auth_google_web_client_id,auth_apple_services_id,nudge_enabled,nudge_delay_seconds,nudge_title,nudge_body",
       )
       .eq("id", tenantId)
       .single(),
@@ -743,8 +782,24 @@ async function handleConfigRequestInner(req: Request): Promise<Response> {
   const experiment = await loadExperiment(supabase, tenantId) as { key?: string; variants?: ArmRow[] } | null
   const body = {
     tenant_id: tenantId,
+    // The app's own name — what a hosted page (checkout, result) calls it. Additive.
+    app_name: tenantRes.data?.name ?? null,
     plan: tenantRes.data?.plan,
-    products: pricedProducts,
+    // Every way to pay for each product, for the currency it is priced in and the buyer's country — the one
+    // list the hosted checkout, the web SDK and the apps render (_shared/payment-options.ts). Additive.
+    products: pricedProducts.map((p: Record<string, unknown>) => {
+      const currency = (p.resolved_price as { currency?: string } | undefined)?.currency
+      return currency
+        ? {
+          ...p,
+          payment_options: paymentOptions({
+            providers: chargeableProviders(p, orderedProviders, currency, isTestMode),
+            currency,
+            country: effectiveCountry.country,
+          }),
+        }
+        : p
+    }),
     providers: orderedProviders,
     paywall: paywallWithLegal,
     // D8/AC-11 — offerings→packages→skus, so a component tree's `package` nodes resolve by ROLE.

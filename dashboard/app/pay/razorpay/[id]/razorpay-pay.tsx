@@ -31,6 +31,7 @@ export function RazorpayPay({ options }: { options: Options }) {
         subscription_id: options.subscription_id,
         description: options.description,
         prefill: options.prefill,
+        ...(options.display ? { config: { display: options.display } } : {}),
         handler: () => {
           setState("paid")
           window.location.assign(options.successUrl)
