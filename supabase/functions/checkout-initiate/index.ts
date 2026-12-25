@@ -43,6 +43,7 @@ import { preflight, withCors } from "../_shared/cors.ts";
 import { pickByCurrency, returnUrls, stripeSessionForm } from "./stripe-session.ts";
 import { razorpaySubscriptionPayload } from "./razorpay-subscription.ts";
 import { razorpayCheckoutTarget } from "./razorpay-return.ts";
+import { orderAmount, orderNotes, orderPayload } from "./razorpay-order.ts";
 import { buyerRef, type OfferCoupon, offerUsable, type OfferRow } from "../_shared/winback-offer.ts";
 import { effectiveTrial } from "../_shared/trial.ts";
 import { deviceCaller, identityMode, offerAllowed } from "../_shared/device-caller.ts";
@@ -282,7 +283,7 @@ async function checkoutForTenant(
     .from("tenant_products")
     // One literal: supabase-js types the row from it (a concatenated string types it as an error).
     .select(
-      "id, sku, type, interval, trial_enabled, trial_duration_days, razorpay_plan_id_by_currency, razorpay_plan_id_by_currency_test, display_name, stripe_price_id_by_currency, stripe_price_id_by_currency_test, live_stripe_ids_verified",
+      "id, sku, type, interval, base_price_cents, base_currency, pricing_mode, global_price_cents, global_currency, trial_enabled, trial_duration_days, razorpay_plan_id_by_currency, razorpay_plan_id_by_currency_test, display_name, stripe_price_id_by_currency, stripe_price_id_by_currency_test, live_stripe_ids_verified",
     )
     .eq("tenant_id", tenantId)
     .eq("active", true);
@@ -301,13 +302,9 @@ async function checkoutForTenant(
   // A one-time product on Stripe gets a `payment` session: the web SDK sends every Stripe buy from a page
   // through here so the buyer returns to the site (a payment link strands them on Stripe's page), and the
   // 409 this used to return broke every web lifetime purchase (Status Saver pro-lifetime, 2026-11-23).
-  // Razorpay one-time products keep their payment link — this lane creates Razorpay SUBSCRIPTIONS only.
+  // A one-time product on Razorpay (or UPI) gets an ORDER paid on PayCraft's pay page — see razorpay-order.ts.
   if (product.type !== "subscription" && provider !== "stripe") {
-    return attempt.refuse(
-      409,
-      { error: "product is not a subscription — use the payment link from /config for one-time products" },
-      { stage: "server", code: "not_a_subscription", message: `product ${product.sku} is ${product.type}` },
-    );
+    return await razorpayOrderCheckout(supabase, req, body, tenantId, mode, product, customer, requestedCurrency, upiOnly, attempt);
   }
 
   // A win-back offer (the exit survey's discount). Refused — not silently dropped — when it is not this
@@ -466,6 +463,99 @@ async function checkoutForTenant(
     method: upiOnly ? "upi" : "razorpay",
     currency: resolved.currency,
     subscription_id: rzpJson.id,
+    status: rzpJson.status ?? "created",
+  });
+}
+
+/**
+ * The Razorpay one-time lane: an Order for the product's price in the buyer's currency, paid on PayCraft's pay
+ * page (which shows UPI only when the buyer chose UPI) and granted by `razorpay-webhook` on `payment.captured`.
+ */
+async function razorpayOrderCheckout(
+  // deno-lint-ignore no-explicit-any
+  supabase: any,
+  req: Request,
+  body: Record<string, unknown>,
+  tenantId: string,
+  mode: "test" | "live",
+  // deno-lint-ignore no-explicit-any
+  product: any,
+  customer: CustomerInput,
+  requestedCurrency: string | null,
+  upiOnly: boolean,
+  attempt: CheckoutAttemptCtx,
+): Promise<Response> {
+  const currency = (requestedCurrency ?? (upiOnly ? "INR" : product.base_currency ?? "INR")).toUpperCase();
+  if (upiOnly && currency !== "INR") {
+    return attempt.refuse(409, { error: "upi_needs_inr", currency },
+      { stage: "server", code: "upi_needs_inr", message: `UPI checkout asked for ${currency}` });
+  }
+  const { data: pricing } = await supabase
+    .from("tenant_pricing")
+    .select("currency, amount_cents")
+    .eq("tenant_id", tenantId)
+    .eq("product_id", product.id);
+  const price = orderAmount(product, pricing ?? [], currency);
+  if ("error" in price) {
+    return attempt.refuse(409, { error: price.error }, { stage: "server", code: "no_price_for_currency", message: price.error });
+  }
+
+  const { data: keys, error: keyErr } = await supabase
+    .rpc("tenant_psp_credential_resolve", { p_tenant_id: tenantId, p_provider: "razorpay", p_mode: mode })
+    .single();
+  const keyId = (keys as { key_id?: string } | null)?.key_id;
+  const keySecret = (keys as { secret_key?: string } | null)?.secret_key;
+  if (keyErr || !keyId || !keySecret) {
+    const error = `razorpay ${mode} credentials not configured for this tenant`;
+    return attempt.refuse(409, { error }, { stage: "server", code: "credentials_missing", message: error });
+  }
+
+  const notes = orderNotes({
+    email: customer.email!, tenantId, productId: product.id, sku: product.sku, mode, attemptId: attempt.attemptId,
+  });
+  const rzpRes = await fetch(`${RAZORPAY_API}/orders`, {
+    method: "POST",
+    headers: { Authorization: "Basic " + btoa(`${keyId}:${keySecret}`), "Content-Type": "application/json" },
+    body: JSON.stringify(orderPayload(price.amount, price.currency, notes, Date.now())),
+  });
+  const rzpJson = await rzpRes.json().catch(() => ({}));
+  if (!rzpRes.ok || !rzpJson?.id) {
+    const detail = rzpJson?.error?.description ?? `razorpay ${rzpRes.status}`;
+    return attempt.refuse(502, { error: `razorpay: ${detail}`, provider: "razorpay" },
+      { stage: "provider", code: rzpJson?.error?.code ?? rzpRes.status, message: detail });
+  }
+
+  const payBase = Deno.env.get("PAYCRAFT_DASHBOARD_URL") || "https://paycraft.mobilebytesensei.com";
+  const target = razorpayCheckoutTarget({
+    subscriptionId: rzpJson.id,
+    shortUrl: `${payBase.replace(/\/+$/, "")}/pay/razorpay/${rzpJson.id}`, // an order has no hosted page; "retry" is this page
+    tenantId,
+    mode,
+    keyId,
+    payBase,
+    returnUrl: typeof body.return_url === "string" ? body.return_url : null,
+    origin: req.headers.get("origin"),
+    email: customer.email ?? null,
+    productName: (product.display_name as string | null) ?? product.sku,
+    method: upiOnly ? "upi" : null,
+    notes,
+  });
+  // Unlike a subscription there is no fallback page: without the stored row the buyer cannot pay at all.
+  const { error: retErr } = target.row
+    ? await supabase.from("razorpay_checkout_returns").upsert(target.row)
+    : { error: { message: "order id not accepted" } };
+  if (retErr) {
+    return attempt.refuse(500, { error: "checkout_store_failed" },
+      { stage: "server", code: "checkout_store_failed", message: retErr.message });
+  }
+
+  await attempt.opened(rzpJson.id, null);
+  return json({
+    url: target.url,
+    provider: "razorpay",
+    method: upiOnly ? "upi" : "razorpay",
+    currency: price.currency,
+    order_id: rzpJson.id,
     status: rzpJson.status ?? "created",
   });
 }

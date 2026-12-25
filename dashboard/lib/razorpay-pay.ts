@@ -22,9 +22,12 @@ export interface RazorpayReturnRow {
   product_name: string | null
   /** `upi` = show UPI only (migration 251); null = every method. */
   method?: string | null
+  /** For an order: notes for Razorpay Checkout, so the captured payment carries what the webhook grants from. */
+  notes?: Record<string, string> | null
 }
 
-const SUB_ID = /^sub_[A-Za-z0-9]{6,40}$/
+// A subscription (sub_…) or, for a one-time product, an order (order_…) — migration 252.
+const SUB_ID = /^(sub|order)_[A-Za-z0-9]{6,40}$/
 
 export function isSubscriptionId(id: string): boolean {
   return SUB_ID.test(id)
@@ -36,7 +39,11 @@ const httpUrl = (u: string, fallback: string) => (/^https?:\/\//.test(u) ? u : f
 export function checkoutOptionsFor(row: RazorpayReturnRow) {
   return {
     key: row.key_id,
-    subscription_id: row.subscription_id,
+    // Razorpay Checkout takes one or the other: a subscription to authorise, or an order to pay.
+    target: row.subscription_id.startsWith("order_")
+      ? { order_id: row.subscription_id, ...(row.notes ? { notes: row.notes } : {}) }
+      : { subscription_id: row.subscription_id },
+    oneTime: row.subscription_id.startsWith("order_"),
     description: row.product_name ?? "",
     prefill: row.email ? { email: row.email } : {},
     // Belt and braces: the table already refuses non-http urls (192). Fall back to Razorpay's own page.
@@ -64,7 +71,7 @@ export async function loadRazorpayReturn(id: string): Promise<RazorpayReturnRow 
   const since = new Date(Date.now() - 7 * 86_400_000).toISOString()
   const { data } = await db
     .from("razorpay_checkout_returns")
-    .select("subscription_id, tenant_id, mode, key_id, success_url, cancel_url, short_url, email, product_name, method")
+    .select("subscription_id, tenant_id, mode, key_id, success_url, cancel_url, short_url, email, product_name, method, notes")
     .eq("subscription_id", id)
     .gte("created_at", since)
     .maybeSingle()

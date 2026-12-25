@@ -111,12 +111,14 @@ function chargeableProviders(
     const links = ((isTest ? pr.test_payment_links : pr.live_payment_links) ?? {}) as Record<string, Record<string, string>>
     const perCur = links[String(p.sku)] ?? {}
     const url = Object.entries(perCur).find(([k, v]) => k.toUpperCase() === cur && !!v)?.[1] ?? null
-    // A per-customer checkout: Stripe for any product with a price; Razorpay for subscriptions (plans) only.
+    // A per-customer checkout: Stripe for any product with a price; Razorpay by plan (subscription) or order.
     const server = pr.provider === "stripe"
       ? has(isTest ? "stripe_price_id_by_currency_test" : "stripe_price_id_by_currency") &&
         (isTest || p.live_stripe_ids_verified !== false)
+      // Razorpay: a subscription needs a plan in the currency; a one-time product is charged as an order for
+      // the price it is shown at (checkout-initiate/razorpay-order.ts), so it needs nothing synced.
       : pr.provider === "razorpay"
-      ? isSubscription && has(isTest ? "razorpay_plan_id_by_currency_test" : "razorpay_plan_id_by_currency")
+      ? (isSubscription ? has(isTest ? "razorpay_plan_id_by_currency_test" : "razorpay_plan_id_by_currency") : true)
       : false
     if (server || url) out.push({ provider: pr.provider, server, url })
   }

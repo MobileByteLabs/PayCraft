@@ -28,7 +28,7 @@ export function RazorpayPay({ options }: { options: Options }) {
       if (cancelled || !window.Razorpay) return setState("failed")
       const rzp = new window.Razorpay({
         key: options.key,
-        subscription_id: options.subscription_id,
+        ...options.target,
         description: options.description,
         prefill: options.prefill,
         ...(options.display ? { config: { display: options.display } } : {}),
@@ -57,13 +57,13 @@ export function RazorpayPay({ options }: { options: Options }) {
 
   return (
     <main style={{ maxWidth: 420, margin: "15vh auto", padding: "0 20px", fontFamily: "system-ui, sans-serif", textAlign: "center" }}>
-      <h1 style={{ fontSize: 22 }}>{state === "paid" ? "Payment received" : "Complete your subscription"}</h1>
+      <h1 style={{ fontSize: 22 }}>{state === "paid" ? "Payment received" : options.oneTime ? "Complete your purchase" : "Complete your subscription"}</h1>
       {options.description ? <p style={{ color: "#555" }}>{options.description}</p> : null}
       {state === "paid" ? <p>Taking you back…</p> : null}
       {state === "failed" ? (
         <p>
           The payment window couldn&apos;t open here.{" "}
-          <a href={options.shortUrl}>Pay on Razorpay instead</a>, then return to the site.
+          <a href={options.shortUrl}>{options.oneTime ? "Try again" : "Pay on Razorpay instead"}</a>{options.oneTime ? "." : ", then return to the site."}
         </p>
       ) : null}
       {state === "loading" ? <p style={{ color: "#555" }}>Opening secure payment…</p> : null}

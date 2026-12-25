@@ -381,6 +381,23 @@ class PayCraftWeb(
             .toTypedArray()
     }
 
+    /**
+     * PayCraft's hosted checkout page for [sku]: it shows the price in the buyer's currency and every way this
+     * app can take the payment where they are (UPI, cards, netbanking, wallets, international cards), then
+     * returns them to [returnUrl] (null = this page). The simplest checkout a site can offer — just navigate
+     * to it; no sign-in is needed first, the page asks for the email (pre-filled when one is known).
+     * Null on a self-hosted backend, which has no hosted page.
+     */
+    fun hostedCheckoutUrl(sku: String, returnUrl: String?): String? = if (geoUrl != CLOUD_GEO_URL) {
+        null
+    } else {
+        // Plain concatenation on purpose: a StringBuilder and a lambda each add classes to a size-capped bundle.
+        CLOUD_GEO_URL.removeSuffix("/api/geo") + "/pay/checkout?key=" + apiKey + "&sku=" + encodeURIComponent(sku) +
+            "&email=" + encodeURIComponent(store.email().orEmpty()) +
+            "&return_url=" + encodeURIComponent(returnUrl ?: currentPage().orEmpty()) +
+            (if (mode == "test") "&mode=test" else "")
+    }
+
     /** [checkoutUrl] with the provider the buyer chose from [paymentOptions] (ignored if it cannot charge). */
     fun checkoutUrlWith(sku: String, currency: String?, provider: String): Promise<String> =
         checkoutPromise(sku, currency, provider)
@@ -901,3 +918,5 @@ private val sendBeaconJs: (String, String) -> Boolean = js(
 
 /** The `winback` reason code of the exit offer (migration 226). */
 private const val EXIT_OFFER = "exit_offer"
+
+private external fun encodeURIComponent(value: String): String
