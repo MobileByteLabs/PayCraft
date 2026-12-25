@@ -57,3 +57,29 @@ test("an order (one-time product) opens Checkout over the order with its notes, 
   expect(o.oneTime).toBe(true)
   expect(o.display?.sequence).toEqual(["block.upi"])
 })
+
+import { upiPaymentForm, upiStatus } from "@/lib/razorpay-pay"
+
+describe("direct UPI payment", () => {
+  it("an order is a plain UPI payment that carries the notes the webhook grants from", () => {
+    const f = upiPaymentForm({ key: "rzp_live_x", id: "order_ABC123456", amount: 100, email: "a@b.co", contact: "+919876543210", notes: { paycraft_plan: "pass" } })
+    expect(f.order_id).toBe("order_ABC123456")
+    expect(f["notes[paycraft_plan]"]).toBe("pass")
+    expect(f.amount).toBe("100")
+    expect(f["upi[flow]"]).toBe("intent")
+    expect(f.recurring).toBeUndefined()
+  })
+  it("a subscription authorises a UPI AutoPay mandate", () => {
+    const f = upiPaymentForm({ key: "rzp_live_x", id: "sub_ABC123456", amount: 500, email: "a@b.co", contact: "+919876543210" })
+    expect(f.subscription_id).toBe("sub_ABC123456")
+    expect(f.recurring).toBe("1")
+    expect(f["upi[type]"]).toBe("recurring")
+    expect(f.order_id).toBeUndefined()
+  })
+  it("reads Razorpay's status answer", () => {
+    expect(upiStatus({ razorpay_payment_id: "pay_1" })).toBe("paid")
+    expect(upiStatus({ error: { description: "declined" } })).toBe("failed")
+    expect(upiStatus({ status: "created" })).toBe("waiting")
+    expect(upiStatus(null)).toBe("waiting")
+  })
+})

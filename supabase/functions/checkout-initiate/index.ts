@@ -42,7 +42,7 @@ import { knob } from "../_shared/rconfig.ts"
 import { preflight, withCors } from "../_shared/cors.ts";
 import { pickByCurrency, returnUrls, stripeSessionForm } from "./stripe-session.ts";
 import { razorpaySubscriptionPayload } from "./razorpay-subscription.ts";
-import { razorpayCheckoutTarget } from "./razorpay-return.ts";
+import { razorpayCheckoutTarget, upiAuthAmount } from "./razorpay-return.ts";
 import { orderAmount, orderNotes, orderPayload } from "./razorpay-order.ts";
 import { buyerRef, type OfferCoupon, offerUsable, type OfferRow } from "../_shared/winback-offer.ts";
 import { effectiveTrial } from "../_shared/trial.ts";
@@ -56,6 +56,19 @@ import {
 } from "../_shared/payment-attempts.ts";
 
 const RAZORPAY_API = "https://api.razorpay.com/v1";
+
+/** The amount of one billing cycle of [planId], in minor units — null when Razorpay does not answer. */
+async function razorpayPlanAmount(planId: string, keyId: string, keySecret: string): Promise<number | null> {
+  try {
+    const res = await fetch(`${RAZORPAY_API}/plans/${encodeURIComponent(planId)}`, {
+      headers: { Authorization: "Basic " + btoa(`${keyId}:${keySecret}`) },
+    });
+    const amount = Number((await res.json())?.item?.amount);
+    return res.ok && Number.isInteger(amount) && amount > 0 ? amount : null;
+  } catch {
+    return null;
+  }
+}
 const STRIPE_API = "https://api.stripe.com/v1";
 
 interface CustomerInput {
@@ -447,6 +460,11 @@ async function checkoutForTenant(
     email: customer.email ?? null,
     productName: (product.display_name as string | null) ?? product.sku,
     method: upiOnly ? "upi" : null,
+    // For the pay page's direct UPI QR: the plan's own amount, asked of Razorpay (never derived from our price).
+    amount: upiOnly
+      ? upiAuthAmount(await razorpayPlanAmount(resolved.planId, keyId, keySecret), effectiveTrial(product).days)
+      : null,
+    contact: customer.phone,
   });
   let checkoutUrl = rzpJson.short_url;
   if (target.row) {
@@ -539,6 +557,8 @@ async function razorpayOrderCheckout(
     productName: (product.display_name as string | null) ?? product.sku,
     method: upiOnly ? "upi" : null,
     notes,
+    amount: price.amount,
+    contact: customer.phone,
   });
   // Unlike a subscription there is no fallback page: without the stored row the buyer cannot pay at all.
   const { error: retErr } = target.row

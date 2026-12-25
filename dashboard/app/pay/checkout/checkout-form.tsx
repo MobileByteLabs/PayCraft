@@ -43,6 +43,7 @@ function OptionLogo({ option }: { option: PaymentOption }) {
 }
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+const PHONE = /^(\+?91)?[6-9]\d{9}$/
 
 /** What the buyer is told when the server refuses — the server's own code, in their words. */
 function reasonFor(status: number, error: string): string {
@@ -76,6 +77,8 @@ export function CheckoutForm(props: {
   const emailId = useId()
   const [email, setEmail] = useState(props.initialEmail)
   const [picked, setPicked] = useState(options[0]?.id ?? "")
+  const [phone, setPhone] = useState("")
+  const phoneId = useId()
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
   const say = (name: Parameters<typeof track>[3], provider?: string) =>
@@ -119,6 +122,12 @@ export function CheckoutForm(props: {
       setProblem("Enter the email address your receipt and access should go to.")
       return
     }
+    // UPI shows its QR straight away, and Razorpay will not start a UPI payment without the buyer's number.
+    const mobile = phone.replace(/[\s-]/g, "")
+    if (option.id === "upi" && !PHONE.test(mobile)) {
+      setProblem("Enter the 10-digit mobile number linked to your UPI app.")
+      return
+    }
     setProblem(null)
     say("paycraft_checkout_start", option.id)
     if (option.checkout === "link" && option.url) {
@@ -138,7 +147,7 @@ export function CheckoutForm(props: {
         headers: { "content-type": "application/json", ...(props.test ? { "x-paycraft-mode": "test" } : {}) },
         body: JSON.stringify({
           sku: props.sku,
-          customer: { email: email.trim().toLowerCase() },
+          customer: { email: email.trim().toLowerCase(), ...(option.id === "upi" ? { phone: mobile } : {}) },
           currency: props.currency,
           provider: option.id,
           return_url: done.toString(),
@@ -246,6 +255,23 @@ export function CheckoutForm(props: {
           })}
         </div>
       </fieldset>
+
+      {picked === "upi" ? (
+        <div className="mt-6">
+          <label htmlFor={phoneId} className="block text-sm font-medium text-ink-800">Mobile number</label>
+          <input
+            id={phoneId}
+            type="tel"
+            inputMode="tel"
+            autoComplete="tel"
+            value={phone}
+            onChange={(e) => setPhone(e.target.value)}
+            placeholder="98765 43210"
+            className="mt-2 block w-full rounded-lg border border-ink-300 px-4 py-3 text-base text-ink-900 placeholder:text-ink-400 focus:border-ink-900 focus:outline-none focus:ring-2 focus:ring-ink-900/15"
+          />
+          <p className="mt-2 text-sm text-ink-500">The number linked to your UPI app. Your QR code appears on the next screen.</p>
+        </div>
+      ) : null}
 
       {problem ? (
         <p role="alert" className="mt-5 rounded-lg border border-danger-500/40 bg-danger-50 px-4 py-3 text-sm text-danger-700">{problem}</p>

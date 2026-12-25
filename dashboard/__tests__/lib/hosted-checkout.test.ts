@@ -78,3 +78,20 @@ describe("checkoutEventBody", () => {
     expect("mode" in b).toBe(false)
   })
 })
+
+import { ownSite } from "@/lib/hosted-checkout"
+
+describe("ownSite", () => {
+  const paywall = { terms_url: "https://www.reelexport.com/terms/", privacy_url: null }
+  it("is the app's own site: the host its terms live on, or a subdomain of it", () => {
+    expect(ownSite(new URL("https://reelexport.com/app?x=1"), paywall)).toBe(true)
+    expect(ownSite(new URL("https://app.reelexport.com/done"), paywall)).toBe(true)
+  })
+  it("is not: another site, a lookalike, plain http, or an app with no site on file", () => {
+    expect(ownSite(new URL("https://evil.example/"), paywall)).toBe(false)
+    expect(ownSite(new URL("https://notreelexport.com/"), paywall)).toBe(false)
+    expect(ownSite(new URL("http://reelexport.com/"), paywall)).toBe(false)
+    expect(ownSite(new URL("https://reelexport.com/"), { terms_url: null })).toBe(false)
+    expect(ownSite(null, paywall)).toBe(false)
+  })
+})
