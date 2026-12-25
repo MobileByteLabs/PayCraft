@@ -61,6 +61,9 @@ export function UpiDirect(props: {
   successUrl: string
   cancelUrl: string
   onFallback: () => void
+  embedded?: boolean
+  /** Inside the checkout page: go back to the method choice instead of leaving for the cancel address. */
+  onClose?: () => void
 }) {
   const { direct } = props
   const [contact, setContact] = useState(direct.contact ?? "")
@@ -140,7 +143,7 @@ export function UpiDirect(props: {
   const link = "text-sm text-ink-600 underline underline-offset-2 hover:text-ink-900"
 
   return (
-    <PayShell label={props.title}>
+    <PayShell label={props.title} embedded={props.embedded}>
       {phase.at === "phone" ? (
         <form onSubmit={submitPhone} noValidate>
           <h1 className="text-2xl font-semibold text-ink-900">Pay with UPI</h1>
@@ -186,6 +189,11 @@ export function UpiDirect(props: {
           </div>
           <p className="mt-2 text-ink-600 sm:hidden">Approve the payment in your UPI app, then return to this page.</p>
           <a href={phase.link} className={`mt-6 sm:hidden ${payButton}`}>Open UPI app</a>
+          {props.apiKey.startsWith("rzp_test_") ? (
+            <p className="mt-4 rounded-lg border border-warning-500/40 bg-warning-50 px-4 py-3 text-sm text-warning-700">
+              Test mode. A real UPI app cannot pay this code; it completes by itself.
+            </p>
+          ) : null}
           <p role="status" className="mt-6 flex items-center justify-center gap-2 text-sm text-ink-500">
             <span className="h-2 w-2 animate-pulse rounded-full bg-ink-400" aria-hidden="true" />
             Waiting for payment
@@ -219,7 +227,9 @@ export function UpiDirect(props: {
       {phase.at === "paid" ? null : (
         <div className="mt-8 flex items-center justify-between border-t border-ink-100 pt-4">
           {phase.at === "problem" ? <span /> : <button type="button" onClick={props.onFallback} className={link}>Use another method</button>}
-          <a href={props.cancelUrl} className={link}>Cancel</a>
+          {props.onClose
+            ? <button type="button" onClick={props.onClose} className={link}>Back</button>
+            : <a href={props.cancelUrl} className={link}>Cancel</a>}
         </div>
       )}
     </PayShell>

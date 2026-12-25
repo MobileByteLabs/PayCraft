@@ -4,6 +4,8 @@ import { useEffect, useId, useState } from "react"
 import { Banknote, Bitcoin, CreditCard, Landmark, QrCode, Smartphone, Wallet } from "lucide-react"
 import type { PaymentOption } from "@/lib/hosted-checkout"
 import { track } from "./track"
+import { RazorpayPay } from "../razorpay/[id]/razorpay-pay"
+import type { checkoutOptionsFor } from "@/lib/razorpay-pay"
 
 const ICON: Record<string, typeof CreditCard> = {
   upi: Smartphone,
@@ -44,6 +46,7 @@ function OptionLogo({ option }: { option: PaymentOption }) {
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const PHONE = /^(\+?91)?[6-9]\d{9}$/
+const RAZORPAY_METHODS = new Set(["card", "netbanking", "wallet"])
 
 /** What the buyer is told when the server refuses — the server's own code, in their words. */
 function reasonFor(status: number, error: string): string {
@@ -85,6 +88,15 @@ export function CheckoutForm(props: {
   const [email, setEmail] = useState(props.initialEmail)
   const [picked, setPicked] = useState(options[0]?.id ?? "")
   const [phone, setPhone] = useState("")
+  // Within Razorpay the buyer picks the method HERE, once; Razorpay then opens on it instead of asking again.
+  const [method, setMethod] = useState<string | null>(null)
+  // The pay step (UPI QR, or Razorpay on the chosen method), shown in place of this form: no second page.
+  const [payStep, setPayStep] = useState<ReturnType<typeof checkoutOptionsFor> | null>(null)
+  const viaRazorpay = (o: PaymentOption) => o.via === "razorpay" && o.checkout === "server"
+  // Razorpay starts a UPI payment, and opens on a chosen method, only with the buyer's number (rupee checkouts).
+  const wantsPhone = (o: PaymentOption) => viaRazorpay(o) && props.currency === "INR"
+  const methodsOf = (o: PaymentOption) => (viaRazorpay(o) && o.id !== "upi" ? o.methods.filter((m) => RAZORPAY_METHODS.has(m.id)) : [])
+  const methodFor = (o: PaymentOption) => methodsOf(o).find((m) => m.id === method)?.id ?? methodsOf(o)[0]?.id ?? null
   const phoneId = useId()
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
@@ -131,7 +143,7 @@ export function CheckoutForm(props: {
     }
     // UPI shows its QR straight away, and Razorpay will not start a UPI payment without the buyer's number.
     const mobile = phone.replace(/[\s-]/g, "")
-    if (option.id === "upi" && !PHONE.test(mobile)) {
+    if (wantsPhone(option) && !PHONE.test(mobile)) {
       setProblem("Enter a valid 10-digit mobile number.")
       return
     }
@@ -154,7 +166,8 @@ export function CheckoutForm(props: {
         headers: { "content-type": "application/json", ...(props.test ? { "x-paycraft-mode": "test" } : {}) },
         body: JSON.stringify({
           sku: props.sku,
-          customer: { email: email.trim().toLowerCase(), ...(option.id === "upi" ? { phone: mobile } : {}) },
+          customer: { email: email.trim().toLowerCase(), ...(wantsPhone(option) ? { phone: mobile } : {}) },
+          ...(methodFor(option) ? { method: methodFor(option) } : {}),
           currency: props.currency,
           provider: option.id,
           return_url: done.toString(),
@@ -162,6 +175,16 @@ export function CheckoutForm(props: {
       })
       const body = (await res.json().catch(() => ({}))) as { url?: string; error?: string }
       if (res.ok && body.url) {
+        // PayCraft's own pay step opens right here; anything else (Stripe, a provider's page) is a navigation.
+        const own = new URL(body.url, window.location.origin)
+        if (own.origin === window.location.origin && own.pathname.startsWith("/pay/razorpay/")) {
+          const step = await fetch(`${own.pathname}/options`, { cache: "no-store" }).then((r) => (r.ok ? r.json() : null), () => null)
+          if (step) {
+            setPayStep(step)
+            setBusy(false)
+            return
+          }
+        }
         window.location.assign(body.url)
         return
       }
@@ -171,6 +194,8 @@ export function CheckoutForm(props: {
     }
     setBusy(false)
   }
+
+  if (payStep) return <RazorpayPay options={payStep} embedded onClose={() => setPayStep(null)} />
 
   return (
     <form onSubmit={pay} noValidate>
@@ -227,6 +252,22 @@ export function CheckoutForm(props: {
                     {o.methods.map((m) => {
                       const Icon = ICON[m.id] ?? CreditCard
                       const mark = METHOD_MARK[m.id]
+                      // A Razorpay method is a choice the buyer makes here; elsewhere the chips only inform.
+                      if (on && methodsOf(o).some((x) => x.id === m.id)) {
+                        const chosen = methodFor(o) === m.id
+                        return (
+                          <button
+                            key={m.id}
+                            type="button"
+                            aria-pressed={chosen}
+                            onClick={() => setMethod(m.id)}
+                            className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-ink-900 ${chosen ? "border-ink-900 bg-ink-900 text-white" : "border-ink-300 bg-white text-ink-700 hover:border-ink-500"}`}
+                          >
+                            <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+                            {m.label}
+                          </button>
+                        )
+                      }
                       return (
                         <span key={m.id} className="inline-flex items-center gap-1.5 rounded-md border border-ink-200 bg-white px-2 py-1 text-xs text-ink-700">
                           {mark ? <Mark id={mark} label="" className="h-3.5 w-auto" /> : <Icon className="h-3.5 w-3.5" aria-hidden="true" />}
@@ -256,7 +297,7 @@ export function CheckoutForm(props: {
                       <Mark id="paytm" label="Paytm" className="h-6 w-auto" />
                     </span>
                   ) : null}
-                  {o.id === "upi" && on ? (
+                  {on && wantsPhone(o) ? (
                     <span className="mt-4 block">
                       <label htmlFor={phoneId} className="block text-sm font-medium text-ink-800">Mobile number</label>
                       <input
@@ -272,7 +313,9 @@ export function CheckoutForm(props: {
                         placeholder="98765 43210"
                         className="mt-2 block w-full rounded-lg border border-ink-300 bg-white px-4 py-3 text-base text-ink-900 placeholder:text-ink-400 focus:border-ink-900 focus:outline-none focus:ring-2 focus:ring-ink-900/15"
                       />
-                      <span className="mt-2 block text-sm text-ink-500">Use the number linked to your UPI app.</span>
+                      <span className="mt-2 block text-sm text-ink-500">
+                        {o.id === "upi" ? "Use the number linked to your UPI app." : "Used for payment updates from Razorpay."}
+                      </span>
                     </span>
                   ) : null}
                   <span className="mt-2 block text-sm text-ink-500">

@@ -22,7 +22,9 @@ const CHECKOUT_JS = "https://checkout.razorpay.com/v1/checkout.js"
  * paid → success URL, closed → cancel URL (both stored server-side by checkout-initiate).
  * If Checkout cannot load (blocked script, no JS), the buyer can still pay on Razorpay's own page.
  */
-export function RazorpayPay({ options }: { options: Options }) {
+export function RazorpayPay({ options, embedded, onClose }: { options: Options; embedded?: boolean; onClose?: () => void }) {
+  // "Use another method" from the UPI screen: every method Razorpay has, not the one already tried.
+  const [anyMethod, setAnyMethod] = useState(false)
   const [state, setState] = useState<"loading" | "open" | "paid" | "failed">("loading")
   // UPI is paid on this page (QR at once); Razorpay Checkout is what "Pay another way" opens.
   const [direct, setDirect] = useState(options.upiDirect !== null)
@@ -36,13 +38,13 @@ export function RazorpayPay({ options }: { options: Options }) {
         key: options.key,
         ...options.target,
         description: options.description,
-        prefill: options.prefill,
-        ...(options.display ? { config: { display: options.display } } : {}),
+        prefill: anyMethod ? { ...options.prefill, method: undefined } : options.prefill,
+        ...(options.display && !anyMethod ? { config: { display: options.display } } : {}),
         handler: () => {
           setState("paid")
           window.location.assign(options.successUrl)
         },
-        modal: { ondismiss: () => window.location.assign(options.cancelUrl), escape: true },
+        modal: { ondismiss: () => (onClose ? onClose() : window.location.assign(options.cancelUrl)), escape: true },
       })
       rzp.open()
       setState("open")
@@ -59,7 +61,7 @@ export function RazorpayPay({ options }: { options: Options }) {
     return () => {
       cancelled = true
     }
-  }, [options, direct])
+  }, [options, direct, anyMethod, onClose])
 
   if (direct && options.upiDirect) {
     return (
@@ -71,20 +73,26 @@ export function RazorpayPay({ options }: { options: Options }) {
         recurring={!options.oneTime}
         successUrl={options.successUrl}
         cancelUrl={options.cancelUrl}
-        onFallback={() => setDirect(false)}
+        onFallback={() => {
+          setAnyMethod(true)
+          setDirect(false)
+        }}
+        embedded={embedded}
+        onClose={onClose}
       />
     )
   }
 
   const link = "underline underline-offset-2 hover:text-ink-900"
   return (
-    <PayShell label={options.description || null}>
+    <PayShell label={options.description || null} embedded={embedded}>
       <h1 className="text-2xl font-semibold text-ink-900">{state === "paid" ? "Payment successful" : "Complete your payment"}</h1>
       {state === "paid" ? <p className="mt-2 text-ink-600">Redirecting…</p> : null}
       {state === "loading" ? <p className="mt-2 text-ink-600">Opening secure checkout…</p> : null}
       {state === "open" ? (
         <p className="mt-2 text-ink-600">
-          Checkout closed? <a className={link} href={options.cancelUrl}>Go back</a>
+          Checkout closed?{" "}
+          {onClose ? <button type="button" className={link} onClick={onClose}>Go back</button> : <a className={link} href={options.cancelUrl}>Go back</a>}
         </p>
       ) : null}
       {state === "failed" ? (

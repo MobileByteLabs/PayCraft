@@ -194,6 +194,10 @@ async function handleCheckoutInitiateInner(req: Request): Promise<Response> {
   // `upi` is its own way to pay, processed by Razorpay: the same subscription, opened on PayCraft's pay page
   // with Razorpay Checkout showing UPI only (_shared/payment-options.ts).
   const upiOnly = body.provider === "upi";
+  // The method the buyer already picked on the checkout page, so Razorpay opens on it instead of asking again.
+  const pickedMethod: string | null = upiOnly
+    ? "upi"
+    : ["card", "netbanking", "wallet"].includes(String(body.method)) ? String(body.method) : null;
   const provider = body.provider === "stripe" ? "stripe" : "razorpay";
   if (body.provider != null && body.provider !== "stripe" && body.provider !== "razorpay" && !upiOnly) {
     return json({ error: `provider ${String(body.provider)} has no server checkout` }, 400);
@@ -257,7 +261,7 @@ async function handleCheckoutInitiateInner(req: Request): Promise<Response> {
   const attempt = checkoutAttemptCtx(supabase, attemptId, provider);
   try {
     return await checkoutForTenant(supabase, req, body, attempt, {
-      tenantId, mode, provider, sku, productId, customer, requestedCurrency, upiOnly,
+      tenantId, mode, provider, sku, productId, customer, requestedCurrency, upiOnly, pickedMethod,
     });
   } catch (e) {
     // An unexpected throw is a server failure of this attempt too; the outer handler still answers 500.
@@ -289,9 +293,10 @@ async function checkoutForTenant(
     customer: CustomerInput;
     requestedCurrency: string | null;
     upiOnly: boolean;
+    pickedMethod: string | null;
   },
 ): Promise<Response> {
-  const { tenantId, mode, provider, sku, productId, customer, requestedCurrency, upiOnly } = c;
+  const { tenantId, mode, provider, sku, productId, customer, requestedCurrency, upiOnly, pickedMethod } = c;
   const productQuery = supabase
     .from("tenant_products")
     // One literal: supabase-js types the row from it (a concatenated string types it as an error).
@@ -317,7 +322,7 @@ async function checkoutForTenant(
   // 409 this used to return broke every web lifetime purchase (Status Saver pro-lifetime, 2026-11-23).
   // A one-time product on Razorpay (or UPI) gets an ORDER paid on PayCraft's pay page — see razorpay-order.ts.
   if (product.type !== "subscription" && provider !== "stripe") {
-    return await razorpayOrderCheckout(supabase, req, body, tenantId, mode, product, customer, requestedCurrency, upiOnly, attempt);
+    return await razorpayOrderCheckout(supabase, req, body, tenantId, mode, product, customer, requestedCurrency, upiOnly, attempt, pickedMethod);
   }
 
   // A win-back offer (the exit survey's discount). Refused — not silently dropped — when it is not this
@@ -459,7 +464,7 @@ async function checkoutForTenant(
     origin: req.headers.get("origin"),
     email: customer.email ?? null,
     productName: (product.display_name as string | null) ?? product.sku,
-    method: upiOnly ? "upi" : null,
+    method: pickedMethod,
     // For the pay page's direct UPI QR: the plan's own amount, asked of Razorpay (never derived from our price).
     amount: upiOnly
       ? upiAuthAmount(await razorpayPlanAmount(resolved.planId, keyId, keySecret), effectiveTrial(product).days)
@@ -502,6 +507,7 @@ async function razorpayOrderCheckout(
   requestedCurrency: string | null,
   upiOnly: boolean,
   attempt: CheckoutAttemptCtx,
+  pickedMethod: string | null = null,
 ): Promise<Response> {
   const currency = (requestedCurrency ?? (upiOnly ? "INR" : product.base_currency ?? "INR")).toUpperCase();
   if (upiOnly && currency !== "INR") {
@@ -555,7 +561,7 @@ async function razorpayOrderCheckout(
     origin: req.headers.get("origin"),
     email: customer.email ?? null,
     productName: (product.display_name as string | null) ?? product.sku,
-    method: upiOnly ? "upi" : null,
+    method: pickedMethod,
     notes,
     amount: price.amount,
     contact: customer.phone,

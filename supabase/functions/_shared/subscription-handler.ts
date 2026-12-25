@@ -138,7 +138,7 @@ export async function handleSubscriptionEvent(data: SubscriptionEvent) {
       // ponytail: a concurrent duplicate insert hits the unique index and throws → the provider retries
       // and lands on the update path.
       let existingQuery = supabase.from("subscriptions")
-        .select("id, current_period_end, plan, status, provider_subscription_id").eq("email", row.email).limit(1);
+        .select("id, current_period_end, plan, status, provider_subscription_id, mode").eq("email", row.email).limit(1);
       existingQuery = data.tenantId
         ? existingQuery.eq("tenant_id", data.tenantId)
         : existingQuery.is("tenant_id", null);
@@ -162,7 +162,9 @@ export async function handleSubscriptionEvent(data: SubscriptionEvent) {
         oneTime = prod?.type === "one_time";
         if (oneTime) row.cancel_at_period_end = true;
         if (oneTime && prod?.access_duration_hours) {
-          const held = existing && existing.length > 0 ? existing[0] : null;
+          // Only a window of the SAME mode is built on: a sandbox pass must never push a live one out (or the
+          // other way round) — a live pass bought after a test one expired an hour late (2026-12-25).
+          const held = existing && existing.length > 0 && (existing[0].mode ?? "live") === data.mode ? existing[0] : null;
           const prior = held?.current_period_end ? new Date(held.current_period_end) : null;
           // A redelivery of the SAME payment must not add its hours a second time: the window it was granted
           // is on its entitlement record (keyed on the payment id), so it is read back instead of restacked.
@@ -187,7 +189,16 @@ export async function handleSubscriptionEvent(data: SubscriptionEvent) {
         }
       }
 
-      const { error } = keepSubscription
+      // One row per buyer, whatever the mode — so a TEST event must not take over a row that is live and still
+      // running: the live access stays, and the test grant is kept on its (sandbox) entitlement record only.
+      const current = existing && existing.length > 0 ? existing[0] : null;
+      const liveKept = data.mode === "test" && current !== null && (current.mode ?? "live") === "live" &&
+        ["active", "trialing", "past_due"].includes(String(current.status)) &&
+        !!current.current_period_end && new Date(current.current_period_end).getTime() > Date.now();
+
+      const { error } = liveKept
+        ? { error: null }
+        : keepSubscription
         ? await supabase.from("subscriptions")
           .update({ current_period_end: row.current_period_end, updated_at: row.updated_at }).eq("id", existing![0].id)
         : existing && existing.length > 0

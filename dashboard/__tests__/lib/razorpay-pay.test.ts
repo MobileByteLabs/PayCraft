@@ -55,7 +55,7 @@ test("an order (one-time product) opens Checkout over the order with its notes, 
   const o = checkoutOptionsFor({ ...row, subscription_id: "order_ABC12345", method: "upi", notes: { paycraft_plan: "day-pass" } })
   expect(o.target).toEqual({ order_id: "order_ABC12345", notes: { paycraft_plan: "day-pass" } })
   expect(o.oneTime).toBe(true)
-  expect(o.display?.sequence).toEqual(["block.upi"])
+  expect(o.display?.sequence).toEqual(["block.chosen"])
 })
 
 import { upiPaymentForm, upiStatus } from "@/lib/razorpay-pay"
@@ -81,5 +81,24 @@ describe("direct UPI payment", () => {
     expect(upiStatus({ error: { description: "declined" } })).toBe("failed")
     expect(upiStatus({ status: "created" })).toBe("waiting")
     expect(upiStatus(null)).toBe("waiting")
+  })
+})
+
+import { checkoutOptionsFor as optionsFor } from "@/lib/razorpay-pay"
+
+describe("the method the buyer already chose", () => {
+  const row = { subscription_id: "order_ABC12345", tenant_id: "t", mode: "live" as const, key_id: "rzp_live_x", success_url: "https://s.example/ok", cancel_url: "https://s.example/no", short_url: "https://s.example/p", email: "a@b.co", product_name: "Pass" }
+  it("opens Razorpay on that method, and only that method, when email and phone are known", () => {
+    const o = optionsFor({ ...row, method: "card", contact: "+919876543210", amount: 100 })
+    expect(o.prefill).toEqual({ email: "a@b.co", contact: "+919876543210", method: "card" })
+    expect(o.display?.blocks.chosen.instruments).toEqual([{ method: "card" }])
+    expect(o.upiDirect).toBeNull() // the on-page QR is for UPI only
+  })
+  it("without a phone number Razorpay cannot preselect, so no method is prefilled", () => {
+    expect(optionsFor({ ...row, method: "netbanking", contact: null }).prefill).toEqual({ email: "a@b.co" })
+  })
+  it("no method chosen: every method, nothing restricted", () => {
+    const o = optionsFor({ ...row, method: null })
+    expect(o.display).toBeNull()
   })
 })
