@@ -366,6 +366,20 @@ class PayCraftWeb(
      */
     fun paymentOptions(sku: String, currency: String?): Array<WebPaymentOption> {
         val cfg = cachedConfig ?: return emptyArray()
+        // The server's own list (/config `payment_options`: UPI as its own option, every provider the app has)
+        // for the currency it priced; the local rules below answer for any other currency or an older backend.
+        served(sku, currency)?.let { list ->
+            return list.map { o ->
+                WebPaymentOption(
+                    o.text("id").orEmpty(),
+                    o.text("name").orEmpty(),
+                    o.text("summary").orEmpty(),
+                    (o["methods"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.text("label") }.toTypedArray(),
+                    (o["card_brands"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.toTypedArray(),
+                    o.text("note"),
+                )
+            }.toTypedArray()
+        }
         return PayCraftContract.webPaymentOptions(cfg, sku, mode == "test", currency, chargeableBySku[sku].orEmpty())
             .map {
                 val info = paymentMethods(it, currency ?: productCurrency(sku))
@@ -574,6 +588,15 @@ class PayCraftWeb(
 
     private var chargeableBySku: Map<String, Map<String, Set<String>>> = emptyMap()
 
+    // /config's `products[].payment_options`, as sent (supabase/functions/_shared/payment-options.ts).
+    private var servedOptions: Map<String, List<JsonObject>> = emptyMap()
+
+    private fun JsonObject.text(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull
+
+    /** The server's options for [sku], when [currency] is the one it priced them for (null = that one). */
+    private fun served(sku: String, currency: String?): List<JsonObject>? = servedOptions[sku]
+        ?.takeIf { it.isNotEmpty() && (currency == null || currency.equals(productCurrency(sku), true)) }
+
     /** The currency [sku] is shown in for this visitor (their region's price), or null before [config]. */
     internal fun productCurrency(sku: String): String? =
         cachedConfig?.products?.firstOrNull { it.sku == sku }?.toWeb()?.currency
@@ -600,14 +623,17 @@ class PayCraftWeb(
         cachedConfig = cfg
         exitSurvey = PayCraftContract.decodeExitSurvey(res.body)
         // The per-currency price/plan maps the shared model does not carry: which providers can charge what.
+        val served = HashMap<String, List<JsonObject>>()
         chargeableBySku = runCatching {
             val test = mode == "test"
             json.parseToJsonElement(res.body).jsonObject["products"]?.jsonArray.orEmpty().mapNotNull { e ->
                 val o = e as? JsonObject ?: return@mapNotNull null
                 val sku = o["sku"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
+                served[sku] = (o["payment_options"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
                 sku to PayCraftContract.chargeableCurrencies(o, test)
             }.toMap()
         }.getOrDefault(emptyMap())
+        servedOptions = served
         return cfg.toWebConfig()
     }
 
@@ -735,6 +761,13 @@ class PayCraftWeb(
         val cfg = cachedConfig ?: run {
             loadConfig()
             cachedConfig!!
+        }
+        // An option only the server knows how to open (UPI, a provider paid through its link): the local routing
+        // below knows Stripe and Razorpay, which keep their own path (payment links, win-back offers).
+        if (provider != null && provider != "stripe" && provider != "razorpay") {
+            served(sku, currency)?.firstOrNull { it.text("id") == provider }?.let { o ->
+                return o.text("url") ?: serverCheckoutUrl(sku, productCurrency(sku), provider, email, null)
+            }
         }
         val route = PayCraftContract.routeWebCheckout(
             cfg,

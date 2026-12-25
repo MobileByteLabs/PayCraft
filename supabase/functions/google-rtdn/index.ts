@@ -80,6 +80,17 @@ serve(async (req: Request) => {
       ),
     ); // DeveloperNotification
 
+    // Proof for readiness that Play's notifications reach this deployment for this app (migration 253).
+    // Stamped for every kind, a Play Console "Send test notification" included. Never a reason to fail the ack.
+    if (typeof rtdn.packageName === "string" && rtdn.packageName) {
+      const kind = rtdn.testNotification ? "test" : rtdn.oneTimeProductNotification ? "one_time"
+        : rtdn.voidedPurchaseNotification ? "voided" : rtdn.subscriptionNotification ? "subscription" : "other";
+      const { error: beatError } = await supabaseAdmin.from("store_notification_heartbeat").upsert({
+        provider: "google_play", app_identifier: rtdn.packageName, last_received_at: new Date().toISOString(), last_kind: kind,
+      });
+      if (beatError) console.error("[google-rtdn] heartbeat:", beatError.message);
+    }
+
     // ── One-time product (consumable pack) ────────────────────────────────────────────────────
     // notificationType 1 = ONE_TIME_PRODUCT_PURCHASED, 2 = ONE_TIME_PRODUCT_CANCELED. Until now
     // this notification fell into the ack-and-drop below, so a pack bought on Play charged the

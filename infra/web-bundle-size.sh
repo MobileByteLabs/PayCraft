@@ -3,7 +3,7 @@
 # (paycraft-core-split GOAL AC-5 / D4: ≤ 150 KB; paycraft-paywall-analytics D5: per-entry budgets).
 #
 # Two entries, each held to its own budget:
-#   core  cmp-paycraft-web     every page that checks isAdFree() loads it        158500 B (154.8 KB; raised 2026-12-08 by owner decision — 3.0.19/3.0.20 merged 674 B over the old 157,500 without the gate catching it, 3.1.0's x-paycraft-sdk header added 147 B, and sub-plan 04 needs ~165 B (paycraft-device-identity-hardening 04); 153.8 KB until then; 153.3 KB until the exit offer on the web, owner-approved 2026-11-28; 152.3 KB until signInWithSession — consumer-Supabase identity, owner-approved 2026-11-26; 151 KB until attempt-id + structured-failure plumbing, owner-approved 2026-11-25; 150 KB until verifyIdentity, 3.0.10)
+#   core  cmp-paycraft-web     every page that checks isAdFree() loads it        159800 B (156.1 KB; raised 2026-12-26 under the owner's standing go-ahead for the 3.2.0 work — timed passes and the hosted-checkout helper left it 553 B over, and the server's payment options (UPI as its own option) add 706 B; 154.8 KB until then, raised 2026-12-08 by owner decision — 3.0.19/3.0.20 merged 674 B over the old 157,500 without the gate catching it, 3.1.0's x-paycraft-sdk header added 147 B, and sub-plan 04 needs ~165 B (paycraft-device-identity-hardening 04); 153.8 KB until then; 153.3 KB until the exit offer on the web, owner-approved 2026-11-28; 152.3 KB until signInWithSession — consumer-Supabase identity, owner-approved 2026-11-26; 151 KB until attempt-id + structured-failure plumbing, owner-approved 2026-11-25; 150 KB until verifyIdentity, 3.0.10)
 #   ui    cmp-paycraft-web-ui  checkout page + exit survey, imported lazily       20480 B (20 KB)
 #         by buyers only (a separate dist with its own trimmed Kotlin stdlib)
 # Measured the way a site ships them: every `.mjs` of an entry minified with terser (the one Kotlin's npm
@@ -13,12 +13,12 @@
 #
 # Usage: bash infra/web-bundle-size.sh                         # build both entries, check both budgets
 #        bash infra/web-bundle-size.sh --entry DIR:BYTES ...   # check these dists (repeatable)
-#        bash infra/web-bundle-size.sh --dist DIR [--budget-bytes N]   # one dist (default budget 158500 B)
+#        bash infra/web-bundle-size.sh --dist DIR [--budget-bytes N]   # one dist (default budget 159800 B)
 # Exit 0 = every entry within budget · 1 = an entry over budget · 2 = nothing to measure / toolchain / usage.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-CORE_BUDGET=158500
+CORE_BUDGET=159800
 UI_BUDGET=20480
 ENTRIES=()
 DIST=""

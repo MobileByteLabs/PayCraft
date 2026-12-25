@@ -219,6 +219,50 @@ class PayCraftWebTest {
     }
 
     @Test
+    fun theServersPaymentOptionsAreOfferedAsSentAndUpiChecksOutThroughTheServer() = runTest {
+        val cfg = """
+            {"tenant_id":"t1","mode":"ad_supported",
+             "products":[{"id":"p1","sku":"pro-monthly","type":"subscription","display_name":"Pro Monthly",
+               "base_price_cents":999,"base_currency":"USD",
+               "resolved_price":{"amount_cents":29900,"currency":"INR","source":"manual"},
+               "store_binding":{"provider":"razorpay","product_id":"plan_inr"},
+               "stripe_price_id_by_currency":{"USD":"price_usd"},"live_stripe_ids_verified":true,
+               "stripe_price_id_by_currency_test":{"USD":"price_t_usd"},
+               "razorpay_plan_id_by_currency":{"INR":"plan_inr"},"razorpay_plan_id_by_currency_test":{"INR":"plan_t_inr"},
+               "payment_options":[
+                 {"id":"upi","via":"razorpay","name":"UPI","methods":[{"id":"upi","label":"UPI"}],"card_brands":[],
+                  "note":"Works with any UPI app.","summary":"UPI","checkout":"server","url":null},
+                 {"id":"razorpay","via":"razorpay","name":"Razorpay",
+                  "methods":[{"id":"card","label":"Cards"},{"id":"netbanking","label":"Netbanking"}],
+                  "card_brands":["Visa","RuPay"],"note":null,"summary":"Cards & netbanking","checkout":"server","url":null},
+                 {"id":"paypal","via":"paypal","name":"PayPal","methods":[{"id":"paypal","label":"PayPal"}],
+                  "card_brands":[],"note":null,"summary":"PayPal","checkout":"link","url":"https://paypal.example/l"}]}],
+             "providers":[{"provider":"stripe"},{"provider":"razorpay"}]}
+        """.trimIndent()
+        val net = signedIn()
+            .on("/functions/v1/config") { cfg }
+            .on("/functions/v1/checkout-initiate") { """{"url":"https://pay.example/pay/razorpay/sub_1","provider":"razorpay"}""" }
+        val pc = sdk(net)
+        pc.doSignIn("google", "t", null)
+        pc.loadConfig()
+        val options = pc.paymentOptions("pro-monthly", null)
+        assertEquals(listOf("upi", "razorpay", "paypal"), options.map { it.provider })
+        assertEquals("Cards & netbanking", options[1].methods)
+        assertEquals(listOf("Cards", "Netbanking"), options[1].methodList.toList())
+        assertEquals(listOf("Visa", "RuPay"), options[1].cardBrands.toList())
+        assertEquals("Works with any UPI app.", options[0].note)
+        // Another currency than the one the server priced: the local rules answer (Stripe holds the USD price).
+        assertEquals(listOf("stripe"), pc.paymentOptions("pro-monthly", "USD").map { it.provider })
+
+        assertEquals("https://pay.example/pay/razorpay/sub_1", pc.resolveCheckoutUrl("pro-monthly", null, "upi"))
+        val body = net.bodyOf("/functions/v1/checkout-initiate")
+        assertEquals("upi", body["provider"]!!.jsonPrimitive.content)
+        assertEquals("INR", body["currency"]!!.jsonPrimitive.content)
+        // A provider paid through its own link opens that link.
+        assertEquals("https://paypal.example/l", pc.resolveCheckoutUrl("pro-monthly", null, "paypal"))
+    }
+
+    @Test
     fun theWebOffersEveryProviderThatCanChargeTheShownCurrencyAndChecksOutWithTheOneChosen() = runTest {
         // INR: Razorpay holds a plan and Stripe a price → both are offered (the web has no store rules),
         // the provider /config bound first; the buyer's pick decides the checkout.

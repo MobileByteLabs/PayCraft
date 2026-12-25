@@ -31,6 +31,27 @@ function trialDaysFor(p: ProductRow, platform: "ios" | "android"): number | null
   return effectiveTrialDays(p) // the ONE trial rule, so readiness judges Play by what the web serves
 }
 
+export type StoreNotifications = { received: boolean; last_received_at: string | null; manual_steps?: string[] }
+
+/**
+ * Whether Google Play's server notifications reach PayCraft for this app. Without them a purchase still
+ * unlocks (the app registers it), but a refund, a renewal or a cancellation arrives late or not at all.
+ * A warning, not a blocker: buying works either way.
+ */
+export function playNotifications(lastReceivedAt: string | null): StoreNotifications {
+  if (lastReceivedAt) return { received: true, last_received_at: lastReceivedAt }
+  return {
+    received: false,
+    last_received_at: null,
+    manual_steps: [
+      "In Play Console open the app, then Monetize with Play > Monetization setup.",
+      "Under Real-time developer notifications, tick Enable and enter the Pub/Sub topic PayCraft listens on (the same topic your other apps use).",
+      "Set notification content to subscriptions, voided purchases and all one-time products, then save.",
+      "Press Send test notification. This check turns green within a minute.",
+    ],
+  }
+}
+
 export async function computeStoreReadiness(client: SupabaseClient<any>, tenantId: string) {
 
   const { data: rawProducts } = await client
@@ -46,7 +67,7 @@ export async function computeStoreReadiness(client: SupabaseClient<any>, tenantI
   // a store about them would always report a phantom gap.
   const products = ((rawProducts ?? []) as ProductRow[]).filter((p) => p.type !== "trial")
 
-  const stores: Record<string, { applicable: boolean; ready: boolean; reason?: string }> = {}
+  const stores: Record<string, { applicable: boolean; ready: boolean; reason?: string; notifications?: StoreNotifications }> = {}
   const all: Array<Record<string, unknown>> = []
 
   // ── App Store ──────────────────────────────────────────────────────────────────────────────────
@@ -107,7 +128,16 @@ export async function computeStoreReadiness(client: SupabaseClient<any>, tenantI
           configuredCurrencies: Object.keys(p.stripe_price_id_by_currency ?? {}).length,
         })),
       )
-      stores.google_play = { applicable: true, ready: rows.every((r) => r.ready) }
+      // Play has no API for "are notifications switched on", so the proof is one that arrived (migration 253).
+      const { data: lastNotified } = await client.rpc("store_notification_last_received", {
+        p_provider: "google_play",
+        p_app_identifier: pkg,
+      })
+      stores.google_play = {
+        applicable: true,
+        ready: rows.every((r) => r.ready),
+        notifications: playNotifications((lastNotified as string | null) ?? null),
+      }
       all.push(...rows.map((r) => ({ store: "google_play", ...r })))
     }
   }

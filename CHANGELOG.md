@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Put a product on the paywall in one call** — `POST /v1/paywall/packages {sku, publish?}` and the MCP tool `paycraft_paywall_add_product` add a card for a product to the draft paywall tree (a copy of the last card, with the product's own name and note in every locale). `publish: true` also publishes, unless the draft held other unpublished changes. Until now a new product was sellable and invisible until someone edited the tree by hand.
+- **The hosted checkout shows in the funnel** — `/pay/checkout` and its result page record `paycraft_paywall_view`, `paycraft_provider_view`, `paycraft_provider_select`, `paycraft_checkout_start` and `paycraft_checkout_return` (platform `web`, trigger `hosted_checkout`). No email is sent; the buyer is counted by a random id the browser keeps.
+- **Readiness says whether Google Play notifications arrive** — `stores.google_play.notifications` in store readiness is `received: false` with the steps to switch them on until the first notification (a Play Console test notification counts) reaches PayCraft for that app (migration 253). Play has no API for this setting, so "connected and every product active" used to read as ready while refunds and renewals never arrived.
+- **Web SDK: `paymentOptions()` returns the server's list** — UPI as its own option and every provider the app has, as `/config` sends them, for the currency it priced; `checkoutUrlWith(sku, currency, "upi")` opens the UPI checkout. Another currency, or an older backend, still gets the built-in Stripe/Razorpay answer. Core web bundle cap raised to 159,800 B (was 158,500).
 - **Timed passes (day pass).** A one-time product with `access_duration_hours` unlocks premium for that long; buying
   another before it lapses extends the window. Works on every lane: the web PSPs (migration 247), UPI-direct
   (migration 250) and — new — Google Play and the App Store. The stores carry no expiry on a one-time purchase, so the

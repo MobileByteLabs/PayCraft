@@ -1,8 +1,9 @@
 "use client"
 
-import { useId, useState } from "react"
+import { useEffect, useId, useState } from "react"
 import { Banknote, Bitcoin, CreditCard, Landmark, QrCode, Smartphone, Wallet } from "lucide-react"
 import type { PaymentOption } from "@/lib/hosted-checkout"
+import { track } from "./track"
 
 const ICON: Record<string, typeof CreditCard> = {
   upi: Smartphone,
@@ -77,6 +78,19 @@ export function CheckoutForm(props: {
   const [picked, setPicked] = useState(options[0]?.id ?? "")
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
+  const say = (name: Parameters<typeof track>[3], provider?: string) =>
+    track(props.edge, props.apiKey, props.test, name, { sku: props.sku, currency: props.currency, provider })
+
+  // The page was seen, and which ways to pay it offered (none = the buyer could not pay here).
+  useEffect(() => {
+    track(props.edge, props.apiKey, props.test, "paycraft_paywall_view", { sku: props.sku, currency: props.currency })
+    track(props.edge, props.apiKey, props.test, "paycraft_provider_view", {
+      sku: props.sku,
+      currency: props.currency,
+      reason: options.map((o) => o.id).join(",").slice(0, 100) || "none",
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per page view
+  }, [])
 
   if (options.length === 0) {
     return (
@@ -106,6 +120,7 @@ export function CheckoutForm(props: {
       return
     }
     setProblem(null)
+    say("paycraft_checkout_start", option.id)
     if (option.checkout === "link" && option.url) {
       window.location.assign(option.url)
       return
@@ -117,6 +132,7 @@ export function CheckoutForm(props: {
       done.searchParams.set("key", props.apiKey)
       done.searchParams.set("sku", props.sku)
       if (props.returnUrl) done.searchParams.set("return_url", props.returnUrl)
+      if (props.test) done.searchParams.set("mode", "test")
       const res = await fetch(`${props.edge}/functions/v1/checkout-initiate?apiKey=${encodeURIComponent(props.apiKey)}`, {
         method: "POST",
         headers: { "content-type": "application/json", ...(props.test ? { "x-paycraft-mode": "test" } : {}) },
@@ -173,7 +189,10 @@ export function CheckoutForm(props: {
                   name="payment-option"
                   value={o.id}
                   checked={on}
-                  onChange={() => setPicked(o.id)}
+                  onChange={() => {
+                    setPicked(o.id)
+                    say("paycraft_provider_select", o.id)
+                  }}
                   className="mt-3 h-4 w-4 shrink-0 accent-ink-900"
                 />
                 <OptionLogo option={o} />
