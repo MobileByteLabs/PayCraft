@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server"
 import { createClient } from "@/lib/supabase-server"
 import { requireTenant } from "@/lib/tenant"
+import { syncAllToProvider } from "@/lib/sync-on-change"
+import { newRunId } from "@/lib/request-log"
 
 /**
  * Point THIS app at a connection — or at nothing, which means "follow the account default".
@@ -42,5 +44,15 @@ export async function POST(req: NextRequest) {
     p_resource: `tenant_providers:${tenant.id}:${body.provider}`,
     p_after: resolved as object,
   })
-  return NextResponse.json({ ok: true, resolved })
+
+  // Auto-sync on change (slice 2): connecting a lane syncs every active product to it NOW, so the catalogue
+  // can't sit live-but-unsynced on the provider just connected (reels' dead Play lane). Best-effort — a sync
+  // failure never fails the connection; the background reconciler (slice 1) retries anything left unsynced.
+  let sync: Awaited<ReturnType<typeof syncAllToProvider>> | null = null
+  try {
+    sync = await syncAllToProvider(supabase, tenant.id, body.provider, newRunId())
+  } catch (e) {
+    console.error("[provider-attach] post-attach sync failed:", e instanceof Error ? e.message : String(e))
+  }
+  return NextResponse.json({ ok: true, resolved, sync })
 }

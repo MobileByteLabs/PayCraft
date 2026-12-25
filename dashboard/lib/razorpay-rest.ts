@@ -30,6 +30,8 @@ export interface RazorpayRestClient {
   webhooks: {
     all(): Promise<any>
     create(payload: Record<string, unknown>): Promise<any>
+    edit(id: string, payload: Record<string, unknown>): Promise<any>
+    remove(id: string): Promise<any>
   }
 }
 
@@ -86,6 +88,8 @@ export function razorpayRest(keyId: string, keySecret: string): RazorpayRestClie
     webhooks: {
       all: () => call("GET", "/webhooks", undefined, { count: 100 }),
       create: (payload) => call("POST", "/webhooks", payload),
+      edit: (id, payload) => call("PUT", `/webhooks/${encodeURIComponent(id)}`, payload),
+      remove: (id) => call("DELETE", `/webhooks/${encodeURIComponent(id)}`),
     },
   }
 }

@@ -6,6 +6,8 @@ import { razorpaySubscriptionState } from "../_shared/razorpay-subscription-stat
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.106.1?target=deno";
 import { handleConsumablePurchase } from "../_shared/consumable-handler.ts";
 import { handleSubscriptionEvent } from "../_shared/subscription-handler.ts";
+import { deliverAlert } from "../_shared/alert-channels.ts";
+import { refundAlertDraft } from "../_shared/refund.ts";
 import { razorpayAttempt, recordAttempt } from "../_shared/checkout-attempts.ts";
 import { supabaseAdmin } from "../_shared/supabase-admin.ts";
 import {
@@ -262,6 +264,25 @@ serve(withWebhookRateLimit({ bucket: "webhook:razorpay" }, async (req) => {
     `[razorpay-webhook] event=${eventType} mode=${mode} tenant=${tenantId ?? "self-hosted"}`,
   );
 
+  // M3 (refund visibility): a refund revokes nothing automatically (operator policy — a single-cycle
+  // refund isn't a cancellation), but the owner is alerted so they can act. `refund.processed` is the
+  // completion signal; `refund.created` carries a misleading status, so don't act on it.
+  if (eventType === "refund.processed") {
+    const refund = (parsed.payload as { refund?: { entity?: { id?: string; amount?: number; currency?: string; payment_id?: string } } })?.refund?.entity;
+    await attemptBestEffort("razorpay refund alert", () =>
+      deliverAlert(supabaseAdmin, refundAlertDraft({
+        provider: "razorpay",
+        tenantId,
+        paymentRef: refund?.payment_id ?? refund?.id ?? null,
+        amountMinor: refund?.amount ?? null,
+        currency: refund?.currency ?? null,
+        mode,
+      })));
+    return new Response(JSON.stringify({ received: true, refund: true }), {
+      status: 200, headers: { "Content-Type": "application/json" },
+    });
+  }
+
   if (!sub) {
     // A captured PAYMENT with no subscription envelope is how a one-time / consumable purchase
     // arrives — Razorpay Payment Links are the lane razorpay-product-sync creates for exactly
@@ -300,6 +321,46 @@ serve(withWebhookRateLimit({ bucket: "webhook:razorpay" }, async (req) => {
           JSON.stringify({ received: true, granted: grant.quantity, balance: grant.balance }),
           { status: 200, headers: { "Content-Type": "application/json" } },
         );
+      }
+      // A one-time ACCESS product — a lifetime unlock or a timed pass (grant_quantity 0) — is not a pack
+      // to credit: it grants premium, exactly as Stripe's payment-mode branch does. Until now this lane
+      // acked and ignored it, so a lifetime plan or day pass bought through Razorpay charged the buyer and
+      // unlocked nothing. The handler turns the far-future period into the product's own window when it
+      // carries access_duration_hours (migration 247), stacking on an active pass.
+      const buyerEmail = payment.email || notes.paycraft_email || null;
+      if (tenantId && buyerEmail && payment.id && (notes.paycraft_product_id || notes.paycraft_plan)) {
+        const q = supabaseAdmin.from("tenant_products").select("sku, type, grant_quantity").eq("tenant_id", tenantId);
+        const { data: prod } = await (notes.paycraft_product_id
+          ? q.eq("id", notes.paycraft_product_id)
+          : q.eq("sku", notes.paycraft_plan)).maybeSingle();
+        if (prod?.type === "one_time" && !(Number(prod.grant_quantity ?? 0) > 0)) {
+          try {
+            await handleSubscriptionEvent({
+              email: buyerEmail,
+              provider: "razorpay",
+              customerId: null,
+              subscriptionId: payment.id, // unique per payment; a redelivery upserts the same row
+              plan: prod.sku,
+              status: "active",
+              mode,
+              periodStart: new Date(),
+              periodEnd: new Date(Date.now() + 100 * 365 * 24 * 60 * 60 * 1000),
+              cancelAtPeriodEnd: false,
+              trialStart: null,
+              trialEnd: null,
+              tenantId,
+              eventType,
+              attemptId,
+            });
+          } catch (e) {
+            // The buyer HAS paid: a 500 makes Razorpay redeliver rather than losing the grant to a log line.
+            console.error(`[razorpay-webhook] one-time grant failed: ${(e as Error).message}`);
+            return new Response(`Error: ${(e as Error).message}`, { status: 500 });
+          }
+          return new Response(JSON.stringify({ received: true, granted: "access", plan: prod.sku }), {
+            status: 200, headers: { "Content-Type": "application/json" },
+          });
+        }
       }
       // Not one of our consumables → the old ack-and-ignore. Anything else is logged: the customer
       // has already been charged, so a refusal must leave a trace an operator can act on.

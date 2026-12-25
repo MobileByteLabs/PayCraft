@@ -62,7 +62,13 @@ export function sanitizeAscInAppProductId(bundleId: string, sku: string): string
  * IMMUTABLE after creation on Apple's side, which is why this is a total mapping with no default:
  * a wrong guess here cannot be patched later, only replaced with a new product under a new id.
  */
-export function ascInAppPurchaseType(paycraftType: string): "CONSUMABLE" | "NON_CONSUMABLE" {
+export function ascInAppPurchaseType(
+  paycraftType: string,
+  accessDurationHours?: number | null,
+): "CONSUMABLE" | "NON_CONSUMABLE" {
+  // A timed pass (one_time + access_duration_hours) must be re-buyable once it lapses — and to stack. As a
+  // NON_CONSUMABLE it could be bought once per Apple ID, forever.
+  if (paycraftType === "one_time" && accessDurationHours != null && accessDurationHours > 0) return "CONSUMABLE"
   return paycraftType === "consumable" ? "CONSUMABLE" : "NON_CONSUMABLE"
 }
 
@@ -203,12 +209,13 @@ export async function syncInAppPurchaseToAppStore(
   grantQuantity: number | null,
   existingAppStoreProductId?: string,
   storeDescription?: string | null,
+  accessDurationHours?: number | null,
 ): Promise<AppStoreInAppSyncResult> {
   const token = await appStoreConnectToken(creds)
   const appId = await resolveAppIdLocal(token, creds.bundleId)
 
   const productId = existingAppStoreProductId || sanitizeAscInAppProductId(creds.bundleId, sku)
-  const iapType = ascInAppPurchaseType(paycraftType)
+  const iapType = ascInAppPurchaseType(paycraftType, accessDurationHours)
   const description =
     storeDescription ||
     (grantQuantity && grantQuantity > 0 ? `Adds ${grantQuantity} to your balance.` : productName)

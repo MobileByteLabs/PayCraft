@@ -104,3 +104,51 @@ test("webhookCoverage reads Razorpay's two event shapes (map and array)", () => 
     .toEqual(expect.arrayContaining(["subscription.charged"]))
   expect(webhookCoverage([...RAZORPAY_WEBHOOK_EVENTS])).toEqual([])
 })
+
+test("repair: a webhook missing events is edited to send them all; without repair it is only reported", async () => {
+  const old: RazorpayWebhookRow = { id: "wh_old", url: URL_ACCOUNT, active: true, events: { "subscription.charged": true } }
+  const edit = jest.fn(async (_id: string, p: Record<string, unknown>): Promise<RazorpayWebhookRow> => ({ id: "wh_old", url: String(p.url) }))
+  const c = { webhooks: { ...client([old]).webhooks, edit } }
+
+  const reported = await ensureRazorpayWebhook(c, { supabaseUrl: SB, secret: "whsec" })
+  expect(reported.status).toBe("ok")
+  expect(reported.missingEvents).toContain("payment.captured")
+  expect(edit).not.toHaveBeenCalled()
+
+  const fixed = await ensureRazorpayWebhook(c, { supabaseUrl: SB, secret: "whsec", repair: true })
+  expect(fixed.status).toBe("repaired")
+  expect(fixed.missingEvents).toEqual([])
+  const sent = edit.mock.calls[0][1] as { events: Record<string, boolean>; active: boolean; secret: string }
+  expect(sent.events["payment.captured"]).toBe(true)
+  expect(sent.active).toBe(true)
+  expect(sent.secret).toBe("whsec")
+})
+
+test("repair leaves a complete, active webhook alone", async () => {
+  const edit = jest.fn()
+  const c = { webhooks: { ...client([{ id: "wh_ok", url: URL_ACCOUNT, active: true, events: allEvents }]).webhooks, edit } }
+  expect((await ensureRazorpayWebhook(c, { supabaseUrl: SB, secret: "whsec", repair: true })).status).toBe("ok")
+  expect(edit).not.toHaveBeenCalled()
+})
+
+test("a webhook on the project's supabase.co host is the same webhook: nothing is created beside it", async () => {
+  const old: RazorpayWebhookRow = { id: "wh_old", url: "https://abcd.supabase.co/functions/v1/razorpay-webhook", active: true, events: allEvents }
+  const c = client([old])
+  const r = await ensureRazorpayWebhook(c, { supabaseUrl: "https://edge.example.com", secret: "whsec" })
+  expect(r.status).toBe("ok")
+  expect(c.webhooks.create).not.toHaveBeenCalled()
+})
+
+test("repair removes a duplicate PayCraft webhook, keeping the one on the configured URL", async () => {
+  const rows: RazorpayWebhookRow[] = [
+    { id: "wh_old", url: "https://abcd.supabase.co/functions/v1/razorpay-webhook", active: true, events: allEvents },
+    { id: "wh_new", url: "https://edge.example.com/functions/v1/razorpay-webhook", active: true, events: allEvents },
+    { id: "wh_other", url: "https://someone-else.example/hook", active: true, events: allEvents },
+  ]
+  const remove = jest.fn(async () => ({}))
+  const c = { webhooks: { ...client(rows).webhooks, edit: jest.fn(), remove } }
+  const r = await ensureRazorpayWebhook(c, { supabaseUrl: "https://edge.example.com", secret: "whsec", repair: true })
+  expect(r.status).toBe("repaired")
+  expect(r.id).toBe("wh_new")
+  expect(remove.mock.calls).toEqual([["wh_old"]])
+})

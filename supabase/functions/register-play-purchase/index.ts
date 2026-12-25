@@ -26,11 +26,14 @@
 // unchanged. Best-effort: attempt bookkeeping never costs the buyer their entitlement.
 
 import { serve } from "https://deno.land/std@0.177.0/http/server.ts";
-import { googleToCanonical, reconcileEntitlement } from "../_shared/entitlement-reconcile.ts";
+import { type CanonicalEvent, googleToCanonical, reconcileEntitlement } from "../_shared/entitlement-reconcile.ts";
 import { claimStoreTransaction, StoreTransactionOwnedError } from "../_shared/receipt-validate.ts";
 import { resolveInboundTenant } from "../_shared/inbound-tenant.ts";
 import { tenantPlayDeveloperJwt } from "../_shared/play-jwt.ts";
 import { isEntitledState } from "../_shared/entitlement-reconcile.ts";
+import { productsGet } from "../_shared/play-api.ts";
+import { latestOwnedExpiry, oneTimeKind, oneTimeProductFacts, playProductToCanonical } from "../_shared/one-time-grant.ts";
+import { toAlpha2 } from "../_shared/country-code.ts";
 import {
   attemptBestEffort,
   mapPlayTokenToAttempt,
@@ -90,17 +93,52 @@ serve(async (req: Request) => {
     const { tenantId } = await resolveInboundTenant({ appIdentifier: packageName, provider: "google_play" });
     attemptTenant = tenantId;
 
-    // 1. Authoritative re-fetch from Play (never trust the client's productId/state).
+    // 1. Authoritative re-fetch from Play (never trust the client's productId/state). A one-time
+    //    (inapp) purchase reads purchases.products and takes its window from the PayCraft product
+    //    (timed pass vs permanent); a subscription reads subscriptionsv2 (unchanged).
     const jwt = await tenantPlayDeveloperJwt(tenantId);
-    const truth = await subscriptionsv2Get(packageName, purchaseToken, jwt);
-
-    // 2. Ownership — Play just proved the token is real, so this only decides WHO holds it.
-    await claimStoreTransaction("google_play", purchaseToken, appUserId);
+    const isInapp = body.product_type === "inapp";
+    if (isInapp && !productId) {
+      return Response.json({ error: "product_id is required for a one-time (inapp) purchase" }, { status: 400 });
+    }
 
     // 3. Reconcile ONE canonical record (idempotent, out-of-order safe), attributed to the APP — a
     //    NULL tenant never matches get_entitlements' tenant filter, so the purchase would vanish on
     //    the next read (restore included).
-    const canonical = { ...googleToCanonical(truth, purchaseToken, appUserId), tenantId };
+    let canonical: CanonicalEvent;
+    let paidAtIso: string;
+    if (isInapp) {
+      const truth = await productsGet(packageName, productId!, purchaseToken, jwt);
+      const facts = tenantId
+        ? await oneTimeProductFacts(supabaseAdmin, tenantId, "play_product_id", productId!)
+        : null;
+      // A coin pack (units) credits a balance via the Play RTDN lane — it is not a premium entitlement and
+      // is not registered here. Refusing keeps this endpoint's EntitlementDto contract premium-only.
+      if (oneTimeKind(facts) === "units") {
+        return Response.json(
+          { error: "this is a consumable coin pack — its balance is credited via the store notification lane, not registered", code: "not_a_premium_product" },
+          { status: 422 },
+        );
+      }
+      // Access pass: the product's timed window (null = permanent / store lifetime) and the buyer's live
+      // expiry so a second pass EXTENDS rather than resets — the same stacking rule as the web/UPI lanes.
+      const existing = await latestOwnedExpiry(supabaseAdmin, "google_play", appUserId, productId!, purchaseToken);
+      canonical = {
+        ...playProductToCanonical(truth, productId!, purchaseToken, {
+          appUserId, accessDurationHours: facts?.accessDurationHours ?? null, existingExpiry: existing, country: toAlpha2(truth.regionCode),
+        }),
+        tenantId,
+      };
+      paidAtIso = canonical.latestEventTs;
+    } else {
+      const truth = await subscriptionsv2Get(packageName, purchaseToken, jwt);
+      canonical = { ...googleToCanonical(truth, purchaseToken, appUserId), tenantId };
+      paidAtIso = typeof truth.startTime === "string" ? new Date(truth.startTime).toISOString() : new Date().toISOString();
+    }
+
+    // 2. Ownership — Play just proved the token is real, so this only decides WHO holds it.
+    await claimStoreTransaction("google_play", purchaseToken, appUserId);
+
     const attempt = attemptId;
     if (attempt && tenantId) {
       await attemptBestEffort(`register-play attempt ${attempt}`, async () => {
@@ -116,7 +154,7 @@ serve(async (req: Request) => {
         await mapPlayTokenToAttempt(supabaseAdmin, tenantId, purchaseToken, attempt);
         if (isEntitledState(canonical.canonicalState)) {
           await transitionAttempt(supabaseAdmin, attempt, "provider_result", {
-            paid_at: typeof truth.startTime === "string" ? new Date(truth.startTime).toISOString() : new Date().toISOString(),
+            paid_at: paidAtIso,
             provider_subscription_id: purchaseToken,
           });
         }

@@ -1,4 +1,6 @@
 import { GET as readinessGET } from "@/app/api/v1/readiness/route"
+import { GET as platformStatusGET } from "@/app/api/v1/platform-status/route"
+import { GET as revenueGET } from "@/app/api/v1/revenue/route"
 import { GET as syncGET, POST as syncPOST } from "@/app/api/v1/sync/route"
 import { GET as productsGET, POST as productsPOST } from "@/app/api/v1/products/route"
 import { GET as productGET, PATCH as productPATCH } from "@/app/api/v1/products/[id]/route"
@@ -6,6 +8,7 @@ import { POST as productSyncPOST } from "@/app/api/v1/products/[id]/sync/route"
 import { PUT as productPricingPUT } from "@/app/api/v1/products/[id]/pricing/route"
 import { POST as productRetirePOST } from "@/app/api/v1/products/[id]/retire/route"
 import { GET as providersGET, POST as providersPOST } from "@/app/api/v1/providers/route"
+import { POST as razorpayWebhookPOST } from "@/app/api/v1/providers/razorpay/webhook/route"
 import { GET as providerAccountsGET } from "@/app/api/v1/provider-accounts/route"
 import { GET as appsGET, POST as appsPOST } from "@/app/api/v1/apps/route"
 import { GET as subscribersGET } from "@/app/api/v1/subscribers/route"
@@ -14,11 +17,12 @@ import { GET as couponsGET } from "@/app/api/v1/coupons/route"
 import { GET as paywallGET } from "@/app/api/v1/paywall/route"
 import { GET as webhooksGET } from "@/app/api/v1/webhooks/route"
 import { GET as auditGET } from "@/app/api/v1/audit/route"
-import { GET as tenantGET } from "@/app/api/v1/tenant/route"
+import { GET as tenantGET, PATCH as tenantPATCH } from "@/app/api/v1/tenant/route"
 import { GET as syncEventsGET } from "@/app/api/v1/sync/events/route"
 import { PATCH as paywallPATCH } from "@/app/api/v1/paywall/route"
 import { POST as paywallTemplatePOST } from "@/app/api/v1/paywall/templates/route"
 import { PUT as paywallWorkflowPUT, POST as paywallPublishPOST } from "@/app/api/v1/paywall/workflow/route"
+import { POST as paywallPackagePOST } from "@/app/api/v1/paywall/packages/route"
 import { GET as onboardingGET, PATCH as onboardingPATCH } from "@/app/api/v1/onboarding/state/route"
 import { GET as storeReadinessGET } from "@/app/api/v1/products/store-readiness/route"
 import { GET as attemptsGET } from "@/app/api/v1/attempts/route"
@@ -188,12 +192,40 @@ export const MCP_TOOLS: McpTool[] = [
       "carry ordered manual_steps — Google Play and App Store test mode cannot be enabled through " +
       "any API and turn green only after a real sandbox purchase. paywall_gaps lists active products " +
       "the PUBLISHED paywall tree has no package card for — sellable and invisible; fix with " +
-      "paycraft_paywall_save_workflow + paycraft_paywall_publish. identity_enforcement shows off|warn|enforce " +
+      "paycraft_paywall_add_product (or paycraft_paywall_save_workflow + paycraft_paywall_publish). identity_enforcement shows off|warn|enforce " +
       "and would_refuse_7d — enforcing with a large count cuts unverified users off premium; see " +
       "paycraft_security. Start here when asked 'can we " +
       "test payments yet'. Requires scope readiness:read.",
     inputSchema: obj({ ...TENANT }),
     invoke: (_a, auth, origin) => call(readinessGET, "GET", "/api/v1/readiness", auth, origin),
+  },
+  {
+    name: "paycraft_platform_status",
+    title: "Per-platform reach",
+    description:
+      "Which PLATFORMS this app has reached, one row each — Android (Google Play), iOS/macOS (App Store), Web — " +
+      "with a single reach verdict: live (connected + app published + products synced), connected (connected but " +
+      "app unpublished or nothing synced yet), not_registered (no provider connected — carries `requirements`: the " +
+      "exact credentials to supply and the page to connect them), or needs_attention (a connected credential is " +
+      "rejected — the only 'failed' case). Use this to answer 'which platforms are set up and what does the rest " +
+      "need?' — it reaches what it can and names the flow for the rest, never a blanket failure. Composes provider " +
+      "readiness + public store-liveness + product sync. Requires readiness:read.",
+    inputSchema: obj({ ...TENANT }),
+    invoke: (_a, auth, origin) => call(platformStatusGET, "GET", "/api/v1/platform-status", auth, origin),
+  },
+  {
+    name: "paycraft_revenue",
+    title: "Revenue & lifecycle metrics",
+    description:
+      "Revenue and lifecycle rollup for a window (default 30 days): per-currency MRR (a current snapshot, " +
+      "NOT summed across currencies and not historical), cohort trial→paid conversion (of trials that STARTED " +
+      "in the window, how many converted), refund rate (refunded over the paid cohort touched in the window), " +
+      "and failed-renewal recovery rate (of billing issues that reached an outcome, how many recovered). All " +
+      "from real tables. Use for 'what's our MRR / trial conversion / refund rate / dunning recovery?'. " +
+      "paycraft_analytics is the funnel + payment-health view; this is the money + retention view. Requires subscribers:read.",
+    inputSchema: obj({ ...TENANT, days: { type: "integer", minimum: 1, maximum: 365, description: "Window length in days back from now. Default 30." } }),
+    invoke: (a, auth, origin) =>
+      call(revenueGET, "GET", `/api/v1/revenue${a.days ? `?days=${a.days}` : ""}`, auth, origin),
   },
   {
     name: "paycraft_security",
@@ -239,6 +271,30 @@ export const MCP_TOOLS: McpTool[] = [
       "Useful first call to discover what this credential is permitted to do. Requires tenant:read.",
     inputSchema: obj({ ...TENANT }),
     invoke: (_a, auth, origin) => call(tenantGET, "GET", "/api/v1/tenant", auth, origin),
+  },
+  {
+    name: "paycraft_razorpay_webhook_ensure",
+    title: "Check and repair the Razorpay webhook",
+    description:
+      "Makes sure the app's Razorpay account sends PayCraft every event it acts on, in test and live: creates the " +
+      "webhook when missing, and repairs one that is inactive or missing events (status repaired). Use when a " +
+      "Razorpay payment succeeded but no webhook arrived. Returns the result per mode with key_id and a " +
+      "secret_fingerprint (a short one-way hash): two apps on the same key_id must show the same fingerprint, " +
+      "or one of them cannot verify the shared webhook. Never returns a credential. " +
+      "Requires providers:write.",
+    inputSchema: obj({ ...TENANT }),
+    destructive: true,
+    invoke: (_a, auth, origin) => call(razorpayWebhookPOST, "POST", "/api/v1/providers/razorpay/webhook", auth, origin),
+  },
+  {
+    name: "paycraft_set_site_url",
+    title: "Set the app's website",
+    description:
+      "Sets the app's own website (https). After a hosted checkout the buyer is returned there by itself, and a " +
+      "return_url on that site is followed without a click; any other address stays a link the buyer presses. " +
+      "Send null to clear it. Requires paywall:write.",
+    inputSchema: obj({ ...TENANT, site_url: { type: ["string", "null"], description: "https URL of the app's site, or null." } }, ["site_url"]),
+    invoke: (a, auth, origin) => call(tenantPATCH, "PATCH", "/api/v1/tenant", auth, origin, undefined, { site_url: a.site_url }),
   },
   {
     name: "paycraft_products",
@@ -325,6 +381,7 @@ export const MCP_TOOLS: McpTool[] = [
         type: { type: "string", enum: ["subscription", "one_time", "consumable"], description: "Default: subscription." },
         grant_quantity: { type: "integer", minimum: 0, description: "Units ONE purchase grants (e.g. 550 Ripples). REQUIRED and > 0 for type:consumable — a consumable granting 0 takes the money, is consumed at the store so it cannot be bought again for free, and credits nothing. Ignored for other types." },
         grant_sku: { type: ["string", "null"], description: "The CURRENCY this product credits, when that is not the product itself. null (default) = its own sku. Give every pack size of one currency the SAME value (e.g. three Ripples packs all grant_sku 'ripples') or their balances will not add up — a user who buys the big pack sees coins that do not combine with the small one." },
+        access_duration_hours: { type: ["integer", "null"], minimum: 1, description: "TIMED ACCESS PASS: hours of premium one purchase grants, then it lapses. ONLY on type:one_time. A day pass = type:one_time, access_duration_hours:24; a weekend pass = 48. null (the default) on a one_time = LIFETIME premium. Stacking extends (buy two 24h passes = 48h). This is how to add a day/weekend/N-hour pass." },
         daily_earn_cap: { type: ["integer", "null"], minimum: 1, description: "Max units this sku may be credited by IN-APP ACTIVITY (reason=activity) per user per UTC day. null (default) DISABLES activity earning. Activity earns are client-asserted — no server can observe a focus session — so this ceiling is the only thing bounding what a modified client can mint. Enable deliberately." },
         ad_reward_quantity: { type: ["integer", "null"], minimum: 1, description: "Units credited per VERIFIED rewarded-ad view (reason=ad_reward). null (default) disables ad rewards. Deliberately NOT read from the ad network's callback: its reward_amount is set in the ad console, outside this system, so trusting it would let that console price your currency." },
         daily_ad_reward_cap: { type: ["integer", "null"], minimum: 1, description: "Max units creditable by ad_reward per user per UTC day. null = uncapped, which is only safe if the ad network's own frequency capping is trusted to be the limit." },
@@ -375,6 +432,7 @@ export const MCP_TOOLS: McpTool[] = [
         },
         type: { type: "string", enum: ["subscription", "one_time", "consumable"], description: "Default: subscription." },
         grant_quantity: { type: "integer", minimum: 0, description: "Units ONE purchase grants (e.g. 550 Ripples). REQUIRED and > 0 for type:consumable — a consumable granting 0 takes the money, is consumed at the store so it cannot be bought again for free, and credits nothing. Ignored for other types." },
+        access_duration_hours: { type: ["integer", "null"], minimum: 1, description: "TIMED ACCESS PASS: hours of premium one purchase grants (type:one_time only). null = lifetime. Set it to turn a one_time into a day/weekend/N-hour pass; stacking extends." },
         base_price_cents: { type: "integer", minimum: 0, description: "Reference price in MINOR units. Per-country prices go through paycraft_set_product_pricing." },
         base_currency: { type: "string", description: "ISO 4217 for base_price_cents. Default USD." },
         trial_enabled: { type: "boolean" },
@@ -699,6 +757,29 @@ export const MCP_TOOLS: McpTool[] = [
     destructive: true,
     invoke: (a, auth, origin) =>
       call(paywallPATCH, "PATCH", "/api/v1/paywall", auth, origin, undefined, { fields: a.fields }),
+  },
+  {
+    name: "paycraft_paywall_add_product",
+    title: "Put a product on the paywall",
+    description:
+      "Adds a package card for one product (by sku) to the DRAFT paywall tree: a copy of the last card with " +
+      "the product's own name and note. Use after creating and syncing a product; readiness lists such " +
+      "products under paywall_gaps. publish:true also publishes, unless the draft held other unpublished " +
+      "changes (then it says so and leaves publishing to paycraft_paywall_publish). Requires paywall:write.",
+    inputSchema: obj(
+      {
+        ...TENANT,
+        sku: { type: "string", description: "The product's SKU." },
+        publish: { type: "boolean", description: "Also publish, so buyers see the card. Default false." },
+      },
+      ["sku"],
+    ),
+    destructive: true,
+    invoke: (a, auth, origin) =>
+      call(paywallPackagePOST, "POST", "/api/v1/paywall/packages", auth, origin, undefined, {
+        sku: a.sku,
+        ...(a.publish !== undefined ? { publish: a.publish } : {}),
+      }),
   },
   {
     name: "paycraft_paywall_publish",

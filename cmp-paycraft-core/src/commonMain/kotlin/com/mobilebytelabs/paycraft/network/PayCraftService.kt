@@ -334,6 +334,20 @@ interface PayCraftService {
     ): EntitlementDto? = registerPlayPurchase(purchaseToken, productId, appUserId, packageName)
 
     /**
+     * [registerPlayPurchase] naming the Play product type: `"subs"` (subscription) or `"inapp"` (a one-time
+     * managed product — a timed access pass or a store lifetime unlock). The default ignores [productType], so a
+     * fake that implements only the shorter forms keeps working.
+     */
+    suspend fun registerPlayPurchase(
+        purchaseToken: String,
+        productId: String,
+        appUserId: String,
+        packageName: String,
+        attemptId: String?,
+        productType: String,
+    ): EntitlementDto? = registerPlayPurchase(purchaseToken, productId, appUserId, packageName, attemptId)
+
+    /**
      * Register a completed **StoreKit** purchase server-side — the Apple mirror of
      * [registerPlayPurchase].
      *
@@ -813,6 +827,15 @@ class PayCraftServiceImpl(private val client: SupabaseClient, private val apiKey
         appUserId: String,
         packageName: String,
         attemptId: String?,
+    ): EntitlementDto? = registerPlayPurchase(purchaseToken, productId, appUserId, packageName, attemptId, "subs")
+
+    override suspend fun registerPlayPurchase(
+        purchaseToken: String,
+        productId: String,
+        appUserId: String,
+        packageName: String,
+        attemptId: String?,
+        productType: String,
     ): EntitlementDto? = try {
         val backend = PayCraft.backend
         val url = "${backend.supabaseUrl}/functions/v1/register-play-purchase"
@@ -830,6 +853,7 @@ class PayCraftServiceImpl(private val client: SupabaseClient, private val apiKey
                     packageName = packageName,
                     apiKey = apiKey,
                     attemptId = attemptId,
+                    productType = productType,
                 ),
             )
         }

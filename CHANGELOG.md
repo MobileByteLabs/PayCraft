@@ -1,5 +1,61 @@
 # Changelog
 
+## Unreleased
+
+- **One page, one choice** — the hosted checkout now takes the payment on its own page: after "Pay" the UPI QR (or Razorpay, already on the method the buyer picked) opens in place of the form, with no navigation to `/pay/razorpay/{id}` (`GET /pay/razorpay/{id}/options`). Inside the Razorpay option the buyer picks Cards, Netbanking or Wallets here; `checkout-initiate` takes `method` and Razorpay opens restricted to it with email and phone prefilled (migration 258). "Use another method" on the UPI screen now offers every method, not UPI again. A test-mode QR says a real UPI app cannot pay it.
+- **Fixed: test and live grants are kept apart** — a pass only stacks on a window of its own mode, and a test event no longer takes over a subscription row that is live and still running.
+- **Fixed: a timed pass was recorded as a 100-year, renewing entitlement** — the subscription row got the pass's real window, but the canonical entitlement record was handed the far-future period a one-time webhook stamps, with `will_renew` true. Every one-time purchase now records `will_renew: false`, a timed pass records its own window, and a redelivery of the same payment keeps the window it was first granted instead of adding the hours again.
+- **Fixed: a pass bought on top of a live subscription replaced it** — the subscription row lost its provider id, so the next renewal found nothing to extend. The row now stays the subscription's; only its end moves out by the pass.
+- **Fixed: Razorpay webhooks that existed were never repaired, and a re-check could duplicate them** — `POST /v1/providers/razorpay/webhook` (MCP `paycraft_razorpay_webhook_ensure`) creates the webhook when missing, repairs one that is inactive or missing events, recognises webhooks registered on the project's `*.supabase.co` host, and removes duplicates. The shared test account's webhook was inactive, so no test-mode Razorpay payment had unlocked anything.
+- **Fixed: "Cancel and return" on the hosted checkout now adds `paycraft_checkout=cancel`** to the return address, as a cancelled provider checkout does.
+- **The app's website on file, and a redirect that always has somewhere to go** — `tenants.site_url` (migration 257), set with `PATCH /v1/tenant {site_url}` or the MCP tool `paycraft_set_site_url`, served by `/config`. After a paid hosted checkout the buyer is returned to that site by itself when the checkout link carried no `return_url`, and a `return_url` on that site is followed without a click. An app still on PayCraft's default legal pages no longer counts PayCraft's own host as its site.
+- **One look and plain wording for every payment page** — the UPI page, the Razorpay hand-off page, the result page and the dead ends share one card layout (`app/pay/shell.tsx`); the mobile-number field sits inside the UPI option; errors clear as soon as the buyer edits a field.
+- **UPI shows its QR at once** — choosing UPI no longer opens Razorpay Checkout's one-row list. The hosted checkout asks for the buyer's mobile number, and the pay page (`/pay/razorpay/{id}`) starts the UPI payment itself, draws the QR (on a phone: a button that opens the UPI app), watches Razorpay for the result and moves on by itself. Works for one-time orders and for subscriptions (UPI AutoPay mandate). "Pay another way" opens Razorpay Checkout as before, and so does any case the page cannot handle (no amount on file, Razorpay refuses). Migration 256 stores the amount and phone the page needs.
+- **Back to the app without a click** — after a paid hosted checkout the result page sends the buyer on to `return_url` by itself when that address is on the app's own site (the host of its paywall's terms or privacy page, or a subdomain). Any other address stays a link the buyer presses.
+- **Fixed: product saves ignored the trial switch, and had lost their ownership check** — migration 247 re-created `tenant_products_upsert` without 171's guard and full column list, so any signed-in dashboard user could write a product into any app, and `trial_enabled`, `trial_per_platform`, pricing mode, global price and discount were reported "updated" while the row kept its old value. Migration 255 restores the guarded wrapper and the full-column core, with `access_duration_hours` added to the core.
+- **Put a product on the paywall in one call** — `POST /v1/paywall/packages {sku, publish?}` and the MCP tool `paycraft_paywall_add_product` add a card for a product to the draft paywall tree (a copy of the last card, with the product's own name and note in every locale). `publish: true` also publishes, unless the draft held other unpublished changes. Until now a new product was sellable and invisible until someone edited the tree by hand.
+- **The hosted checkout shows in the funnel** — `/pay/checkout` and its result page record `paycraft_paywall_view`, `paycraft_provider_view`, `paycraft_provider_select`, `paycraft_checkout_start` and `paycraft_checkout_return` (platform `web`, trigger `hosted_checkout`). No email is sent; the buyer is counted by a random id the browser keeps.
+- **Readiness says whether Google Play notifications arrive** — `stores.google_play.notifications` in store readiness is `received: false` with the steps to switch them on until the first notification (a Play Console test notification counts) reaches PayCraft for that app (migration 253). Play has no API for this setting, so "connected and every product active" used to read as ready while refunds and renewals never arrived.
+- **Web SDK: `paymentOptions()` returns the server's list** — UPI as its own option and every provider the app has, as `/config` sends them, for the currency it priced; `checkoutUrlWith(sku, currency, "upi")` opens the UPI checkout. Another currency, or an older backend, still gets the built-in Stripe/Razorpay answer. Core web bundle cap raised to 159,800 B (was 158,500).
+- **Timed passes (day pass).** A one-time product with `access_duration_hours` unlocks premium for that long; buying
+  another before it lapses extends the window. Works on every lane: the web PSPs (migration 247), UPI-direct
+  (migration 250) and — new — Google Play and the App Store. The stores carry no expiry on a one-time purchase, so the
+  server sets it (`_shared/one-time-grant.ts`) from `register-play-purchase` (`product_type: "inapp"`),
+  `register-appstore` (a consumable / non-consumable transaction) and, as a backstop, the store notifications; a store
+  refund ends the access. A coin pack still credits a balance and is refused by the register endpoints
+  (`not_a_premium_product`). Dashboard: a "Timed pass" tab on the product form; a timed pass is created as a
+  CONSUMABLE on the App Store so it can be bought again. SDK 3.2.0: `BillingPlan.accessDurationHours` /
+  `isRepurchasable`, a timed pass is consumed when finished, and Play registrations send `product_type`.
+  Verified on a physical device against Google Play (buy, grant, refund, re-buy). That run fixed two bugs: the
+  Android client finished one purchase twice at once and Play failed one consume (finishing is now serialized, and
+  "already consumed" counts as done); and a refunded one-time purchase never revoked access, because the Play
+  webhook matched voided `productType` 0 instead of 2. A Play `ONE_TIME_PRODUCT_CANCELED` now revokes a pass too.
+
+- **Hosted checkout page, and UPI as its own way to pay.** Any app can send a buyer to
+  `/pay/checkout?key=pk_…&sku=…[&email=…][&return_url=https://…]` on the PayCraft dashboard host. The page shows the
+  plan, its price in the buyer's currency (country from the host's IP-geo header, or `&country=`), and every way
+  that app can take the payment there, best first: UPI, cards, netbanking, wallets, international cards. The buyer
+  picks one, pays on the provider's page and lands on `/pay/checkout/done`, which links back to the app.
+  The options come from one capability registry (`_shared/payment-options.ts`) that `/config` now applies per
+  product (`products[].payment_options`, plus `app_name`) — adding a provider is one registry entry. `upi` is a
+  first-class option processed by Razorpay: `checkout-initiate` accepts `provider: "upi"` for an INR subscription
+  and PayCraft's pay page opens Razorpay Checkout showing UPI only (migration 251).
+  One-time products (a lifetime unlock, a timed pass, a coin pack) can now be bought through Razorpay and UPI
+  too: `checkout-initiate` creates a Razorpay order paid on the same pay page (migration 252), and
+  `razorpay-webhook` grants premium for a one-time access product on `payment.captured` — before this a
+  lifetime plan or day pass bought through a Razorpay link charged the buyer and unlocked nothing.
+  The page shows each provider's logo and card-network marks; every product page in the dashboard has a
+  copyable checkout link; the web SDK gains `hostedCheckoutUrl(sku, returnUrl)`.
+
+- **Web abandon recovery.** A signed-in web buyer who leaves checkout without paying now gets one AI-personalised
+  win-back email (with a dedicated-coupon discount that deep-links straight back into checkout), and the owner gets an
+  immediate dollar-weighted "high-value abandon" alert. The buyer email is generated through the MBS AI router (with a
+  deterministic fallback so a missing model never skips a buyer), sent from the tenant's verified sender or PayCraft's
+  shared sender, and honours a per-buyer frequency cap + an unsubscribe link. The loop closes itself: when the buyer
+  subscribes, the recovery is stamped recovered with its revenue, surfaced in the dashboard's recovery funnel. Off by
+  default per app (Settings ▸ Abandon recovery). Server + dashboard only — no SDK/app change (the web SDK already
+  carries the offer into checkout). Migration 246; `attempt-recover` edge function on the existing stitch tick.
+
 ## 3.1.1
 
 - **Android: PayCraft works in apps with a domain-specific network security config.** The Android HTTP engine is now

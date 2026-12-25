@@ -2348,6 +2348,7 @@ private fun List<ProductDto>.toBillingPlans(
             // and Play finishes those two with different calls.
             isConsumable = dto.type == "consumable",
             grantQuantity = dto.grantQuantity,
+            accessDurationHours = dto.accessDurationHours?.takeIf { it > 0 },
         )
     }
 }

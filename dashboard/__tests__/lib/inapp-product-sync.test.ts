@@ -86,6 +86,13 @@ describe("ascInAppPurchaseType", () => {
     expect(ascInAppPurchaseType("one_time")).toBe("NON_CONSUMABLE")
     expect(ascInAppPurchaseType("subscription")).toBe("NON_CONSUMABLE")
   })
+
+  it("maps a timed pass to CONSUMABLE so it can be bought again", () => {
+    expect(ascInAppPurchaseType("one_time", 24)).toBe("CONSUMABLE")
+    // No window = a permanent unlock, owned once.
+    expect(ascInAppPurchaseType("one_time", null)).toBe("NON_CONSUMABLE")
+    expect(ascInAppPurchaseType("subscription", 24)).toBe("NON_CONSUMABLE")
+  })
 })
 
 describe("product id sanitisation", () => {

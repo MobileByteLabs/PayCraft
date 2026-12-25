@@ -97,6 +97,12 @@ data class BillingPlan(
      * client that could decide its own grant could mint currency (AR-013).
      */
     val grantQuantity: Int = 0,
+    /**
+     * Hours of access one purchase unlocks — a timed pass (24 = a day pass); null for every other plan.
+     * The server decides the window and stacks a second pass onto the first; this is here to label the plan
+     * and to finish the purchase as re-buyable ([isRepurchasable]).
+     */
+    val accessDurationHours: Int? = null,
 ) {
     init {
         require(trialDays == null || trialDays >= 1) {
@@ -106,6 +112,14 @@ data class BillingPlan(
             "discountPercent must be null or in 1..99; got $discountPercent"
         }
     }
+
+    /**
+     * Bought again and again: a consumable pack, or a timed pass (it lapses, and a second one extends it).
+     * The store must CONSUME such a purchase when it is finished — an acknowledged one stays "owned" and the
+     * next purchase is refused with "already owned".
+     */
+    val isRepurchasable: Boolean
+        get() = isConsumable || accessDurationHours != null
 
     /** True when the customer should see strike-through pricing on this plan. */
     val hasActiveDiscount: Boolean

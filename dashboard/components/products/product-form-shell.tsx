@@ -15,7 +15,7 @@ import {
 } from "lucide-react"
 import { resolveTemplatePrices } from "@/lib/pricing-template"
 
-type ProductType = "subscription" | "trial" | "lifetime"
+type ProductType = "subscription" | "trial" | "lifetime" | "one_time"
 type Interval = "month" | "quarter" | "semiannual" | "year"
 type PricingMode = "auto" | "manual" | "global"
 
@@ -27,6 +27,8 @@ interface ProductInput {
   interval?: Interval | null
   trial_enabled?: boolean
   trial_duration_days?: number | null
+  // Timed access pass (one_time only): hours the purchase unlocks, stacking. Empty = permanent (lifetime-style).
+  access_duration_hours?: number | null
   attaches_to_product_id?: string | null
   base_price_cents: number
   base_currency: string
@@ -55,6 +57,7 @@ const TABS: { id: ProductType; label: string }[] = [
   { id: "subscription", label: "Subscription" },
   { id: "trial", label: "Trial" },
   { id: "lifetime", label: "Lifetime" },
+  { id: "one_time", label: "Timed pass" },
 ]
 
 const INTERVALS: { value: Interval; label: string; shortLabel: string; months: number }[] = [
@@ -118,7 +121,11 @@ export function ProductFormShell({
   const intervalObj =
     INTERVALS.find((i) => i.value === (p.interval ?? "month")) ?? INTERVALS[0]
   const previewInterval =
-    p.type === "lifetime" ? " one-time" : intervalObj.shortLabel
+    p.type === "lifetime" || (p.type === "one_time" && !p.access_duration_hours)
+      ? " one-time"
+      : p.type === "one_time"
+      ? ` /${p.access_duration_hours}h`
+      : intervalObj.shortLabel
 
   const filledFeatures = features.filter((f) => f.trim() !== "")
 
@@ -198,7 +205,14 @@ export function ProductFormShell({
           {TABS.map((tab) => (
             <button
               key={tab.id}
-              onClick={() => setP({ ...p, type: tab.id })}
+              onClick={() =>
+                setP({
+                  ...p,
+                  type: tab.id,
+                  // access_duration_hours is valid only on one_time (DB CHECK) — drop it otherwise.
+                  access_duration_hours: tab.id === "one_time" ? p.access_duration_hours ?? null : null,
+                })
+              }
               className={`pb-4 text-sm font-semibold transition-colors ${
                 p.type === tab.id
                   ? "text-brand-600 border-b-2 border-brand-600"
@@ -311,6 +325,31 @@ export function ProductFormShell({
                     </div>
                   </div>
                 </>
+              )}
+
+              {p.type === "one_time" && (
+                <div className="space-y-2 pt-2 border-t border-ink-100">
+                  <label className="text-[11px] font-bold uppercase tracking-wider text-ink-500 block">
+                    Access duration (hours)
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    value={p.access_duration_hours ?? ""}
+                    onChange={(e) =>
+                      setP({
+                        ...p,
+                        access_duration_hours: e.target.value === "" ? null : Math.max(1, parseInt(e.target.value, 10) || 1),
+                      })
+                    }
+                    placeholder="24 for a day pass"
+                    className="w-full px-4 py-2.5 bg-ink-50/50 border border-ink-200 rounded-lg text-[14px] transition-all focus:outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/10"
+                  />
+                  <p className="text-xs text-ink-400">
+                    Leave empty for permanent access (lifetime-style). Set hours for a timed pass — e.g. 24 = a day
+                    pass. Buying again before it lapses extends the window; it never resets.
+                  </p>
+                </div>
               )}
 
               {p.type === "subscription" && (

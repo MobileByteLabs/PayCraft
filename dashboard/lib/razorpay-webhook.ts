@@ -43,11 +43,13 @@ export interface RazorpayWebhookClient {
   webhooks: {
     all(): Promise<{ items?: RazorpayWebhookRow[] } | RazorpayWebhookRow[]>
     create(payload: Record<string, unknown>): Promise<RazorpayWebhookRow>
+    edit?(id: string, payload: Record<string, unknown>): Promise<RazorpayWebhookRow>
+    remove?(id: string): Promise<unknown>
   }
 }
 
 export type EnsureResult = {
-  status: "ok" | "created" | "inactive" | "secret_missing" | "error"
+  status: "ok" | "created" | "repaired" | "inactive" | "secret_missing" | "error"
   url: string
   id?: string
   missingEvents: string[]
@@ -66,10 +68,22 @@ export function webhookCoverage(events: RazorpayWebhookRow["events"]): string[] 
   return RAZORPAY_WEBHOOK_EVENTS.filter((e) => !on.has(e))
 }
 
-/** The account URL, or a per-app URL (`/razorpay-webhook/{tenant}`) registered before 2026-11-13. */
+/**
+ * Is [url] a PayCraft Razorpay webhook for this account? The account URL, or a per-app URL
+ * (`/razorpay-webhook/{tenant}`) registered before 2026-11-13 — on the configured host OR on the project's
+ * own `*.supabase.co` host, which is where every webhook was registered before the edge got its own domain.
+ * Matching the configured host only made a re-check CREATE a second webhook beside a working one, and every
+ * live event arrived twice (2026-12-25).
+ */
 export function isPayCraftWebhook(url: string, supabaseUrl: string, tenantId?: string): boolean {
-  const base = razorpayWebhookUrl(supabaseUrl)
-  return url === base || (!!tenantId && url === `${base}/${tenantId}`)
+  try {
+    const u = new URL(url)
+    const ours = u.host === new URL(supabaseUrl).host || u.host.endsWith(".supabase.co")
+    const path = u.pathname.replace(/\/+$/, "")
+    return ours && (path === "/functions/v1/razorpay-webhook" || (!!tenantId && path === `/functions/v1/razorpay-webhook/${tenantId}`))
+  } catch {
+    return false
+  }
 }
 
 /**
@@ -79,13 +93,55 @@ export function isPayCraftWebhook(url: string, supabaseUrl: string, tenantId?: s
  */
 export async function ensureRazorpayWebhook(
   client: RazorpayWebhookClient,
-  opts: { supabaseUrl: string; secret: string; alertEmail?: string; tenantId?: string },
+  opts: { supabaseUrl: string; secret: string; alertEmail?: string; tenantId?: string; repair?: boolean },
 ): Promise<EnsureResult> {
   const url = razorpayWebhookUrl(opts.supabaseUrl)
   try {
     const listed = await client.webhooks.all()
     const rows = Array.isArray(listed) ? listed : (listed.items ?? [])
-    const mine = rows.find((w) => isPayCraftWebhook(w.url, opts.supabaseUrl, opts.tenantId))
+    const all = rows.filter((w) => isPayCraftWebhook(w.url, opts.supabaseUrl, opts.tenantId))
+    // One webhook per account: the one on the configured URL when there is one, else the first.
+    const mine = all.find((w) => w.url === url) ?? all[0]
+    // Extra PayCraft webhooks on the same account deliver every event twice; a repair removes them.
+    const removed: string[] = []
+    const stuck: string[] = []
+    if (mine && opts.repair) {
+      for (const extra of all) {
+        if (extra.id === mine.id || extra.active === false) continue
+        // Delete it; where Razorpay will not, switch it off; where it will not do that either, say which one.
+        const gone = await (client.webhooks.remove?.(extra.id).then(() => true, () => false) ?? false)
+        const off = gone || await (client.webhooks.edit?.(extra.id, {
+          url: extra.url,
+          active: false,
+          events: Array.isArray(extra.events) ? Object.fromEntries(extra.events.map((e) => [e, true])) : (extra.events ?? {}),
+        }).then(() => true, () => false) ?? false)
+        ;(off ? removed : stuck).push(`${extra.id} (${new URL(extra.url).host})`)
+      }
+    }
+    if (mine && stuck.length > 0) {
+      return {
+        status: "error",
+        url: mine.url,
+        id: mine.id,
+        missingEvents: webhookCoverage(mine.events),
+        message: `duplicate webhook(s) deliver every event twice and could not be removed through the API: ${stuck.join(", ")}. Delete them in the Razorpay dashboard (Account & Settings > Webhooks), keeping ${mine.id}.`,
+      }
+    }
+    // An existing webhook that is switched off or sends too little is put right when asked to: every event on,
+    // active, and signed with the secret PayCraft verifies with.
+    if (mine && opts.repair && client.webhooks.edit && opts.secret && (mine.active === false || webhookCoverage(mine.events).length > 0)) {
+      const missing = webhookCoverage(mine.events)
+      await client.webhooks.edit(mine.id, {
+        url: mine.url,
+        secret: opts.secret,
+        active: true,
+        events: Object.fromEntries(RAZORPAY_WEBHOOK_EVENTS.map((e) => [e, true])),
+      })
+      return { status: "repaired", url: mine.url, id: mine.id, missingEvents: [], message: `added: ${missing.join(", ") || "re-activated"}` }
+    }
+    if (mine && removed.length > 0) {
+      return { status: "repaired", url: mine.url, id: mine.id, missingEvents: webhookCoverage(mine.events), message: `removed ${removed.length} duplicate webhook(s)` }
+    }
     if (mine) {
       return {
         status: mine.active === false ? "inactive" : "ok",

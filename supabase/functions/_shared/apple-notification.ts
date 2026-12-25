@@ -13,6 +13,8 @@ import { verifyStoreKit2Jws } from "./receipt-validate.ts";
 import { handleConsumablePurchase } from "./consumable-handler.ts";
 import { resolveInboundTenant } from "./inbound-tenant.ts";
 import { appleToCanonical, isEntitledState, reconcileEntitlement } from "./entitlement-reconcile.ts";
+import { appleOneTimeToCanonical, latestOwnedExpiry, oneTimeKind, oneTimeProductFacts, refundOneTimeAccess } from "./one-time-grant.ts";
+import { toAlpha2 } from "./country-code.ts";
 import {
   attemptBestEffort,
   closeAsFailed,
@@ -109,6 +111,30 @@ export async function processAppleNotification(signedPayload: string): Promise<v
       );
       return;
     }
+    // A timed/permanent ACCESS pass grants premium via an entitlement record, not a balance — the server
+    // backstop for a pass the SDK's register-appstore call may have missed. Only a RESOLVED access product
+    // takes this branch; a coin pack (units) and an unresolvable product fall through to the unchanged
+    // handleConsumablePurchase path below.
+    const oneTimeBundle = data.bundleId ?? tx?.bundleId ?? null;
+    const oneTimeTenant = oneTimeBundle
+      ? (await resolveInboundTenant({ appIdentifier: oneTimeBundle, provider: "app_store" })).tenantId
+      : null;
+    const facts = oneTimeTenant
+      ? await oneTimeProductFacts(supabaseAdmin, oneTimeTenant, "app_store_product_id", productId)
+      : null;
+    if (facts && oneTimeKind(facts) === "access") {
+      const existing = await latestOwnedExpiry(supabaseAdmin, "app_store", appUserId, productId, originalTxn);
+      const canonical = appleOneTimeToCanonical(tx ?? {}, {
+        appUserId,
+        accessDurationHours: facts.accessDurationHours,
+        existingExpiry: existing,
+        country: toAlpha2(tx?.storefront),
+      });
+      canonical.tenantId = oneTimeTenant;
+      canonical.stableTxnId = originalTxn; // parity with register-appstore; idempotent across restores
+      await reconcileEntitlement(canonical, { preserveOwner: true });
+      return;
+    }
     const grant = await handleConsumablePurchase({
       tenantId: null,
       // bundleId identifies the APP; tenants.app_identifier holds the same string for both
@@ -140,6 +166,17 @@ export async function processAppleNotification(signedPayload: string): Promise<v
       });
     }
     return;
+  }
+
+  // A one-time (consumable / non-consumable) REFUND or REVOKE: flip its ACCESS entitlement to refunded so
+  // premium is lost. Gated out of the subscription re-fetch below — a consumable is not in subscription
+  // statuses, so that path would mis-handle it. A coin-pack refund has no entitlement record → no-op.
+  if (notif.notificationType === "REFUND" || notif.notificationType === "REVOKE") {
+    const rtx = decodeSignedTransaction(data.signedTransactionInfo);
+    if (rtx?.type === "Consumable" || rtx?.type === "Non-Consumable") {
+      await refundOneTimeAccess(supabaseAdmin, "app_store", originalTxn);
+      return;
+    }
   }
 
   const sandbox = (notif.data?.environment ?? notif.environment) === "Sandbox";

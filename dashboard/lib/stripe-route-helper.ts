@@ -659,6 +659,7 @@ export async function appStoreSyncProduct(
         typeof body.grant_quantity === "number" ? body.grant_quantity : null,
         existingAppStoreProductId,
         body.store_description ?? null,
+        typeof body.access_duration_hours === "number" ? body.access_duration_hours : null,
       )
       if (iap.error) return { error: iap.error }
       await supabase.rpc("tenant_products_set_store_ids", {

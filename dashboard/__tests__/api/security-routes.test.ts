@@ -13,6 +13,17 @@ const rpc = jest.fn(async (name: string, args: Record<string, unknown>) => {
   return { data: f.data ?? null, error: f.error ?? null }
 })
 
+// Table reads (readiness' tenant_products sync-gate scan, migration 234). Keyed by table; defaults to empty.
+let tableFixtures: Record<string, RpcResult> = {}
+const from = jest.fn((table: string) => ({
+  select: () => ({
+    eq: async () => {
+      const f = tableFixtures[table] ?? { data: [] }
+      return { data: f.data ?? [], error: f.error ?? null }
+    },
+  }),
+}))
+
 let demanded: string[] = []
 const audits: Array<{ action: string; target: string; after?: Record<string, unknown> }> = []
 
@@ -23,13 +34,13 @@ jest.mock("@/lib/supabase-server", () => ({ createClient: () => ({ rpc }) }))
 jest.mock("@/lib/api-v1-helpers", () => ({
   withApiKey: async (_req: Request, scope: string, fn: (ctx: unknown) => Promise<Response>) => {
     demanded.push(scope)
-    return fn({ tenantId: "t-1", keyId: "k-1", admin: { rpc } })
+    return fn({ tenantId: "t-1", keyId: "k-1", admin: { rpc, from } })
   },
 }))
 jest.mock("@/lib/api-key-auth", () => ({
   requireApiKey: async (_req: Request, scope: string) => {
     demanded.push(scope)
-    return { tenantId: "t-1", keyId: "k-1", admin: { rpc } }
+    return { tenantId: "t-1", keyId: "k-1", admin: { rpc, from } }
   },
   requestedTenant: () => null,
   isFailure: () => false,
@@ -59,6 +70,7 @@ beforeEach(() => {
   demanded = []
   audits.length = 0
   fixtures = { tenant_identity_enforcement_status: { data: STATUS() } }
+  tableFixtures = {}
 })
 
 const named = (n: string) => calls.filter((c) => c.name === n)
