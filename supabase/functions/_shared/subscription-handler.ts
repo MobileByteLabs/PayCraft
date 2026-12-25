@@ -137,7 +137,8 @@ export async function handleSubscriptionEvent(data: SubscriptionEvent) {
       // tenant checkout fail with `column "idx_subscriptions_tenant_email" does not exist`.
       // ponytail: a concurrent duplicate insert hits the unique index and throws → the provider retries
       // and lands on the update path.
-      let existingQuery = supabase.from("subscriptions").select("id, current_period_end").eq("email", row.email).limit(1);
+      let existingQuery = supabase.from("subscriptions")
+        .select("id, current_period_end, plan, status, provider_subscription_id").eq("email", row.email).limit(1);
       existingQuery = data.tenantId
         ? existingQuery.eq("tenant_id", data.tenantId)
         : existingQuery.is("tenant_id", null);
@@ -148,18 +149,48 @@ export async function handleSubscriptionEvent(data: SubscriptionEvent) {
       // premium for THAT window, not the lifetime period its one-time webhook stamped. Done here — the
       // single full-upsert chokepoint every PSP webhook funnels through — so all ten PSP lanes honour it
       // with one override. Stacks from the buyer's existing period end, so a second pass extends.
+      // A one-time purchase never renews; and a pass bought ON TOP of a live subscription must not replace it.
+      let oneTime = false;
+      let keepSubscription = false;
       if (data.plan) {
-        let pq = supabase.from("tenant_products").select("type, access_duration_hours").eq("sku", data.plan).limit(1);
-        pq = data.tenantId ? pq.eq("tenant_id", data.tenantId) : pq.is("tenant_id", null);
-        const { data: prod } = await pq.maybeSingle();
-        if (prod?.type === "one_time" && prod.access_duration_hours) {
-          const prior = existing && existing.length > 0 && existing[0].current_period_end
-            ? new Date(existing[0].current_period_end) : null;
-          row.current_period_end = timedPassPeriodEnd(prod.access_duration_hours, new Date(), prior).toISOString();
+        const productOf = async (sku: string) => {
+          let pq = supabase.from("tenant_products").select("type, access_duration_hours").eq("sku", sku).limit(1);
+          pq = data.tenantId ? pq.eq("tenant_id", data.tenantId) : pq.is("tenant_id", null);
+          return (await pq.maybeSingle()).data as { type?: string; access_duration_hours?: number | null } | null;
+        };
+        const prod = await productOf(data.plan);
+        oneTime = prod?.type === "one_time";
+        if (oneTime) row.cancel_at_period_end = true;
+        if (oneTime && prod?.access_duration_hours) {
+          const held = existing && existing.length > 0 ? existing[0] : null;
+          const prior = held?.current_period_end ? new Date(held.current_period_end) : null;
+          // A redelivery of the SAME payment must not add its hours a second time: the window it was granted
+          // is on its entitlement record (keyed on the payment id), so it is read back instead of restacked.
+          const { data: seen } = await supabase.from("entitlement_records").select("expires_at")
+            .eq("provider", data.provider).eq("stable_txn_id", data.subscriptionId).maybeSingle();
+          const granted = seen?.expires_at ? new Date(seen.expires_at) : null;
+          const replay = granted !== null && granted.getTime() < Date.now() + 50 * 365 * 86_400_000;
+          const end = replay ? granted! : timedPassPeriodEnd(prod.access_duration_hours, new Date(), prior);
+          row.current_period_end = (replay && prior && prior > end ? prior : end).toISOString();
+          // The canonical entitlement below gets the SAME window. It used to be handed the far-future period the
+          // one-time webhook stamps, so a one-hour pass read as expiring in 2126 and set to renew (2026-12-25).
+          data.periodEnd = end;
+          // The buyer already holds a live subscription (another provider id, still inside its period, a
+          // recurring plan): the row stays that subscription's — only its end moves out by the pass. Replacing
+          // it dropped the subscription id, so the next renewal webhook found no row to extend.
+          if (
+            held && prior && prior.getTime() > Date.now() &&
+            held.provider_subscription_id && held.provider_subscription_id !== data.subscriptionId &&
+            ["active", "trialing", "past_due"].includes(String(held.status)) &&
+            (await productOf(String(held.plan)))?.type === "subscription"
+          ) keepSubscription = true;
         }
       }
 
-      const { error } = existing && existing.length > 0
+      const { error } = keepSubscription
+        ? await supabase.from("subscriptions")
+          .update({ current_period_end: row.current_period_end, updated_at: row.updated_at }).eq("id", existing![0].id)
+        : existing && existing.length > 0
         ? await supabase.from("subscriptions").update(row).eq("id", existing[0].id)
         : await supabase.from("subscriptions").insert(row);
       if (error) {
@@ -171,7 +202,7 @@ export async function handleSubscriptionEvent(data: SubscriptionEvent) {
       await emitSubscriptionAudit(data, beforeRow, row);
 
       // E2: fold the web event onto the canonical entitlement record (D5 single SoT).
-      await reconcileWebEntitlement(data, data.email.toLowerCase());
+      await reconcileWebEntitlement(data, data.email.toLowerCase(), oneTime);
 
       // Win-back: a paying subscription redeems the offer this buyer applied at checkout (applied_ref is the
       // account the checkout ran as — the same hash checkout-initiate stored). Best-effort: never fails the webhook.
@@ -306,7 +337,7 @@ export async function emitSubscriptionAudit(
  * (e.g. entitlement_records not yet migrated in this env) is logged, never fails the webhook — the
  * legacy `subscriptions` gating path is unaffected.
  */
-async function reconcileWebEntitlement(data: SubscriptionEvent, appUserId: string): Promise<void> {
+async function reconcileWebEntitlement(data: SubscriptionEvent, appUserId: string, oneTime = false): Promise<void> {
   try {
     await reconcileEntitlement({
       appUserId,
@@ -316,7 +347,7 @@ async function reconcileWebEntitlement(data: SubscriptionEvent, appUserId: strin
       stableTxnId: data.subscriptionId,
       canonicalState: mapWebStatusToCanonical(data.status, data.cancelAtPeriodEnd),
       expiresAt: data.periodEnd?.toISOString() ?? null,
-      willRenew: !data.cancelAtPeriodEnd,
+      willRenew: !data.cancelAtPeriodEnd && !oneTime,
       inGraceUntil: null,
       isSandbox: data.mode === "test",
       latestEventTs: new Date().toISOString(),

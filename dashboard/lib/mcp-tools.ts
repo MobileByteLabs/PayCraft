@@ -8,6 +8,7 @@ import { POST as productSyncPOST } from "@/app/api/v1/products/[id]/sync/route"
 import { PUT as productPricingPUT } from "@/app/api/v1/products/[id]/pricing/route"
 import { POST as productRetirePOST } from "@/app/api/v1/products/[id]/retire/route"
 import { GET as providersGET, POST as providersPOST } from "@/app/api/v1/providers/route"
+import { POST as razorpayWebhookPOST } from "@/app/api/v1/providers/razorpay/webhook/route"
 import { GET as providerAccountsGET } from "@/app/api/v1/provider-accounts/route"
 import { GET as appsGET, POST as appsPOST } from "@/app/api/v1/apps/route"
 import { GET as subscribersGET } from "@/app/api/v1/subscribers/route"
@@ -270,6 +271,18 @@ export const MCP_TOOLS: McpTool[] = [
       "Useful first call to discover what this credential is permitted to do. Requires tenant:read.",
     inputSchema: obj({ ...TENANT }),
     invoke: (_a, auth, origin) => call(tenantGET, "GET", "/api/v1/tenant", auth, origin),
+  },
+  {
+    name: "paycraft_razorpay_webhook_ensure",
+    title: "Check and repair the Razorpay webhook",
+    description:
+      "Makes sure the app's Razorpay account sends PayCraft every event it acts on, in test and live: creates the " +
+      "webhook when missing, and repairs one that is inactive or missing events (status repaired). Use when a " +
+      "Razorpay payment succeeded but no webhook arrived. Returns the result per mode, never a credential. " +
+      "Requires providers:write.",
+    inputSchema: obj({ ...TENANT }),
+    destructive: true,
+    invoke: (_a, auth, origin) => call(razorpayWebhookPOST, "POST", "/api/v1/providers/razorpay/webhook", auth, origin),
   },
   {
     name: "paycraft_set_site_url",

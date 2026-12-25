@@ -74,6 +74,13 @@ export function CheckoutForm(props: {
   supportEmail: string | null
 }) {
   const { options } = props
+  // Leaving without paying tells the site so, the same way a cancelled provider checkout does.
+  const cancelHref = (() => {
+    if (!props.returnUrl) return null
+    const u = new URL(props.returnUrl)
+    u.searchParams.set("paycraft_checkout", "cancel")
+    return u.toString()
+  })()
   const emailId = useId()
   const [email, setEmail] = useState(props.initialEmail)
   const [picked, setPicked] = useState(options[0]?.id ?? "")
@@ -107,8 +114,8 @@ export function CheckoutForm(props: {
           ) : null}
           {props.supportEmail ? " for help." : null}
         </p>
-        {props.returnUrl ? (
-          <a className="mt-6 inline-block text-sm font-medium underline" href={props.returnUrl}>Back to {props.returnHost}</a>
+        {cancelHref ? (
+          <a className="mt-6 inline-block text-sm font-medium underline" href={cancelHref}>Back to {props.returnHost}</a>
         ) : null}
       </div>
     )
@@ -297,8 +304,8 @@ export function CheckoutForm(props: {
         {props.termsUrl ? <> By paying you agree to the <a className="underline" href={props.termsUrl}>terms</a></> : null}
         {props.termsUrl && props.privacyUrl ? <> and <a className="underline" href={props.privacyUrl}>privacy policy</a>.</> : props.termsUrl ? "." : null}
       </p>
-      {props.returnUrl ? (
-        <a className="mt-6 inline-block text-sm text-ink-600 underline" href={props.returnUrl}>Cancel and return to {props.returnHost}</a>
+      {cancelHref ? (
+        <a className="mt-6 inline-block text-sm text-ink-600 underline" href={cancelHref}>Cancel and return to {props.returnHost}</a>
       ) : null}
       {props.test ? <p className="mt-6 text-xs text-warning-700">Test mode. No real payment is made.</p> : null}
     </form>
