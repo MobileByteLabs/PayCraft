@@ -29,6 +29,23 @@ export interface RazorpayReturnRow {
   method: string | null;
   /** For an order: the notes the pay page hands Razorpay Checkout, so the captured payment carries them. */
   notes: Record<string, string> | null;
+  /** Minor units the first payment authorises, for the pay page's direct UPI QR (migration 256). */
+  amount: number | null;
+  /** The buyer's phone in E.164, when the checkout page collected it (migration 256). */
+  contact: string | null;
+}
+
+/** A phone number as Razorpay takes it: E.164, a bare 10-digit number read as Indian. Null when it is not one. */
+export function e164(raw: string | null | undefined): string | null {
+  const d = String(raw ?? "").replace(/[^\d+]/g, "");
+  const n = /^[6-9]\d{9}$/.test(d) ? `+91${d}` : d.startsWith("+") ? d : d.length > 10 ? `+${d}` : "";
+  return /^\+[1-9]\d{7,14}$/.test(n) ? n : null;
+}
+
+/** What a subscription's first UPI authorisation is for: Razorpay's Rs 5 when billing starts later, else the plan. */
+export function upiAuthAmount(planAmount: number | null, trialDays: number): number | null {
+  if (trialDays > 0) return 500;
+  return planAmount && planAmount > 0 ? planAmount : null;
 }
 
 // A subscription (sub_…) or, for a one-time product, an order (order_…) — migration 252.
@@ -47,6 +64,8 @@ export function razorpayCheckoutTarget(i: {
   productName?: string | null;
   method?: string | null;
   notes?: Record<string, string> | null;
+  amount?: number | null;
+  contact?: string | null;
 }): { url: string; row: RazorpayReturnRow | null } {
   const hosted = { url: i.shortUrl, row: null };
   if (!SUB_ID.test(i.subscriptionId)) return hosted;
@@ -74,6 +93,8 @@ export function razorpayCheckoutTarget(i: {
       product_name: i.productName ?? null,
       method: i.method ?? null,
       notes: i.notes ?? null,
+      amount: i.amount ?? null,
+      contact: e164(i.contact),
     },
   };
 }

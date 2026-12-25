@@ -72,3 +72,30 @@ Deno.test("without a method an app keeps Razorpay's hosted page, exactly as befo
   assertEquals(t.url, "https://rzp.io/rzp/xyz");
   assertEquals(t.row, null);
 });
+
+import { e164, upiAuthAmount } from "../razorpay-return.ts";
+
+Deno.test("e164: a bare Indian mobile gains +91; a full number is kept; junk is refused", () => {
+  assertEquals(e164("98765 43210"), "+919876543210");
+  assertEquals(e164("+91 98765-43210"), "+919876543210");
+  assertEquals(e164("919876543210"), "+919876543210");
+  assertEquals(e164("+14155550123"), "+14155550123");
+  assertEquals(e164("12345"), null);
+  assertEquals(e164(null), null);
+});
+
+Deno.test("upiAuthAmount: Rs 5 when billing starts later, else the plan's own amount, never a guess", () => {
+  assertEquals(upiAuthAmount(29900, 7), 500);
+  assertEquals(upiAuthAmount(100, 0), 100);
+  assertEquals(upiAuthAmount(null, 0), null);
+});
+
+Deno.test("the stored row carries the amount and a normalised phone for the direct UPI QR", () => {
+  const t = razorpayCheckoutTarget({
+    subscriptionId: "order_ABCDEF123456", shortUrl: "https://pay.example/x", tenantId: "t", mode: "live", keyId: "rzp_live_x",
+    payBase: "https://pay.example", returnUrl: "https://site.example/done", origin: "https://site.example",
+    method: "upi", amount: 100, contact: "9876543210",
+  });
+  assertEquals(t.row?.amount, 100);
+  assertEquals(t.row?.contact, "+919876543210");
+});

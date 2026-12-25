@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from "react"
 import type { checkoutOptionsFor } from "@/lib/razorpay-pay"
+import { formatPrice } from "@/lib/hosted-checkout"
+import { UpiDirect } from "./upi-direct"
 
 type Options = ReturnType<typeof checkoutOptionsFor>
 
@@ -21,8 +23,11 @@ const CHECKOUT_JS = "https://checkout.razorpay.com/v1/checkout.js"
  */
 export function RazorpayPay({ options }: { options: Options }) {
   const [state, setState] = useState<"loading" | "open" | "paid" | "failed">("loading")
+  // UPI is paid on this page (QR at once); Razorpay Checkout is what "Pay another way" opens.
+  const [direct, setDirect] = useState(options.upiDirect !== null)
 
   useEffect(() => {
+    if (direct) return
     let cancelled = false
     const start = () => {
       if (cancelled || !window.Razorpay) return setState("failed")
@@ -53,7 +58,22 @@ export function RazorpayPay({ options }: { options: Options }) {
     return () => {
       cancelled = true
     }
-  }, [options])
+  }, [options, direct])
+
+  if (direct && options.upiDirect) {
+    return (
+      <UpiDirect
+        apiKey={options.key}
+        direct={options.upiDirect}
+        title={options.description}
+        price={formatPrice(options.upiDirect.amount, "INR", "en-IN")}
+        recurring={!options.oneTime}
+        successUrl={options.successUrl}
+        cancelUrl={options.cancelUrl}
+        onFallback={() => setDirect(false)}
+      />
+    )
+  }
 
   return (
     <main style={{ maxWidth: 420, margin: "15vh auto", padding: "0 20px", fontFamily: "system-ui, sans-serif", textAlign: "center" }}>

@@ -24,6 +24,49 @@ export interface RazorpayReturnRow {
   method?: string | null
   /** For an order: notes for Razorpay Checkout, so the captured payment carries what the webhook grants from. */
   notes?: Record<string, string> | null
+  /** Minor units the first payment authorises, and the buyer's phone — for the direct UPI QR (migration 256). */
+  amount?: number | null
+  contact?: string | null
+}
+
+/**
+ * The form Razorpay's payment-create call takes to start ONE UPI payment and hand back its `upi://` link —
+ * the same call razorpay.js makes for UPI Intent. The page draws that link as a QR (and, on a phone, opens it),
+ * so the buyer scans at once instead of first picking "UPI" from Razorpay Checkout's list.
+ * A subscription authorises a UPI Autopay mandate (`recurring`); an order is a plain payment and carries the
+ * notes the webhook grants from.
+ */
+export function upiPaymentForm(i: {
+  key: string
+  id: string
+  amount: number
+  email: string
+  contact: string
+  notes?: Record<string, string> | null
+}): Record<string, string> {
+  const order = i.id.startsWith("order_")
+  return {
+    key_id: i.key,
+    amount: String(i.amount),
+    currency: "INR",
+    method: "upi",
+    "upi[flow]": "intent",
+    "_[flow]": "intent",
+    "_[upiqr]": "1",
+    email: i.email,
+    contact: i.contact,
+    ...(order
+      ? { order_id: i.id, ...Object.fromEntries(Object.entries(i.notes ?? {}).map(([k, v]) => [`notes[${k}]`, v])) }
+      : { subscription_id: i.id, recurring: "1", "upi[type]": "recurring" }),
+  }
+}
+
+/** What one poll of Razorpay's payment-status URL means. */
+export function upiStatus(body: unknown): "paid" | "failed" | "waiting" {
+  const b = (body ?? {}) as Record<string, unknown>
+  if (typeof b.razorpay_payment_id === "string") return "paid"
+  if (b.error) return "failed"
+  return "waiting"
 }
 
 // A subscription (sub_…) or, for a one-time product, an order (order_…) — migration 252.
@@ -51,6 +94,10 @@ export function checkoutOptionsFor(row: RazorpayReturnRow) {
     cancelUrl: httpUrl(row.cancel_url, row.short_url),
     shortUrl: row.short_url,
     // Razorpay Checkout's own method configuration: one block holding the chosen method, defaults hidden.
+    // Everything the page needs to start the UPI payment itself; null = open Razorpay Checkout instead.
+    upiDirect: row.method === "upi" && row.amount && row.email
+      ? { id: row.subscription_id, amount: row.amount, email: row.email, contact: row.contact ?? null, notes: row.notes ?? null }
+      : null,
     display: row.method === "upi"
       ? {
         blocks: { upi: { name: "Pay with UPI", instruments: [{ method: "upi" }] } },
@@ -71,7 +118,7 @@ export async function loadRazorpayReturn(id: string): Promise<RazorpayReturnRow 
   const since = new Date(Date.now() - 7 * 86_400_000).toISOString()
   const { data } = await db
     .from("razorpay_checkout_returns")
-    .select("subscription_id, tenant_id, mode, key_id, success_url, cancel_url, short_url, email, product_name, method, notes")
+    .select("subscription_id, tenant_id, mode, key_id, success_url, cancel_url, short_url, email, product_name, method, notes, amount, contact")
     .eq("subscription_id", id)
     .gte("created_at", since)
     .maybeSingle()

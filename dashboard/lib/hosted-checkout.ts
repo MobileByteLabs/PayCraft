@@ -179,3 +179,24 @@ export function checkoutEventBody(i: {
     }],
   }
 }
+
+
+/**
+ * May the result page send the buyer on to [back] by itself? Only when it is the app's own site — the host of
+ * the terms or privacy page the app registered for its paywall, or a subdomain of it. Any other address stays
+ * a link the buyer presses, so a crafted checkout link cannot bounce someone to a site they did not choose.
+ */
+export function ownSite(back: URL | null, paywall: { terms_url?: unknown; privacy_url?: unknown } | null | undefined): boolean {
+  if (!back || back.protocol !== "https:") return false
+  const apex = (h: string) => h.replace(/^www\./, "")
+  for (const u of [paywall?.terms_url, paywall?.privacy_url]) {
+    try {
+      const own = apex(new URL(String(u)).hostname)
+      const host = apex(back.hostname)
+      if (own && (host === own || host.endsWith(`.${own}`))) return true
+    } catch {
+      // not a URL: not a site
+    }
+  }
+  return false
+}
