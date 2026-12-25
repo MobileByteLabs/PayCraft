@@ -47,13 +47,13 @@ const PHONE = /^(\+?91)?[6-9]\d{9}$/
 
 /** What the buyer is told when the server refuses — the server's own code, in their words. */
 function reasonFor(status: number, error: string): string {
-  if (status === 429) return "Too many attempts from this network. Wait a minute, then try again."
-  if (error === "upi_needs_inr") return "UPI can only pay in rupees. Choose another way to pay."
-  if (error === "product_not_found") return "This plan is no longer on sale. Go back to the app to see current plans."
+  if (status === 429) return "Too many attempts. Please wait a minute and try again."
+  if (error === "upi_needs_inr") return "UPI is available for payments in rupees only. Choose another method."
+  if (error === "product_not_found") return "This plan is no longer available."
   if (error.startsWith("razorpay:") || error.startsWith("stripe:")) {
-    return "The payment provider could not start this checkout. Choose another way to pay, or try again."
+    return "This method is unavailable right now. Choose another method or try again."
   }
-  return "The checkout could not start. Nothing was charged. Try again."
+  return "Checkout could not start. You have not been charged."
 }
 
 export function CheckoutForm(props: {
@@ -98,14 +98,14 @@ export function CheckoutForm(props: {
   if (options.length === 0) {
     return (
       <div>
-        <h2 className="text-2xl font-semibold text-ink-900">This plan can&apos;t be paid for here yet</h2>
+        <h2 className="text-2xl font-semibold text-ink-900">Payment is unavailable</h2>
         <p className="mt-3 text-ink-600">
-          None of this app&apos;s payment providers can charge {props.currency} from your location.
-          {props.supportEmail ? " Write to " : " Go back to the app and contact its support."}
+          No payment method is available for {props.currency} in your region.
+          {props.supportEmail ? " Contact " : " Please contact support."}
           {props.supportEmail ? (
             <a className="underline" href={`mailto:${props.supportEmail}`}>{props.supportEmail}</a>
           ) : null}
-          {props.supportEmail ? " and they can help you buy it another way." : null}
+          {props.supportEmail ? " for help." : null}
         </p>
         {props.returnUrl ? (
           <a className="mt-6 inline-block text-sm font-medium underline" href={props.returnUrl}>Back to {props.returnHost}</a>
@@ -119,13 +119,13 @@ export function CheckoutForm(props: {
     const option = options.find((o) => o.id === picked)
     if (!option) return
     if (!EMAIL.test(email.trim())) {
-      setProblem("Enter the email address your receipt and access should go to.")
+      setProblem("Enter a valid email address.")
       return
     }
     // UPI shows its QR straight away, and Razorpay will not start a UPI payment without the buyer's number.
     const mobile = phone.replace(/[\s-]/g, "")
     if (option.id === "upi" && !PHONE.test(mobile)) {
-      setProblem("Enter the 10-digit mobile number linked to your UPI app.")
+      setProblem("Enter a valid 10-digit mobile number.")
       return
     }
     setProblem(null)
@@ -160,14 +160,14 @@ export function CheckoutForm(props: {
       }
       setProblem(reasonFor(res.status, String(body.error ?? "")))
     } catch {
-      setProblem("Could not reach the payment service. Check your connection and try again.")
+      setProblem("Check your connection and try again.")
     }
     setBusy(false)
   }
 
   return (
     <form onSubmit={pay} noValidate>
-      <h2 className="text-2xl font-semibold text-ink-900">How would you like to pay?</h2>
+      <h2 className="text-2xl font-semibold text-ink-900">Choose a payment method</h2>
 
       <label htmlFor={emailId} className="mt-8 block text-sm font-medium text-ink-800">Email</label>
       <input
@@ -177,11 +177,14 @@ export function CheckoutForm(props: {
         autoComplete="email"
         required
         value={email}
-        onChange={(e) => setEmail(e.target.value)}
+        onChange={(e) => {
+          setEmail(e.target.value)
+          setProblem(null)
+        }}
         placeholder="you@example.com"
         className="mt-2 block w-full rounded-lg border border-ink-300 px-4 py-3 text-base text-ink-900 placeholder:text-ink-400 focus:border-ink-900 focus:outline-none focus:ring-2 focus:ring-ink-900/15"
       />
-      <p className="mt-2 text-sm text-ink-500">Your receipt goes here, and it is how the app recognises your purchase.</p>
+      <p className="mt-2 text-sm text-ink-500">Your receipt is sent to this address.</p>
 
       <fieldset className="mt-8">
         <legend className="sr-only">Payment method</legend>
@@ -200,6 +203,7 @@ export function CheckoutForm(props: {
                   checked={on}
                   onChange={() => {
                     setPicked(o.id)
+                    setProblem(null)
                     say("paycraft_provider_select", o.id)
                   }}
                   className="mt-3 h-4 w-4 shrink-0 accent-ink-900"
@@ -235,7 +239,7 @@ export function CheckoutForm(props: {
                           <span key={brand} className="rounded border border-ink-200 bg-white px-1.5 py-0.5 text-xs text-ink-600">{brand}</span>
                         )
                       )}
-                      {o.international ? <span className="text-sm text-ink-500">Cards from any country work.</span> : null}
+                      {o.international ? <span className="text-sm text-ink-500">International cards accepted.</span> : null}
                     </span>
                   ) : null}
                   {o.id === "upi" ? (
@@ -243,6 +247,25 @@ export function CheckoutForm(props: {
                       <Mark id="googlepay" label="Google Pay" className="h-6 w-auto" />
                       <Mark id="phonepe" label="PhonePe" className="h-5 w-5" />
                       <Mark id="paytm" label="Paytm" className="h-6 w-auto" />
+                    </span>
+                  ) : null}
+                  {o.id === "upi" && on ? (
+                    <span className="mt-4 block">
+                      <label htmlFor={phoneId} className="block text-sm font-medium text-ink-800">Mobile number</label>
+                      <input
+                        id={phoneId}
+                        type="tel"
+                        inputMode="tel"
+                        autoComplete="tel"
+                        value={phone}
+                        onChange={(e) => {
+                          setPhone(e.target.value)
+                          setProblem(null)
+                        }}
+                        placeholder="98765 43210"
+                        className="mt-2 block w-full rounded-lg border border-ink-300 bg-white px-4 py-3 text-base text-ink-900 placeholder:text-ink-400 focus:border-ink-900 focus:outline-none focus:ring-2 focus:ring-ink-900/15"
+                      />
+                      <span className="mt-2 block text-sm text-ink-500">Use the number linked to your UPI app.</span>
                     </span>
                   ) : null}
                   <span className="mt-2 block text-sm text-ink-500">
@@ -256,23 +279,6 @@ export function CheckoutForm(props: {
         </div>
       </fieldset>
 
-      {picked === "upi" ? (
-        <div className="mt-6">
-          <label htmlFor={phoneId} className="block text-sm font-medium text-ink-800">Mobile number</label>
-          <input
-            id={phoneId}
-            type="tel"
-            inputMode="tel"
-            autoComplete="tel"
-            value={phone}
-            onChange={(e) => setPhone(e.target.value)}
-            placeholder="98765 43210"
-            className="mt-2 block w-full rounded-lg border border-ink-300 px-4 py-3 text-base text-ink-900 placeholder:text-ink-400 focus:border-ink-900 focus:outline-none focus:ring-2 focus:ring-ink-900/15"
-          />
-          <p className="mt-2 text-sm text-ink-500">The number linked to your UPI app. Your QR code appears on the next screen.</p>
-        </div>
-      ) : null}
-
       {problem ? (
         <p role="alert" className="mt-5 rounded-lg border border-danger-500/40 bg-danger-50 px-4 py-3 text-sm text-danger-700">{problem}</p>
       ) : null}
@@ -283,18 +289,18 @@ export function CheckoutForm(props: {
         className="mt-6 block w-full rounded-lg px-5 py-3.5 text-base font-semibold transition-opacity focus:outline-none focus-visible:ring-2 focus-visible:ring-ink-900 focus-visible:ring-offset-2 disabled:opacity-60"
         style={{ backgroundColor: props.accent, color: props.ink }}
       >
-        {busy ? "Opening secure payment…" : props.payLabel}
+        {busy ? "Please wait…" : props.payLabel}
       </button>
 
       <p className="mt-4 text-sm text-ink-500">
-        You finish paying on the provider&apos;s own secure page.
+        Payments are processed securely.
         {props.termsUrl ? <> By paying you agree to the <a className="underline" href={props.termsUrl}>terms</a></> : null}
         {props.termsUrl && props.privacyUrl ? <> and <a className="underline" href={props.privacyUrl}>privacy policy</a>.</> : props.termsUrl ? "." : null}
       </p>
       {props.returnUrl ? (
-        <a className="mt-6 inline-block text-sm text-ink-600 underline" href={props.returnUrl}>Cancel and go back to {props.returnHost}</a>
+        <a className="mt-6 inline-block text-sm text-ink-600 underline" href={props.returnUrl}>Cancel and return to {props.returnHost}</a>
       ) : null}
-      {props.test ? <p className="mt-6 text-xs text-warning-700">Test mode: no real money moves.</p> : null}
+      {props.test ? <p className="mt-6 text-xs text-warning-700">Test mode. No real payment is made.</p> : null}
     </form>
   )
 }

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react"
 import type { checkoutOptionsFor } from "@/lib/razorpay-pay"
 import { formatPrice } from "@/lib/hosted-checkout"
 import { UpiDirect } from "./upi-direct"
+import { PayShell } from "../../shell"
 
 type Options = ReturnType<typeof checkoutOptionsFor>
 
@@ -75,23 +76,23 @@ export function RazorpayPay({ options }: { options: Options }) {
     )
   }
 
+  const link = "underline underline-offset-2 hover:text-ink-900"
   return (
-    <main style={{ maxWidth: 420, margin: "15vh auto", padding: "0 20px", fontFamily: "system-ui, sans-serif", textAlign: "center" }}>
-      <h1 style={{ fontSize: 22 }}>{state === "paid" ? "Payment received" : options.oneTime ? "Complete your purchase" : "Complete your subscription"}</h1>
-      {options.description ? <p style={{ color: "#555" }}>{options.description}</p> : null}
-      {state === "paid" ? <p>Taking you back…</p> : null}
-      {state === "failed" ? (
-        <p>
-          The payment window couldn&apos;t open here.{" "}
-          <a href={options.shortUrl}>{options.oneTime ? "Try again" : "Pay on Razorpay instead"}</a>{options.oneTime ? "." : ", then return to the site."}
-        </p>
-      ) : null}
-      {state === "loading" ? <p style={{ color: "#555" }}>Opening secure payment…</p> : null}
+    <PayShell label={options.description || null}>
+      <h1 className="text-2xl font-semibold text-ink-900">{state === "paid" ? "Payment successful" : "Complete your payment"}</h1>
+      {state === "paid" ? <p className="mt-2 text-ink-600">Redirecting…</p> : null}
+      {state === "loading" ? <p className="mt-2 text-ink-600">Opening secure checkout…</p> : null}
       {state === "open" ? (
-        <p style={{ color: "#555" }}>
-          Closed the payment window? <a href={options.cancelUrl}>Go back</a>
+        <p className="mt-2 text-ink-600">
+          Checkout closed? <a className={link} href={options.cancelUrl}>Go back</a>
         </p>
       ) : null}
-    </main>
+      {state === "failed" ? (
+        <p className="mt-2 text-ink-600">
+          Checkout could not open.{" "}
+          <a className={link} href={options.shortUrl}>{options.oneTime ? "Try again" : "Pay on Razorpay"}</a>
+        </p>
+      ) : null}
+    </PayShell>
   )
 }

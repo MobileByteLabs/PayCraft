@@ -451,7 +451,7 @@ async function handleConfigRequestInner(req: Request): Promise<Response> {
     supabase
       .from("tenants")
       .select(
-        "name,plan,entitlements,config_cache_ttl_seconds,auth_google_web_client_id,auth_apple_services_id,nudge_enabled,nudge_delay_seconds,nudge_title,nudge_body",
+        "name,site_url,plan,entitlements,config_cache_ttl_seconds,auth_google_web_client_id,auth_apple_services_id,nudge_enabled,nudge_delay_seconds,nudge_title,nudge_body",
       )
       .eq("id", tenantId)
       .single(),
@@ -786,6 +786,8 @@ async function handleConfigRequestInner(req: Request): Promise<Response> {
     tenant_id: tenantId,
     // The app's own name — what a hosted page (checkout, result) calls it. Additive.
     app_name: tenantRes.data?.name ?? null,
+    // The app's own website (migration 257): where the hosted checkout returns a buyer by itself.
+    site_url: tenantRes.data?.site_url ?? null,
     plan: tenantRes.data?.plan,
     // Every way to pay for each product, for the currency it is priced in and the buyer's country — the one
     // list the hosted checkout, the web SDK and the apps render (_shared/payment-options.ts). Additive.
