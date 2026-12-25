@@ -20,7 +20,7 @@ export interface RazorpayReturnRow {
   short_url: string
   email: string | null
   product_name: string | null
-  /** `upi` = show UPI only (migration 251); null = every method. */
+  /** The method the buyer already chose — upi · card · netbanking · wallet (migrations 251, 258); null = every method. */
   method?: string | null
   /** For an order: notes for Razorpay Checkout, so the captured payment carries what the webhook grants from. */
   notes?: Record<string, string> | null
@@ -78,6 +78,8 @@ export function isSubscriptionId(id: string): boolean {
 
 const httpUrl = (u: string, fallback: string) => (/^https?:\/\//.test(u) ? u : fallback)
 
+const METHOD_NAMES: Record<string, string> = { upi: "Pay with UPI", card: "Pay by card", netbanking: "Pay by netbanking", wallet: "Pay with a wallet" }
+
 /** What the page hands Razorpay Checkout, plus where to send the buyer after. */
 export function checkoutOptionsFor(row: RazorpayReturnRow) {
   return {
@@ -88,7 +90,12 @@ export function checkoutOptionsFor(row: RazorpayReturnRow) {
       : { subscription_id: row.subscription_id },
     oneTime: row.subscription_id.startsWith("order_"),
     description: row.product_name ?? "",
-    prefill: row.email ? { email: row.email } : {},
+    // Razorpay opens straight on `method` only when email and contact are both prefilled.
+    prefill: {
+      ...(row.email ? { email: row.email } : {}),
+      ...(row.contact ? { contact: row.contact } : {}),
+      ...(row.method && row.email && row.contact ? { method: row.method } : {}),
+    },
     // Belt and braces: the table already refuses non-http urls (192). Fall back to Razorpay's own page.
     successUrl: httpUrl(row.success_url, row.short_url),
     cancelUrl: httpUrl(row.cancel_url, row.short_url),
@@ -98,10 +105,10 @@ export function checkoutOptionsFor(row: RazorpayReturnRow) {
     upiDirect: row.method === "upi" && row.amount && row.email
       ? { id: row.subscription_id, amount: row.amount, email: row.email, contact: row.contact ?? null, notes: row.notes ?? null }
       : null,
-    display: row.method === "upi"
+    display: row.method
       ? {
-        blocks: { upi: { name: "Pay with UPI", instruments: [{ method: "upi" }] } },
-        sequence: ["block.upi"],
+        blocks: { chosen: { name: METHOD_NAMES[row.method] ?? "Pay", instruments: [{ method: row.method }] } },
+        sequence: ["block.chosen"],
         preferences: { show_default_blocks: false },
       }
       : null,

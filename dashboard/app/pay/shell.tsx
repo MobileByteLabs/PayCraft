@@ -1,7 +1,9 @@
 import type { ReactNode } from "react"
 
 /** The one frame every small payment page uses: a centred card with the product or app name above it. */
-export function PayShell({ label, children }: { label?: string | null; children: ReactNode }) {
+export function PayShell({ label, children, embedded }: { label?: string | null; children: ReactNode; embedded?: boolean }) {
+  // Inside the checkout page the pay step replaces the form in place: no frame of its own.
+  if (embedded) return <div>{children}</div>
   return (
     <main className="flex min-h-screen flex-col items-center justify-center bg-ink-50 px-4 py-10">
       <div className="w-full max-w-md">
