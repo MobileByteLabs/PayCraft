@@ -278,7 +278,9 @@ export const MCP_TOOLS: McpTool[] = [
     description:
       "Makes sure the app's Razorpay account sends PayCraft every event it acts on, in test and live: creates the " +
       "webhook when missing, and repairs one that is inactive or missing events (status repaired). Use when a " +
-      "Razorpay payment succeeded but no webhook arrived. Returns the result per mode, never a credential. " +
+      "Razorpay payment succeeded but no webhook arrived. Returns the result per mode with key_id and a " +
+      "secret_fingerprint (a short one-way hash): two apps on the same key_id must show the same fingerprint, " +
+      "or one of them cannot verify the shared webhook. Never returns a credential. " +
       "Requires providers:write.",
     inputSchema: obj({ ...TENANT }),
     destructive: true,

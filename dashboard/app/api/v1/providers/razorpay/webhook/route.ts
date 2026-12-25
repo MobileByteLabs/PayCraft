@@ -14,10 +14,16 @@ export const dynamic = "force-dynamic"
  * stored credentials and REPAIRS a webhook that is inactive or missing events. Returns the result per mode;
  * no credential is ever returned.
  */
+/** A short, one-way mark of a secret: equal marks mean equal secrets, and the secret cannot be read back from it. */
+async function fingerprint(secret: string): Promise<string> {
+  const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(secret))
+  return [...new Uint8Array(d)].slice(0, 4).map((b) => b.toString(16).padStart(2, "0")).join("")
+}
+
 export async function POST(req: Request) {
   return withApiKey(req, "providers:write", async (ctx) => {
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!
-    const out: Record<string, EnsureResult | { status: "not_configured" }> = {}
+    const out: Record<string, (EnsureResult & { secret_fingerprint: string; key_id: string }) | { status: "not_configured" }> = {}
     for (const mode of ["test", "live"] as const) {
       const { data } = await ctx.admin
         .rpc("tenant_providers_decrypt_for_webhook", { p_tenant_id: ctx.tenantId, p_provider: "razorpay", p_mode: mode })
@@ -26,12 +32,18 @@ export async function POST(req: Request) {
         out[mode] = { status: "not_configured" }
         continue
       }
-      out[mode] = await ensureRazorpayWebhook(razorpayRest(data.key_id, data.secret_key), {
-        supabaseUrl,
-        secret: data.webhook_secret,
-        tenantId: ctx.tenantId,
-        repair: true,
-      })
+      out[mode] = {
+        ...(await ensureRazorpayWebhook(razorpayRest(data.key_id, data.secret_key), {
+          supabaseUrl,
+          secret: data.webhook_secret,
+          tenantId: ctx.tenantId,
+          repair: true,
+        })),
+        // Apps sharing one Razorpay account share one webhook, so they must verify with ONE secret: the same
+        // key_id with a different fingerprint means this app's deliveries will fail their signature check.
+        key_id: data.key_id,
+        secret_fingerprint: await fingerprint(data.webhook_secret),
+      }
     }
     await auditApiAction(ctx, "provider.razorpay_webhook_ensured", `tenant_providers:tenant_id=${ctx.tenantId}`, {
       test: out.test.status,
