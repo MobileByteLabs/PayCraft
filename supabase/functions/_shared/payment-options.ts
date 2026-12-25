@@ -71,7 +71,7 @@ const CAPABILITIES: Record<string, { name: string; offer: (currency: string) => 
       methods: [M.card, M.applePay, M.googlePay],
       brands: INTL_CARDS,
       international: true,
-      note: "Apple Pay and Google Pay appear on devices that support them.",
+      note: "Apple Pay and Google Pay on supported devices.",
     }),
   },
   razorpay: {
@@ -194,7 +194,7 @@ export function paymentOptions(i: {
         methods: [M.upi],
         card_brands: [],
         international: false,
-        note: "Works with any UPI app: Google Pay, PhonePe, Paytm and more.",
+        note: "Pay with any UPI app.",
         summary: "UPI",
         recommended: false,
         checkout: "server",

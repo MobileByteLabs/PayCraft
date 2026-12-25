@@ -89,6 +89,7 @@ never initiates messages, so it declines to hold open a stream that would only e
 | `paycraft_paywall_apply_template` | **Applies a gallery template to the draft** | `paywall:write` |
 | `paycraft_paywall_save_workflow` | **Saves the draft workflow tree** | `paywall:write` |
 | `paycraft_paywall_update_copy` | **Changes named copy fields** (merged server-side; unknown keys refused; live) | `paywall:write` |
+| `paycraft_set_site_url` | Sets the app's website, where a hosted checkout returns the buyer | `paywall:write` |
 | `paycraft_paywall_add_product` | Adds a product's card to the draft tree; `publish:true` also publishes | `paywall:write` |
 | `paycraft_paywall_publish` | **Publishes the draft** — buyers see it | `paywall:write` |
 | `paycraft_onboarding_state` | Onboarding steps + evidence for the app | `onboarding:read` |

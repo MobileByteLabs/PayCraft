@@ -93,5 +93,10 @@ describe("ownSite", () => {
     expect(ownSite(new URL("http://reelexport.com/"), paywall)).toBe(false)
     expect(ownSite(new URL("https://reelexport.com/"), { terms_url: null })).toBe(false)
     expect(ownSite(null, paywall)).toBe(false)
+    // PayCraft's default legal pages do not make PayCraft's host the app's site
+    expect(ownSite(new URL("https://pay.example/x"), { terms_url: "https://pay.example/legal/terms" }, "pay.example")).toBe(false)
+  })
+  it("the registered site counts", () => {
+    expect(ownSite(new URL("https://desk.example/app"), { site_url: "https://desk.example" }, "pay.example")).toBe(true)
   })
 })

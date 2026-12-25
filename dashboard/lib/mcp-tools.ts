@@ -16,7 +16,7 @@ import { GET as couponsGET } from "@/app/api/v1/coupons/route"
 import { GET as paywallGET } from "@/app/api/v1/paywall/route"
 import { GET as webhooksGET } from "@/app/api/v1/webhooks/route"
 import { GET as auditGET } from "@/app/api/v1/audit/route"
-import { GET as tenantGET } from "@/app/api/v1/tenant/route"
+import { GET as tenantGET, PATCH as tenantPATCH } from "@/app/api/v1/tenant/route"
 import { GET as syncEventsGET } from "@/app/api/v1/sync/events/route"
 import { PATCH as paywallPATCH } from "@/app/api/v1/paywall/route"
 import { POST as paywallTemplatePOST } from "@/app/api/v1/paywall/templates/route"
@@ -270,6 +270,16 @@ export const MCP_TOOLS: McpTool[] = [
       "Useful first call to discover what this credential is permitted to do. Requires tenant:read.",
     inputSchema: obj({ ...TENANT }),
     invoke: (_a, auth, origin) => call(tenantGET, "GET", "/api/v1/tenant", auth, origin),
+  },
+  {
+    name: "paycraft_set_site_url",
+    title: "Set the app's website",
+    description:
+      "Sets the app's own website (https). After a hosted checkout the buyer is returned there by itself, and a " +
+      "return_url on that site is followed without a click; any other address stays a link the buyer presses. " +
+      "Send null to clear it. Requires paywall:write.",
+    inputSchema: obj({ ...TENANT, site_url: { type: ["string", "null"], description: "https URL of the app's site, or null." } }, ["site_url"]),
+    invoke: (a, auth, origin) => call(tenantPATCH, "PATCH", "/api/v1/tenant", auth, origin, undefined, { site_url: a.site_url }),
   },
   {
     name: "paycraft_products",

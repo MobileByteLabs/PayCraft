@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import qrcode from "qrcode-generator"
 import { upiPaymentForm, upiStatus } from "@/lib/razorpay-pay"
+import { PayShell, payButton, payInput } from "../../shell"
 
 const CREATE = "https://api.razorpay.com/v1/payments/create/ajax"
 const VALID_FOR_MS = 9 * 60_000 // Razorpay keeps a UPI request open for about ten minutes
@@ -84,12 +85,12 @@ export function UpiDirect(props: {
       const link = body.data?.intent_url
       const statusUrl = body.request?.url
       if (!res.ok || !link || !statusUrl) {
-        setPhase({ at: "problem", message: body.error?.description ?? "UPI could not start for this payment." })
+        setPhase({ at: "problem", message: body.error?.description ?? "UPI could not be started for this payment." })
         return
       }
       setPhase({ at: "scan", link, statusUrl, until: Date.now() + VALID_FOR_MS })
     } catch {
-      setPhase({ at: "problem", message: "Could not reach the payment service. Check your connection." })
+      setPhase({ at: "problem", message: "Check your connection and try again." })
     }
   }, [props.apiKey, direct])
 
@@ -115,7 +116,7 @@ export function UpiDirect(props: {
           window.location.assign(props.successUrl)
           return
         }
-        if (state === "failed") return setPhase({ at: "problem", message: "The payment did not go through. Nothing was charged." })
+        if (state === "failed") return setPhase({ at: "problem", message: "The payment was not completed. You have not been charged." })
       } catch {
         // a missed poll is not a failed payment
       }
@@ -131,28 +132,19 @@ export function UpiDirect(props: {
   const submitPhone = (e: React.FormEvent) => {
     e.preventDefault()
     const digits = contact.replace(/[\s-]/g, "")
-    if (!PHONE.test(digits)) return setPhoneError("Enter the 10-digit mobile number linked to your UPI app.")
+    if (!PHONE.test(digits)) return setPhoneError("Enter a valid 10-digit mobile number.")
     setPhoneError(null)
     void start(digits.startsWith("+") ? digits : `+91${digits.slice(-10)}`)
   }
 
-  const other = (
-    <button type="button" onClick={props.onFallback} className="text-sm text-ink-600 underline">
-      Pay another way
-    </button>
-  )
+  const link = "text-sm text-ink-600 underline underline-offset-2 hover:text-ink-900"
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center px-6 py-10">
-      <p className="text-sm text-ink-500">{props.title}</p>
-      <h1 className="mt-1 text-3xl font-semibold tabular-nums text-ink-900">{props.recurring ? "Set up UPI AutoPay" : props.price}</h1>
-      {props.recurring ? (
-        <p className="mt-2 text-sm text-ink-500">Your UPI app shows the amount and the renewal you are approving.</p>
-      ) : null}
-
+    <PayShell label={props.title}>
       {phase.at === "phone" ? (
-        <form onSubmit={submitPhone} noValidate className="mt-8">
-          <label htmlFor="upi-phone" className="block text-sm font-medium text-ink-800">Mobile number</label>
+        <form onSubmit={submitPhone} noValidate>
+          <h1 className="text-2xl font-semibold text-ink-900">Pay with UPI</h1>
+          <label htmlFor="upi-phone" className="mt-6 block text-sm font-medium text-ink-800">Mobile number</label>
           <input
             id="upi-phone"
             type="tel"
@@ -160,61 +152,76 @@ export function UpiDirect(props: {
             autoComplete="tel"
             autoFocus
             value={contact}
-            onChange={(e) => setContact(e.target.value)}
+            onChange={(e) => {
+              setContact(e.target.value)
+              setPhoneError(null)
+            }}
             placeholder="98765 43210"
-            className="mt-2 block w-full rounded-lg border border-ink-300 px-4 py-3 text-base text-ink-900 placeholder:text-ink-400 focus:border-ink-900 focus:outline-none focus:ring-2 focus:ring-ink-900/15"
+            className={payInput}
           />
-          <p className="mt-2 text-sm text-ink-500">The number linked to your UPI app. Razorpay needs it to start the payment.</p>
+          <p className="mt-2 text-sm text-ink-500">Use the number linked to your UPI app.</p>
           {phoneError ? <p role="alert" className="mt-3 text-sm text-danger-700">{phoneError}</p> : null}
-          <button type="submit" className="mt-6 block w-full rounded-lg bg-ink-900 px-5 py-3.5 text-base font-semibold text-white">Show UPI QR</button>
+          <button type="submit" className={`mt-6 ${payButton}`}>Continue</button>
         </form>
       ) : null}
 
-      {phase.at === "starting" ? <p className="mt-8 text-ink-600">Getting your UPI QR…</p> : null}
+      {phase.at === "starting" ? (
+        <>
+          <h1 className="text-2xl font-semibold text-ink-900">Pay with UPI</h1>
+          <p className="mt-3 text-ink-600">Preparing your QR code…</p>
+        </>
+      ) : null}
 
       {phase.at === "scan" ? (
-        <div className="mt-8">
+        <>
+          <h1 className="text-2xl font-semibold tabular-nums text-ink-900">{props.recurring ? "Set up UPI AutoPay" : `Pay ${props.price}`}</h1>
           <div className="hidden sm:block">
+            <p className="mt-2 text-ink-600">Scan this code with any UPI app.</p>
             <div
               role="img"
               aria-label="UPI QR code for this payment"
-              className="mx-auto w-64 rounded-xl border border-ink-200 bg-white p-2"
+              className="mx-auto mt-6 w-60 rounded-xl border border-ink-200 bg-white p-2"
               dangerouslySetInnerHTML={{ __html: qrSvg(phase.link) }}
             />
-            <p className="mt-4 text-center text-ink-700">Scan with any UPI app and approve the payment.</p>
           </div>
-          <a
-            href={phase.link}
-            className="block w-full rounded-lg bg-ink-900 px-5 py-3.5 text-center text-base font-semibold text-white sm:mt-6 sm:border sm:border-ink-300 sm:bg-white sm:text-ink-900"
-          >
-            Open my UPI app
-          </a>
-          <p className="mt-3 text-center text-sm text-ink-500 sm:hidden">Approve the payment in your UPI app, then come back here.</p>
-          <p role="status" className="mt-6 text-center text-sm text-ink-500">Waiting for your payment. This page moves on by itself.</p>
-        </div>
+          <p className="mt-2 text-ink-600 sm:hidden">Approve the payment in your UPI app, then return to this page.</p>
+          <a href={phase.link} className={`mt-6 sm:hidden ${payButton}`}>Open UPI app</a>
+          <p role="status" className="mt-6 flex items-center justify-center gap-2 text-sm text-ink-500">
+            <span className="h-2 w-2 animate-pulse rounded-full bg-ink-400" aria-hidden="true" />
+            Waiting for payment
+          </p>
+        </>
       ) : null}
 
       {phase.at === "expired" ? (
-        <div className="mt-8">
-          <p className="text-ink-700">This QR has expired. Nothing was charged.</p>
-          <button type="button" onClick={() => void start(contact || direct.contact || "")} className="mt-4 block w-full rounded-lg bg-ink-900 px-5 py-3.5 text-base font-semibold text-white">Get a new QR</button>
-        </div>
+        <>
+          <h1 className="text-2xl font-semibold text-ink-900">QR code expired</h1>
+          <p className="mt-2 text-ink-600">You have not been charged.</p>
+          <button type="button" onClick={() => void start(contact || direct.contact || "")} className={`mt-6 ${payButton}`}>Get a new code</button>
+        </>
       ) : null}
 
-      {phase.at === "paid" ? <p className="mt-8 text-ink-700">Payment received. Taking you back…</p> : null}
+      {phase.at === "paid" ? (
+        <>
+          <h1 className="text-2xl font-semibold text-ink-900">Payment successful</h1>
+          <p className="mt-2 text-ink-600">Redirecting…</p>
+        </>
+      ) : null}
 
       {phase.at === "problem" ? (
-        <div className="mt-8">
-          <p role="alert" className="rounded-lg border border-danger-500/40 bg-danger-50 px-4 py-3 text-sm text-danger-700">{phase.message}</p>
-          <button type="button" onClick={props.onFallback} className="mt-4 block w-full rounded-lg bg-ink-900 px-5 py-3.5 text-base font-semibold text-white">Pay another way</button>
-        </div>
+        <>
+          <h1 className="text-2xl font-semibold text-ink-900">UPI is unavailable</h1>
+          <p role="alert" className="mt-2 text-ink-600">{phase.message}</p>
+          <button type="button" onClick={props.onFallback} className={`mt-6 ${payButton}`}>Use another method</button>
+        </>
       ) : null}
 
-      <div className="mt-8 flex items-center justify-between">
-        {phase.at === "problem" || phase.at === "paid" ? <span /> : other}
-        <a href={props.cancelUrl} className="text-sm text-ink-600 underline">Cancel</a>
-      </div>
-      <p className="mt-8 text-xs text-ink-400">Payments are processed by Razorpay. Your UPI PIN is entered only in your own UPI app.</p>
-    </main>
+      {phase.at === "paid" ? null : (
+        <div className="mt-8 flex items-center justify-between border-t border-ink-100 pt-4">
+          {phase.at === "problem" ? <span /> : <button type="button" onClick={props.onFallback} className={link}>Use another method</button>}
+          <a href={props.cancelUrl} className={link}>Cancel</a>
+        </div>
+      )}
+    </PayShell>
   )
 }
