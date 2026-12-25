@@ -30,7 +30,7 @@ test("only Razorpay-shaped subscription ids are looked up", () => {
 test("Checkout opens the stored subscription with the public key and the buyer's email", () => {
   const o = checkoutOptionsFor(row)
   expect(o.key).toBe("rzp_live_PUBLIC")
-  expect(o.subscription_id).toBe("sub_Tzir8NeD3YqfMZ")
+  expect(o.target).toEqual({ subscription_id: "sub_Tzir8NeD3YqfMZ" })
   expect(o.description).toBe("ReelExport Pro — monthly")
   expect(o.prefill).toEqual({ email: "buyer@example.com" })
 })
@@ -49,4 +49,11 @@ test("a stored url that is not http(s) is never used as a redirect", () => {
 
 test("no email → no prefill (never an empty string Razorpay would show)", () => {
   expect(checkoutOptionsFor({ ...row, email: null }).prefill).toEqual({})
+})
+
+test("an order (one-time product) opens Checkout over the order with its notes, restricted to UPI when chosen", () => {
+  const o = checkoutOptionsFor({ ...row, subscription_id: "order_ABC12345", method: "upi", notes: { paycraft_plan: "day-pass" } })
+  expect(o.target).toEqual({ order_id: "order_ABC12345", notes: { paycraft_plan: "day-pass" } })
+  expect(o.oneTime).toBe(true)
+  expect(o.display?.sequence).toEqual(["block.upi"])
 })

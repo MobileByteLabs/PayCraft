@@ -18,6 +18,29 @@ const ICON: Record<string, typeof CreditCard> = {
   crypto: Bitcoin,
 }
 
+// Brand marks in /public/pay-icons (simple-icons, CC0; UPI and RuPay from Wikimedia Commons). An id with no
+// mark falls back to the lucide glyph (methods) or plain text (card networks) — never a broken image.
+const MARKS = new Set(["stripe", "razorpay", "upi", "paypal", "paddle", "lemonsqueezy", "applepay", "googlepay", "bitcoin", "visa", "mastercard", "americanexpress", "rupay", "phonepe", "paytm"])
+const METHOD_MARK: Record<string, string> = { apple_pay: "applepay", google_pay: "googlepay", paypal: "paypal", crypto: "bitcoin", upi: "upi" }
+const brandMark = (name: string) => name.toLowerCase().replace(/[^a-z]/g, "")
+
+/** A brand mark at a fixed height (wordmarks like UPI and RuPay keep their own width). */
+function Mark({ id, label, className }: { id: string; label: string; className: string }) {
+  // eslint-disable-next-line @next/next/no-img-element -- tiny static SVGs; next/image adds nothing here
+  return <img src={`/pay-icons/${id}.svg`} alt={label} className={className} loading="lazy" />
+}
+
+/** The option's own logo in a fixed tile, so every row starts on the same edge. */
+function OptionLogo({ option }: { option: PaymentOption }) {
+  return (
+    <span className="flex h-10 w-14 shrink-0 items-center justify-center rounded-lg border border-ink-200 bg-white">
+      {MARKS.has(option.id)
+        ? <Mark id={option.id} label="" className={option.id === "upi" ? "h-4 w-auto" : "h-5 w-5"} />
+        : <span className="text-sm font-semibold text-ink-700">{option.name.slice(0, 2)}</span>}
+    </span>
+  )
+}
+
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 /** What the buyer is told when the server refuses — the server's own code, in their words. */
@@ -151,8 +174,9 @@ export function CheckoutForm(props: {
                   value={o.id}
                   checked={on}
                   onChange={() => setPicked(o.id)}
-                  className="mt-1 h-4 w-4 shrink-0 accent-ink-900"
+                  className="mt-3 h-4 w-4 shrink-0 accent-ink-900"
                 />
+                <OptionLogo option={o} />
                 <span className="min-w-0 flex-1">
                   <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
                     <span className="font-medium text-ink-900">{o.name}</span>
@@ -163,17 +187,37 @@ export function CheckoutForm(props: {
                   <span className={o.methods.length > 1 ? "mt-2 flex flex-wrap gap-2" : "hidden"}>
                     {o.methods.map((m) => {
                       const Icon = ICON[m.id] ?? CreditCard
+                      const mark = METHOD_MARK[m.id]
                       return (
                         <span key={m.id} className="inline-flex items-center gap-1.5 rounded-md border border-ink-200 bg-white px-2 py-1 text-xs text-ink-700">
-                          <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+                          {mark ? <Mark id={mark} label="" className="h-3.5 w-auto" /> : <Icon className="h-3.5 w-3.5" aria-hidden="true" />}
                           {m.label}
                         </span>
                       )
                     })}
                   </span>
+                  {o.card_brands.length ? (
+                    <span className="mt-3 flex flex-wrap items-center gap-2">
+                      {o.card_brands.map((brand) =>
+                        MARKS.has(brandMark(brand)) ? (
+                          <span key={brand} className="flex h-6 w-10 items-center justify-center rounded border border-ink-200 bg-white px-1">
+                            <Mark id={brandMark(brand)} label={brand} className="max-h-3.5 w-auto max-w-full" />
+                          </span>
+                        ) : (
+                          <span key={brand} className="rounded border border-ink-200 bg-white px-1.5 py-0.5 text-xs text-ink-600">{brand}</span>
+                        )
+                      )}
+                      {o.international ? <span className="text-sm text-ink-500">Cards from any country work.</span> : null}
+                    </span>
+                  ) : null}
+                  {o.id === "upi" ? (
+                    <span className="mt-3 flex items-center gap-3">
+                      <Mark id="googlepay" label="Google Pay" className="h-6 w-auto" />
+                      <Mark id="phonepe" label="PhonePe" className="h-5 w-5" />
+                      <Mark id="paytm" label="Paytm" className="h-6 w-auto" />
+                    </span>
+                  ) : null}
                   <span className="mt-2 block text-sm text-ink-500">
-                    {o.card_brands.length ? `${o.card_brands.join(", ")}.` : null}
-                    {o.international && o.card_brands.length ? " Cards from any country work." : null}
                     {o.note ? <span className="block">{o.note}</span> : null}
                     {o.id !== o.via ? <span className="block">Processed by {o.via === "razorpay" ? "Razorpay" : o.via}.</span> : null}
                   </span>

@@ -24,7 +24,13 @@
   The options come from one capability registry (`_shared/payment-options.ts`) that `/config` now applies per
   product (`products[].payment_options`, plus `app_name`) — adding a provider is one registry entry. `upi` is a
   first-class option processed by Razorpay: `checkout-initiate` accepts `provider: "upi"` for an INR subscription
-  and PayCraft's pay page opens Razorpay Checkout showing UPI only (migration 251). Server + dashboard only.
+  and PayCraft's pay page opens Razorpay Checkout showing UPI only (migration 251).
+  One-time products (a lifetime unlock, a timed pass, a coin pack) can now be bought through Razorpay and UPI
+  too: `checkout-initiate` creates a Razorpay order paid on the same pay page (migration 252), and
+  `razorpay-webhook` grants premium for a one-time access product on `payment.captured` — before this a
+  lifetime plan or day pass bought through a Razorpay link charged the buyer and unlocked nothing.
+  The page shows each provider's logo and card-network marks; every product page in the dashboard has a
+  copyable checkout link; the web SDK gains `hostedCheckoutUrl(sku, returnUrl)`.
 
 - **Web abandon recovery.** A signed-in web buyer who leaves checkout without paying now gets one AI-personalised
   win-back email (with a dedicated-coupon discount that deep-links straight back into checkout), and the owner gets an
