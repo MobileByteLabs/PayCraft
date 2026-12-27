@@ -5,7 +5,7 @@ import { recordAttempt } from "../_shared/checkout-attempts.ts";
 import { attemptFromSession, invoiceSubscriptionId, skuForStripePrice, stripeEventTenant, subscriptionPeriod, type StripePricedProduct } from "../_shared/stripe-shape.ts";
 import Stripe from "https://esm.sh/stripe@14.0.0?target=deno";
 import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.106.1?target=deno";
-import { handleConsumablePurchase } from "../_shared/consumable-handler.ts";
+import { handleConsumablePurchase, handleConsumableRefund } from "../_shared/consumable-handler.ts";
 import { handleSubscriptionEvent } from "../_shared/subscription-handler.ts";
 import { onPaymentFailed, onPaymentRecovered, onSubscriptionEnded, supabaseIssueStore } from "../_shared/billing-issues.ts";
 import { deliverAlert } from "../_shared/alert-channels.ts";
@@ -352,6 +352,7 @@ serve(withWebhookRateLimit({ bucket: "webhook:stripe" }, async (req) => {
             stableTxnId: (session.payment_intent as string) || `cs-${session.id}`,
             provider: "stripe",
             eventType: event.type,
+            mode: stripeMode,
           });
           if (consumable.granted) {
             console.log(
@@ -560,6 +561,13 @@ serve(withWebhookRateLimit({ bucket: "webhook:stripe" }, async (req) => {
             charge.invoice as string,
           );
           subscriptionId = invoiceSubscriptionId(invoice);
+        }
+
+        // A fully refunded PACK gives its units back (a negative ledger row; no-op for anything else).
+        // Thrown on failure so Stripe redelivers: the buyer has their money and must not keep the units.
+        if (isFullRefund && tenantId && typeof charge.payment_intent === "string") {
+          const reversed = await handleConsumableRefund({ tenantId, provider: "stripe", stableTxnId: charge.payment_intent });
+          if (reversed > 0) console.log(`[stripe-webhook] reversed the pack credited by ${charge.payment_intent}`);
         }
 
         if (supabase && tenantId) {

@@ -277,6 +277,7 @@ serve(withWebhookRateLimit({ bucket: "webhook:cashfree" }, async (req) => {
             stableTxnId: order?.order_id ?? null,
             provider: "cashfree",
             eventType,
+            mode,
           });
           if (!grant.granted) {
             console.error(`[cashfree-webhook] consumable grant refused: ${grant.reason}`);

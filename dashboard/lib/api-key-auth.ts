@@ -101,6 +101,10 @@ export type ApiScope =
   // refuse unverified devices, so it is separate from every read scope.
   | "security:read"
   | "security:write"
+  // Added by migration 259 — the app's server reads and claims a buyer's consumable balance by email
+  // (/v1/balances, /v1/balances/claim). Write is separate: a claim moves the buyer's units out for good.
+  | "balances:read"
+  | "balances:write"
 
 export interface ApiKeyContext {
   /**

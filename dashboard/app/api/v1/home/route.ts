@@ -39,6 +39,8 @@ const ENDPOINTS: [string, string, string, string][] = [
   ["GET", "/v1/audit", "audit:read", "Who changed what, including this API"],
   ["GET", "/v1/security", "security:read", "Identity enforcement, would-refuse counts, installs by SDK"],
   ["PUT", "/v1/security", "security:write", "Set off / warn / enforce (confirm_would_refuse when enforcing)"],
+  ["GET", "/v1/balances", "balances:read", "A buyer's consumable balances by email and mode (server-to-server)"],
+  ["POST", "/v1/balances/claim", "balances:write", "Move a buyer's units into your own ledger, once per key"],
 ]
 
 const rows = ENDPOINTS.map(

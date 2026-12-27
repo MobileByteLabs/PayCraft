@@ -4,7 +4,7 @@ import { tenantIdFromPath } from "../_shared/webhook-path.ts";
 import { razorpayNotesProductId, razorpayNotesTenantId } from "../_shared/razorpay-tenant.ts";
 import { razorpaySubscriptionState } from "../_shared/razorpay-subscription-state.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.106.1?target=deno";
-import { handleConsumablePurchase } from "../_shared/consumable-handler.ts";
+import { handleConsumablePurchase, handleConsumableRefund } from "../_shared/consumable-handler.ts";
 import { handleSubscriptionEvent } from "../_shared/subscription-handler.ts";
 import { deliverAlert } from "../_shared/alert-channels.ts";
 import { refundAlertDraft } from "../_shared/refund.ts";
@@ -269,6 +269,22 @@ serve(withWebhookRateLimit({ bucket: "webhook:razorpay" }, async (req) => {
   // completion signal; `refund.created` carries a misleading status, so don't act on it.
   if (eventType === "refund.processed") {
     const refund = (parsed.payload as { refund?: { entity?: { id?: string; amount?: number; currency?: string; payment_id?: string } } })?.refund?.entity;
+    // A fully refunded PACK gives its units back (a negative ledger row; no-op for anything else).
+    const refundedPayment = (parsed.payload as { payment?: { entity?: { id?: string; amount?: number; amount_refunded?: number } } })?.payment?.entity;
+    const paymentRef = refund?.payment_id ?? refundedPayment?.id ?? null;
+    const fullRefund = refundedPayment?.amount != null
+      ? Number(refundedPayment.amount_refunded ?? 0) >= Number(refundedPayment.amount)
+      : false;
+    if (fullRefund && tenantId && paymentRef) {
+      try {
+        const reversed = await handleConsumableRefund({ tenantId, provider: "razorpay", stableTxnId: paymentRef });
+        if (reversed > 0) console.log(`[razorpay-webhook] reversed the pack credited by ${paymentRef}`);
+      } catch (e) {
+        // 500 so Razorpay redelivers: the buyer has their money back and must not keep the units.
+        console.error(`[razorpay-webhook] ${(e as Error).message}`);
+        return new Response(`Error: ${(e as Error).message}`, { status: 500 });
+      }
+    }
     await attemptBestEffort("razorpay refund alert", () =>
       deliverAlert(supabaseAdmin, refundAlertDraft({
         provider: "razorpay",
@@ -305,6 +321,7 @@ serve(withWebhookRateLimit({ bucket: "webhook:razorpay" }, async (req) => {
         stableTxnId: payment.id ?? null,
         provider: "razorpay",
         eventType,
+        mode,
       });
       if (grant.granted) {
         console.log(
