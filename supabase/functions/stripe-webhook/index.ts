@@ -6,6 +6,7 @@ import { attemptFromSession, invoiceSubscriptionId, skuForStripePrice, stripeEve
 import Stripe from "https://esm.sh/stripe@14.0.0?target=deno";
 import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.106.1?target=deno";
 import { handleConsumablePurchase, handleConsumableRefund } from "../_shared/consumable-handler.ts";
+import { recordPaidCoupon } from "../_shared/coupon-code.ts";
 import { handleSubscriptionEvent } from "../_shared/subscription-handler.ts";
 import { onPaymentFailed, onPaymentRecovered, onSubscriptionEnded, supabaseIssueStore } from "../_shared/billing-issues.ts";
 import { deliverAlert } from "../_shared/alert-channels.ts";
@@ -257,6 +258,18 @@ serve(withWebhookRateLimit({ bucket: "webhook:stripe" }, async (req) => {
             session.customer as string,
           );
           email = (customer as any).email;
+        }
+
+        // A buyer-entered code (checkout-initiate `coupon_code`): counted once per session, on settlement.
+        if (supabase && sessionSettled(session)) {
+          await recordPaidCoupon(supabase, {
+            tenantId,
+            couponId: session.metadata?.paycraft_coupon_id,
+            email: email ?? null,
+            sku: session.metadata?.plan_id ?? null,
+            mode: stripeMode,
+            ref: `stripe:${session.id}`,
+          });
         }
 
         if (session.mode === "subscription" && email) {

@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+### Coupon codes at checkout (migration 260)
+- `checkout-initiate` takes `coupon_code` (Stripe and Razorpay, one-time and plans), checked on the server. An unusable
+  code is refused with 422 `coupon_invalid` / `coupon_expired` / `coupon_exhausted` / `coupon_not_for_product` /
+  `coupon_not_supported` / `coupon_amount_too_low` / `coupon_with_offer`, or 409 `coupon_already_used` /
+  `coupon_already_subscribed` — never a silent full-price checkout.
+- A 100% code is granted by PayCraft with no payment, once per buyer per code: units to the balance ledger
+  (reason `purchase`, provider `coupon`, mode-aware), access as an entitlement; a plan is comped for one period
+  (`once`), its months (`repeating`) or for good (`forever`) and does not renew. Answer: `{ granted: true, url: return_url }`.
+- Redemptions are recorded once per purchase in `coupon_redemptions`; `times_redeemed` counts live ones only.
+- `POST /v1/coupons` and MCP `paycraft_create_coupon` (scope `products:write`).
+
 - **Security: crediting a balance is service-role only** — `entitlement_balance_grant` and `entitlement_balance_ad_reward` had been revoked from `anon`/`authenticated` but not from PUBLIC, so anyone holding an app's publishable key could credit any balance. Both, and `entitlement_balance_of_tenant`, are now callable by the service role only (migration 259).
 - **Consumable balances: test and live kept apart** — ledger rows carry `mode`. A test-mode pack purchase (Stripe, Razorpay, Cashfree) credits a test row that a live reader never sees; before, a test buy minted the same balance as a real one. A test caller (a debug build) still sees live rows, since store purchases are recorded live, but what it spends is a test row.
 - **A server path for balances** — `GET /v1/balances?email=&mode=` (scope `balances:read`) and `POST /v1/balances/claim {email, sku, idempotency_key, quantity?, mode?}` (scope `balances:write`): an app's server reads a buyer's balance by email and moves units into its own ledger exactly once per key (a repeat answers `claimed: 0, duplicate: true`).

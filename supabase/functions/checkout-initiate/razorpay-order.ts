@@ -47,6 +47,7 @@ export function orderNotes(i: {
   sku: string
   mode: "live" | "test"
   attemptId: string | null
+  couponId?: string | null
 }): Record<string, string> {
   return {
     paycraft_email: i.email,
@@ -55,6 +56,7 @@ export function orderNotes(i: {
     paycraft_tenant_id: i.tenantId,
     paycraft_product_id: i.productId,
     ...(i.attemptId ? { attempt_id: i.attemptId } : {}),
+    ...(i.couponId ? { paycraft_coupon_id: i.couponId } : {}),
   }
 }
 

@@ -5,6 +5,7 @@ import { razorpayNotesProductId, razorpayNotesTenantId } from "../_shared/razorp
 import { razorpaySubscriptionState } from "../_shared/razorpay-subscription-state.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.106.1?target=deno";
 import { handleConsumablePurchase, handleConsumableRefund } from "../_shared/consumable-handler.ts";
+import { recordPaidCoupon } from "../_shared/coupon-code.ts";
 import { handleSubscriptionEvent } from "../_shared/subscription-handler.ts";
 import { deliverAlert } from "../_shared/alert-channels.ts";
 import { refundAlertDraft } from "../_shared/refund.ts";
@@ -313,6 +314,15 @@ serve(withWebhookRateLimit({ bucket: "webhook:razorpay" }, async (req) => {
       | undefined;
     const notes = payment?.notes ?? {};
     if (eventType === "payment.captured" && payment) {
+      // A buyer-entered code (checkout-initiate `coupon_code`): counted once per captured payment.
+      await recordPaidCoupon(supabaseAdmin, {
+        tenantId,
+        couponId: notes.paycraft_coupon_id,
+        email: payment.email || notes.paycraft_email || null,
+        sku: notes.paycraft_plan || null,
+        mode,
+        ref: `razorpay:${payment.id}`,
+      });
       const grant = await handleConsumablePurchase({
         tenantId,
         email: payment.email || notes.paycraft_email || null,
@@ -435,6 +445,17 @@ serve(withWebhookRateLimit({ bucket: "webhook:razorpay" }, async (req) => {
           paid_at: eventAt,
           provider_subscription_id: sub.id,
         }));
+    }
+    if (state.status === "active" || state.status === "trialing") {
+      // Once per subscription, however many charges follow.
+      await recordPaidCoupon(supabaseAdmin, {
+        tenantId,
+        couponId: sub.notes?.paycraft_coupon_id,
+        email: state.email,
+        sku: state.plan,
+        mode,
+        ref: `razorpay:${sub.id}`,
+      });
     }
     await handleSubscriptionEvent({
       email: state.email,

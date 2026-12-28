@@ -13,7 +13,7 @@ import { GET as providerAccountsGET } from "@/app/api/v1/provider-accounts/route
 import { GET as appsGET, POST as appsPOST } from "@/app/api/v1/apps/route"
 import { GET as subscribersGET } from "@/app/api/v1/subscribers/route"
 import { GET as entitlementsGET } from "@/app/api/v1/entitlements/route"
-import { GET as couponsGET } from "@/app/api/v1/coupons/route"
+import { GET as couponsGET, POST as couponsPOST } from "@/app/api/v1/coupons/route"
 import { GET as paywallGET } from "@/app/api/v1/paywall/route"
 import { GET as webhooksGET } from "@/app/api/v1/webhooks/route"
 import { GET as auditGET } from "@/app/api/v1/audit/route"
@@ -697,6 +697,30 @@ export const MCP_TOOLS: McpTool[] = [
     description: "Discount codes with their per-provider counterparts. Requires coupons:read.",
     inputSchema: obj({ ...TENANT, code: { type: "string" }, ...PAGING }),
     invoke: (a, auth, origin) => call(couponsGET, "GET", "/api/v1/coupons", auth, origin, a),
+  },
+  {
+    name: "paycraft_create_coupon",
+    title: "Create or update a coupon code",
+    description:
+      "Creates a discount code buyers enter at checkout (checkout-initiate `coupon_code`), or updates the one with the " +
+      "same code. percent_off 1–100; a 100% code is granted by PayCraft with no payment, once per buyer. skus limits it " +
+      "to those products (omit for all). Requires products:write.",
+    inputSchema: obj({
+      ...TENANT,
+      code: { type: "string", description: "3–40 letters, digits, - or _. Stored upper-case." },
+      percent_off: { type: "integer", minimum: 1, maximum: 100 },
+      skus: { type: "array", items: { type: "string" }, description: "Product SKUs the code applies to. Empty = all." },
+      max_redemptions: { type: ["integer", "null"], description: "Total live redemptions allowed. null = unlimited." },
+      redeem_by: { type: ["string", "null"], description: "ISO time after which the code stops working." },
+      duration: { type: "string", enum: ["once", "repeating", "forever"], description: "For plans: how long the discount lasts. Default once." },
+      duration_in_months: { type: ["integer", "null"] },
+      name: { type: ["string", "null"] },
+      active: { type: "boolean" },
+    }, ["code", "percent_off"]),
+    invoke: (a, auth, origin) => {
+      const { tenant_id: _t, ...body } = a as Record<string, unknown>
+      return call(couponsPOST, "POST", "/api/v1/coupons", auth, origin, undefined, body)
+    },
   },
   {
     name: "paycraft_paywall",

@@ -85,6 +85,7 @@ never initiates messages, so it declines to hold open a stream that would only e
 | `paycraft_subscribers` | Subscription records | `subscribers:read` |
 | `paycraft_entitlements` | Canonical entitlement state | `subscribers:read` |
 | `paycraft_coupons` | Discount codes | `coupons:read` |
+| `paycraft_create_coupon` | Create or update a coupon code (percent_off, skus, max_redemptions, redeem_by) | `products:write` |
 | `paycraft_paywall` | Paywall configuration | `paywall:read` |
 | `paycraft_paywall_apply_template` | **Applies a gallery template to the draft** | `paywall:write` |
 | `paycraft_paywall_save_workflow` | **Saves the draft workflow tree** | `paywall:write` |

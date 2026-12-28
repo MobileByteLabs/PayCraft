@@ -485,6 +485,34 @@ export const OPENAPI_SPEC = {
       },
     },
     "/coupons": {
+      post: {
+        tags: ["Catalogue"],
+        operationId: "saveCoupon",
+        summary: "Create or update a discount code",
+        description:
+          "Creates a code buyers enter at checkout (`checkout-initiate` body `coupon_code`), or updates the one with the same `code`. " +
+          "`skus` limits it to those products. A 100% code is granted by PayCraft with no payment, once per buyer.",
+        security: [{ bearerAuth: ["products:write"] }],
+        requestBody: {
+          required: true,
+          content: { "application/json": { schema: {
+            type: "object", required: ["code", "percent_off"],
+            properties: {
+              code: { type: "string" }, percent_off: { type: "integer", minimum: 1, maximum: 100 },
+              skus: { type: "array", items: { type: "string" } },
+              max_redemptions: { type: "integer", nullable: true }, redeem_by: { type: "string", format: "date-time", nullable: true },
+              duration: { type: "string", enum: ["once", "repeating", "forever"] }, duration_in_months: { type: "integer", nullable: true },
+              name: { type: "string", nullable: true }, active: { type: "boolean" },
+            },
+          } } },
+        },
+        responses: {
+          "200": { description: "The saved code." },
+          "400": { description: "A field is invalid (`code_invalid`, `percent_off_invalid`, `sku_unknown`, …)." },
+          "401": { $ref: "#/components/responses/Unauthorized" },
+          "403": { $ref: "#/components/responses/Forbidden" },
+        },
+      },
       get: {
         tags: ["Catalogue"],
         operationId: "listCoupons",
