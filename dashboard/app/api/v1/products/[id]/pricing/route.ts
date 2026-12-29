@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server"
+import { syncProductById } from "@/lib/stripe-route-helper"
+import { newRunId } from "@/lib/request-log"
 import { badProductId, withApiKey } from "@/lib/api-v1-helpers"
 import { auditApiAction } from "@/lib/api-key-auth"
 import { queryFailed } from "@/lib/api-security"
@@ -168,15 +170,15 @@ export async function PUT(req: Request, props: { params: Promise<{ id: string }>
       return queryFailed("v1/products/[id]/pricing:readback", readBackError) as NextResponse
     }
 
-    // `synced: false` is stated, not implied: the rows are saved but no store knows yet, and the
-    // next call is the one that makes a buyer able to pay.
+    // New prices go to every connected provider now; the answer carries each provider's verdict.
+    const sync = await syncProductById(ctx.admin as never, ctx.tenantId, productId, { runId: newRunId() })
     return NextResponse.json({
       product_id: productId,
       sku: owned.sku,
       rows_written: written,
       pricing: pricing ?? [],
-      synced: false,
-      next: `POST /v1/products/${productId}/sync`,
+      synced: sync?.status === "synced",
+      sync,
     })
   })
 }

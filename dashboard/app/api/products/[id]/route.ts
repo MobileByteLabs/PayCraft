@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from "next/server"
+import { after, NextRequest, NextResponse } from "next/server"
 import { createClient } from "@/lib/supabase-server"
 import { requireTenant } from "@/lib/tenant"
 import { runProductSync } from "@/lib/stripe-route-helper"
@@ -90,8 +90,9 @@ export async function PATCH(req: NextRequest, props: { params: Promise<{ id: str
   // Auto-sync the change to EVERY connected provider — including Google Play and
   // the App Store (e.g. toggling a trial must push the store free-trial offer, not
   // just the Stripe/Razorpay trial). Fire-and-forget: the durable sync_state + the
-  // dashboard's realtime island reflect the outcome without blocking the response.
-  void runProductSync(supabase, {
+  // dashboard's realtime island reflect the outcome without blocking the response. `after` keeps the
+  // Worker alive until it finishes — a bare `void` promise is dropped once the response is sent.
+  after(() => runProductSync(supabase, {
     tenantId: tenant.id,
     productId: params.id,
     body,
@@ -102,7 +103,7 @@ export async function PATCH(req: NextRequest, props: { params: Promise<{ id: str
     existingPricesTest: existing.stripe_price_id_by_currency_test ?? undefined,
     existingRazorpayPlanIds: existing.razorpay_plan_id_by_currency ?? undefined,
     existingRazorpayPlanIdsTest: existing.razorpay_plan_id_by_currency_test ?? undefined,
-  })
+  }))
 
   return NextResponse.json({ id })
 }

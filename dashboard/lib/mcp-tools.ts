@@ -366,8 +366,8 @@ export const MCP_TOOLS: McpTool[] = [
       "app could only be given a catalogue by calling the database directly, which is how the " +
       "product set ends up outside the API's scopes and audit log. Refuses a SKU that already " +
       "exists (409) unless upsert:true, because the underlying write is an upsert on (tenant, sku) " +
-      "and a live SKU may already be synced to three storefronts. Writes PayCraft only — nothing " +
-      "reaches a store until paycraft_sync_product. Requires products:write.",
+      "and a live SKU may already be synced to three storefronts. The product is pushed to every connected " +
+      "provider in the same call — read `sync` for each provider's verdict. Requires products:write.",
     inputSchema: obj(
       {
         ...TENANT,
@@ -417,9 +417,8 @@ export const MCP_TOOLS: McpTool[] = [
       "underlying upsert overwrites twenty columns, so this reads the current row and merges " +
       "server-side; store ids are preserved rather than nulled. sku is immutable (it is the " +
       "conflict key — changing it would create a SECOND product and leave this one sellable). " +
-      "Send trial_per_platform:null to clear a per-platform trial override. Catalogue only: the " +
-      "storefronts keep serving the old values until paycraft_sync_product runs, and the response " +
-      "says so. Requires products:write.",
+      "Send trial_per_platform:null to clear a per-platform trial override. The change is pushed to every " +
+      "connected provider in the same call — read `sync` for each provider's verdict. Requires products:write.",
     inputSchema: obj(
       {
         ...TENANT,
@@ -544,8 +543,8 @@ export const MCP_TOOLS: McpTool[] = [
     title: "Set a product's per-locale prices",
     description:
       "Writes this product's per-country prices. UPSERT per locale: an omitted locale keeps its " +
-      "current price, so this can never silently un-price a live region. Does NOT reach any store " +
-      "— call paycraft_sync_product afterwards to push them, and read its per-provider verdicts. " +
+      "current price, so this can never silently un-price a live region. The new prices are pushed " +
+      "to every connected provider in the same call — read `sync` for each provider's verdict. " +
       "A product with no rows here syncs with its base currency ALONE, which is how a subscription " +
       "reaches Google Play priced in one region and is unbuyable everywhere else. Requires " +
       "products:write.",

@@ -1,6 +1,8 @@
 import { auditApiAction } from "@/lib/api-key-auth"
 import { buildProductRow, PRODUCT_LOOKUP_COLUMNS, toRpcRow } from "@/lib/product-write"
 import { NextResponse } from "next/server"
+import { syncProductById } from "@/lib/stripe-route-helper"
+import { newRunId } from "@/lib/request-log"
 import { badProductId, withApiKey } from "@/lib/api-v1-helpers"
 import { queryFailed } from "@/lib/api-security"
 export const dynamic = "force-dynamic"
@@ -116,20 +118,9 @@ export async function PATCH(req: Request, props: { params: Promise<{ id: string 
     const changed = Object.keys(patch)
     await auditApiAction(ctx, "product.update", "tenant_products", { id: productId, fields: changed })
 
-    // A catalogue change is not a storefront change. Anything a provider mirrors — price, trial
-    // length, title, active — only reaches buyers on the next sync, so the caller is told rather
-    // than left to assume the store already agrees.
-    const providerVisible = changed.some((k) =>
-      ["display_name", "trial_enabled", "trial_duration_days", "trial_per_platform", "base_price_cents", "base_currency", "active"].includes(k),
-    )
-    return NextResponse.json({
-      id: productId,
-      sku: row.sku,
-      updated: changed,
-      synced: false,
-      ...(providerVisible
-        ? { next: `POST /v1/products/${productId}/sync — the storefronts still serve the previous values until then.` }
-        : {}),
-    })
+    // A catalogue change IS a storefront change: push it to every connected provider now and answer
+    // with each provider's verdict, so the stores never keep serving the previous values.
+    const sync = await syncProductById(ctx.admin as never, ctx.tenantId, productId, { runId: newRunId() })
+    return NextResponse.json({ id: productId, sku: row.sku, updated: changed, synced: sync?.status === "synced", sync })
   })
 }

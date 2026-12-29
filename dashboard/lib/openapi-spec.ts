@@ -300,7 +300,7 @@ export const OPENAPI_SPEC = {
           },
         },
         responses: {
-          "200": { description: "The pricing rows as they now stand, read back from the table. `synced: false` always — nothing reached a store.", content: { "application/json": { schema: { type: "object" } } } },
+          "200": { description: "The pricing rows as they now stand, read back from the table. Pushed to every connected provider in the same call; `sync` carries each provider's verdict.", content: { "application/json": { schema: { type: "object" } } } },
           "400": { description: "A malformed row. The price is refused rather than coerced, because a coerced price is a charge nobody authorised.", content: { "application/json": { schema: { $ref: "#/components/schemas/Error" } } } },
           "404": { description: "No such product on this tenant.", content: { "application/json": { schema: { $ref: "#/components/schemas/Error" } } } },
           "401": { $ref: "#/components/responses/Unauthorized" },

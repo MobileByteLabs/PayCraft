@@ -126,10 +126,9 @@ Every step is idempotent, so an interrupted chain is safe to re-run: step 2 retu
 app with `created: false`, step 4 refuses a duplicate SKU unless you pass `upsert`, and step 5
 upserts per locale.
 
-**Steps 1–5 never touch a storefront.** Only step 6 writes to a live provider. A catalogue that
-exists in PayCraft and has not been synced is not on sale, which is why every write response says
-`synced: false` and names the sync call rather than letting the absence of an error read as
-"shipped".
+**A product write reaches the stores in the same call.** Creating a product, changing it, or setting
+its prices pushes it to every connected provider and returns `sync` with each provider's verdict;
+`synced` is true only when none failed. Step 6 remains for a retry or a single provider.
 
 ### Credentials are added once, by a human, in the dashboard
 

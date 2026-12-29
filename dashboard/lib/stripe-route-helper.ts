@@ -501,8 +501,11 @@ export async function googlePlaySyncProduct(
     if (!decrypted?.credential) return { error: "no stored Google Play service-account credential" }
     const packageName = decrypted.config?.package_name
     if (!packageName) {
-      console.error("[products] google play sync skipped: no package_name in tenant store config")
-      return { error: "no package_name in Google Play store config" }
+      return {
+        error:
+          "Google Play is on for this app but has no package name — add it on Providers ▸ Google Play, " +
+          "or switch Google Play off if this app is not sold there",
+      }
     }
 
     const prices = buildPriceInputs(body).map((p) => ({
@@ -629,9 +632,13 @@ export async function appStoreSyncProduct(
       .single<{ credential: string | null; config: Record<string, any> }>()
     if (!decrypted?.credential) return { error: "no stored App Store .p8 private key" }
     const cfg = decrypted.config ?? {}
-    if (!cfg.key_id || !cfg.issuer_id || !cfg.bundle_id) {
-      console.error("[products] app store sync skipped: missing key_id/issuer_id/bundle_id in tenant store config")
-      return { error: "missing key_id/issuer_id/bundle_id in App Store store config" }
+    const missing = ["key_id", "issuer_id", "bundle_id"].filter((k) => !cfg[k])
+    if (missing.length > 0) {
+      return {
+        error:
+          `App Store is on for this app but has no ${missing.join(", ")} — add it on Providers ▸ App Store, ` +
+          "or switch the App Store off if this app is not sold there",
+      }
     }
 
     const prices = buildPriceInputs(body).map((p) => ({
@@ -813,8 +820,11 @@ export interface ProductSyncSummary {
 
 // "Provider not connected / not configured" is a SKIP, never a failure — a tenant
 // who only sells on Google Play shouldn't see a "Stripe failed" error.
-const NOT_CONNECTED_RE =
-  /not connected|no stored|not configured|missing (package_name|key_id|issuer_id|bundle_id)/i
+//
+// A store that IS connected (its own key, or the owner's shared account) but has no bundle id / package
+// name is NOT in this set: it used to be, so an app inheriting the shared App Store key with no bundle id
+// reported every product "synced" while nothing ever reached the App Store.
+const NOT_CONNECTED_RE = /not connected|no stored|not configured/i
 
 /**
  * Normalize any provider helper's return into a ProviderSyncEntry. Handles the
@@ -911,6 +921,36 @@ export async function loadProductSyncBody(
       })),
     },
   }
+}
+
+/**
+ * Load one product and push it to every connected provider — the ONE way a caller that only holds a
+ * product id syncs it (the sync route, and every catalogue write through the API / MCP).
+ */
+export async function syncProductById(
+  supabase: ReturnType<typeof createClient>,
+  tenantId: string,
+  productId: string,
+  extra: { runId?: string; onlyProvider?: string } = {},
+): Promise<ProductSyncSummary | null> {
+  const loaded = await loadProductSyncBody(supabase, tenantId, productId)
+  if (!loaded) return null
+  return runProductSync(supabase, {
+    tenantId,
+    productId,
+    body: loaded.body,
+    productName: loaded.product.display_name,
+    runId: extra.runId,
+    onlyProvider: extra.onlyProvider as never,
+    existingStripeProductId: loaded.product.stripe_product_id ?? undefined,
+    existingPrices: loaded.product.stripe_price_id_by_currency ?? undefined,
+    existingStripeProductIdTest: loaded.product.stripe_product_id_test ?? undefined,
+    existingPricesTest: loaded.product.stripe_price_id_by_currency_test ?? undefined,
+    existingRazorpayPlanIds: loaded.product.razorpay_plan_id_by_currency ?? undefined,
+    existingRazorpayPlanIdsTest: loaded.product.razorpay_plan_id_by_currency_test ?? undefined,
+    existingPlayProductId: loaded.product.play_product_id ?? undefined,
+    existingAppStoreProductId: loaded.product.app_store_product_id ?? undefined,
+  })
 }
 
 export async function runProductSync(

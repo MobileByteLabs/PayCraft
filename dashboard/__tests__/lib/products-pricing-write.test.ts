@@ -52,6 +52,15 @@ jest.mock("@/lib/api-v1-helpers", () => ({
   },
 }))
 
+let synced: string[] = []
+jest.mock("@/lib/stripe-route-helper", () => ({
+  __esModule: true,
+  syncProductById: async (_admin: unknown, _tenant: string, productId: string) => {
+    synced.push(productId)
+    return { status: "failed", providers: { app_store: { status: "failed", reason: "no bundle_id" } } }
+  },
+}))
+
 jest.mock("@/lib/api-key-auth", () => ({
   __esModule: true,
   auditApiAction: async (_ctx: unknown, action: string, _resource: string, after?: Record<string, unknown>) => {
@@ -102,12 +111,14 @@ describe("PUT /v1/products/{id}/pricing", () => {
     expect(body.rows_written).toBe(1)
   })
 
-  it("states that nothing reached a store yet, and names the call that does", async () => {
-    // The cappy failure was believing a saved price meant a buyable product. The response has to
-    // say otherwise in a field, not in prose a caller can skip.
+  it("pushes the new prices to the stores in the same call and reports each provider's verdict", async () => {
+    // The cappy failure was believing a saved price meant a buyable product. The write now syncs, and
+    // `synced` is true only when no provider failed.
+    synced = []
     const body = await (await put([{ locale: "IN", currency: "INR", amount_cents: 8999 }])).json()
+    expect(synced).toEqual([PRODUCT])
     expect(body.synced).toBe(false)
-    expect(body.next).toBe(`POST /v1/products/${PRODUCT}/sync`)
+    expect(body.sync.providers.app_store.status).toBe("failed")
   })
 
   it("normalises locale and currency to upper case", async () => {
