@@ -50,6 +50,8 @@ export interface RazorpaySubscriptionInput {
    * A buyer-entered code with NO Razorpay offer, discounting the first period only: that period is charged
    * now as an upfront add-on at the discounted price, and the plan's own billing starts at [startAt].
    */
+  /** A buyer-entered code honoured by the plan itself (a discounted copy of it): only the note is needed. */
+  couponNote?: string | null
   firstPeriod?: { couponId: string; amountMinor: number; currency: string; label: string; startAt: number } | null
 }
 
@@ -92,6 +94,7 @@ export function razorpaySubscriptionPayload(i: RazorpaySubscriptionInput): Recor
     payload.offer_id = i.coupon.razorpayOfferId
     notes.paycraft_coupon_id = i.coupon.couponId
   }
+  if (i.couponNote) notes.paycraft_coupon_id = i.couponNote
   if (i.firstPeriod) {
     payload.addons = [{ item: { name: i.firstPeriod.label, amount: i.firstPeriod.amountMinor, currency: i.firstPeriod.currency } }]
     payload.start_at = i.firstPeriod.startAt

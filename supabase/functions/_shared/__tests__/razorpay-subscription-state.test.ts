@@ -79,3 +79,14 @@ Deno.test("a first period paid up front with a code is ACTIVE for that period, n
   assertEquals(later.status, "active")
   assertEquals(later.trialEnd, null)
 })
+
+Deno.test("the seconds between creating and starting an ordinary subscription are not a trial", () => {
+  const now = 1_764_000_000
+  const s = razorpaySubscriptionState("subscription.activated", {
+    id: "sub_2", created_at: now, start_at: now + 4, current_start: now + 4, current_end: now + 30 * 86_400,
+    notes: { paycraft_email: "a@b.test", paycraft_plan: "pro-monthly" },
+  }, now + 10)!
+  assertEquals(s.status, "active")
+  assertEquals(s.trialStart, null)
+  assertEquals(s.trialEnd, null)
+})

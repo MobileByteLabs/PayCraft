@@ -34,6 +34,7 @@ export interface RazorpaySubState {
   cancelAtPeriodEnd: boolean;
 }
 
+const MIN_TRIAL_SECONDS = 3600;
 const at = (s?: number | null) => (s ? new Date(s * 1000) : null);
 
 export function razorpaySubscriptionState(
@@ -46,7 +47,9 @@ export function razorpaySubscriptionState(
   // one period later (checkout-initiate). That gap is a period the buyer PAID for, not a trial.
   const prepaid = notes.paycraft_first_period_paid === "1" && !!sub.start_at && sub.start_at > nowSec;
   const hasTrial = !prepaid && notes.paycraft_first_period_paid !== "1" &&
-    !!(sub.start_at && sub.created_at && sub.start_at > sub.created_at);
+    // Razorpay stamps start_at a few seconds after created_at on an ordinary subscription; read as a trial,
+    // every buyer was recorded with a 3-second "trial". A real trial is days long.
+    !!(sub.start_at && sub.created_at && sub.start_at - sub.created_at >= MIN_TRIAL_SECONDS);
   const trialStart = hasTrial ? at(sub.created_at) : null;
   const trialEnd = hasTrial ? at(sub.start_at) : null;
   const inTrial = hasTrial && (sub.start_at as number) > nowSec;
