@@ -62,9 +62,12 @@ actual object PlatformInfo {
             val host = webHostname()
             when {
                 host == null || host.isBlank() -> BuildKind.Unknown to "web:no-location"
+
                 host == "localhost" || host == "127.0.0.1" || host == "::1" || host == "[::1]" ->
                     BuildKind.Debug to "web:loopback-origin"
+
                 host.endsWith(".local") -> BuildKind.Debug to "web:mdns-local-origin"
+
                 else -> BuildKind.Release to "web:public-origin"
             }
         }.getOrElse { BuildKind.Unknown to "web:location-read-failed" }

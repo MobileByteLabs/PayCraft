@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server"
+import { syncProductById } from "@/lib/stripe-route-helper"
+import { newRunId } from "@/lib/request-log"
 import { SKU_RULE, isCanonicalSku } from "@/lib/sku"
 import { listResource, withApiKey } from "@/lib/api-v1-helpers"
 import { auditApiAction } from "@/lib/api-key-auth"
@@ -11,7 +13,8 @@ const PRODUCT_WRITE_COLUMNS =
   "id, sku, type, display_name, trial_enabled, trial_duration_days, trial_per_platform, " +
   "attaches_to_product_id, interval, base_price_cents, base_currency, display_order, active, " +
   "pricing_mode, global_price_cents, global_currency, discount_percent, discount_ends_at, " +
-  "play_product_id, app_store_product_id, grant_quantity"
+  "play_product_id, app_store_product_id, grant_quantity, grant_sku, daily_earn_cap, " +
+  "ad_reward_quantity, daily_ad_reward_cap, access_duration_hours"
 
 const isPlainObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v)
@@ -27,7 +30,7 @@ export async function GET(req: Request) {
     table: "tenant_products",
     columns:
       "id, sku, display_name, type, interval, base_price_cents, base_currency, active, " +
-      "grant_quantity, " +
+      "grant_quantity, access_duration_hours, " +
       "trial_enabled, trial_duration_days, trial_per_platform, stripe_product_id, stripe_price_id_by_currency, " +
       "razorpay_plan_id_by_currency, razorpay_plan_id_by_currency_test, live_plan_ids_verified, " +
       "play_product_id, app_store_product_id, sync_state, created_at, updated_at",
@@ -108,16 +111,11 @@ export async function POST(req: Request) {
       sku,
     })
 
+    // A catalogue write IS a storefront write: the product goes to every connected provider now, and the
+    // answer carries each provider's verdict. `synced` is true only when none failed or is half-done.
+    const sync = await syncProductById(ctx.admin as never, ctx.tenantId, String(id), { runId: newRunId() })
     return NextResponse.json(
-      {
-        id,
-        sku,
-        created: !existing,
-        // The catalogue row exists; the STOREFRONTS do not know about it yet. Saying so prevents
-        // the "it's in PayCraft so it must be on sale" reading that `sync_status` alone invites.
-        synced: false,
-        next: `POST /v1/products/${id}/sync to push it to the connected providers.`,
-      },
+      { id, sku, created: !existing, synced: sync?.status === "synced", sync },
       { status: existing ? 200 : 201 },
     )
   })

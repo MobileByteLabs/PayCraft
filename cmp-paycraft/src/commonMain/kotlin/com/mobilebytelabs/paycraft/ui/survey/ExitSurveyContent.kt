@@ -215,8 +215,10 @@ internal fun WinbackOfferContent(
         val months = offer.durationInMonths
         val duration = when {
             offer.duration == "forever" -> stringResource(Res.string.paycraft_winback_forever, offer.percentOff)
+
             offer.duration == "repeating" && months != null ->
                 stringResource(Res.string.paycraft_winback_months, offer.percentOff, months)
+
             else -> stringResource(Res.string.paycraft_winback_once, offer.percentOff)
         }
         Text(duration, color = colors.onSurfaceVariant, fontSize = 15.sp, textAlign = TextAlign.Center)

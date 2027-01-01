@@ -14,6 +14,16 @@ export async function subscriptionsv2Get(pkg: string, token: string, jwt: string
   return await res.json();
 }
 
+/** purchases.products.get — Google's truth for a ONE-TIME (managed) product token.
+ *  Returns purchaseState (0 Purchased · 1 Canceled · 2 Pending), purchaseTimeMillis, obfuscated ids, etc. */
+export async function productsGet(pkg: string, productId: string, token: string, jwt: string): Promise<Record<string, Any>> {
+  const res = await fetch(`${BASE}/${pkg}/purchases/products/${productId}/tokens/${token}`, {
+    headers: { Authorization: `Bearer ${jwt}` },
+  });
+  if (!res.ok) throw new Error(`products.get failed (${res.status}): ${await res.text()}`);
+  return await res.json();
+}
+
 /**
  * purchases.voidedpurchases.list — tokens refunded, charged back or revoked since `startMs`
  * (Google keeps 30 days). `type=1` includes subscriptions; the default (0) lists one-time products only.

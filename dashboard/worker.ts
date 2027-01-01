@@ -10,9 +10,27 @@ import { SHELL_HEADERS, activeAppHintCookie, wantsSpaShell } from "./lib/spa-she
 
 interface Env {
   ASSETS: { fetch(input: Request | URL | string): Promise<Response> }
+  // Self-binding (wrangler.jsonc) — lets the scheduled handler call our own /api route.
+  WORKER_SELF_REFERENCE?: { fetch(input: Request): Promise<Response> }
+  SYNC_RECONCILE_SECRET?: string
 }
 
 const worker = {
+  // Cloudflare Cron Trigger (wrangler.jsonc "triggers.crons"): the background product→provider reconciler
+  // ("works overtime", paycraft-provider-product-sync slice 1). Fires POST /api/cron/sync-reconcile on itself —
+  // the route re-syncs every product whose rollup sync_status isn't `synced` to its connected provider lanes, so
+  // a live-but-unsynced product (reels' dead Play lane) is repaired on its own. Best-effort; never throws.
+  async scheduled(_event: unknown, env: Env, ctx: { waitUntil(p: Promise<unknown>): void }): Promise<void> {
+    const self = env.WORKER_SELF_REFERENCE
+    if (!self || !env.SYNC_RECONCILE_SECRET) return
+    ctx.waitUntil(
+      self.fetch(new Request("https://paycraft.mobilebytesensei.com/api/cron/sync-reconcile", {
+        method: "POST",
+        headers: { authorization: `Bearer ${env.SYNC_RECONCILE_SECRET}` },
+      })).then(async (r) => console.log(`[cron sync-reconcile] ${r.status} ${await r.text()}`))
+        .catch((e) => console.error("[cron sync-reconcile] failed:", e instanceof Error ? e.message : String(e))),
+    )
+  },
   async fetch(request: Request, env: Env, ctx: unknown): Promise<Response> {
     const url = new URL(request.url)
     if (!wantsSpaShell(request.method, url)) return handler.fetch(request, env, ctx)

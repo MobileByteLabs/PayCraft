@@ -19,10 +19,12 @@ export interface PlaySyncDeps {
   /** Purchase tokens Google voided in the window (refund / chargeback / revoke). */
   voidedTokens(): Promise<string[]>;
   /** This app's Play subscription tokens worth re-reading — always including any voided one. */
-  knownTokens(voided: string[]): Promise<Array<{ token: string; appUserId: string }>>;
+  knownTokens(voided: string[]): Promise<Array<{ token: string; appUserId: string; oneTime?: boolean }>>;
   /** purchases.subscriptionsv2.get */
   truth(token: string): Promise<Record<string, Any>>;
   reconcile(ev: CanonicalEvent): Promise<void>;
+  /** Mark a voided ONE-TIME purchase (a timed pass / store lifetime) refunded. Optional: absent = skipped. */
+  refundOneTime?(token: string): Promise<unknown>;
 }
 
 export async function syncPlayTenant(tenantId: string, d: PlaySyncDeps) {
@@ -31,6 +33,15 @@ export async function syncPlayTenant(tenantId: string, d: PlaySyncDeps) {
   let rechecked = 0, refunded = 0, errors = 0;
   for (const k of await d.knownTokens(voided)) {
     try {
+      if (k.oneTime) {
+        // A one-time purchase has no subscriptionsv2 row and no state that moves by itself: its window
+        // lapses on expires_at. The only thing to pull is a refund.
+        if (voidedSet.has(k.token) && d.refundOneTime) {
+          await d.refundOneTime(k.token);
+          refunded++;
+        }
+        continue;
+      }
       const ev = googleToCanonical(await d.truth(k.token), k.token, k.appUserId);
       if (voidedSet.has(k.token)) {
         // subscriptionsv2 reports a refunded subscription merely as EXPIRED — the voided list is the

@@ -80,6 +80,8 @@ export interface StripeSessionInput {
    * (and on the subscription, for renewals) so stripe-webhook closes the attempt checkout-initiate opened.
    */
   attemptId?: string | null
+  /** The tenant_coupons id of a buyer-entered code — echoed so the webhook counts the redemption once paid. */
+  couponId?: string | null
 }
 
 /** The form body for POST https://api.stripe.com/v1/checkout/sessions (one price; subscription unless [oneTime]). */
@@ -111,6 +113,10 @@ export function stripeSessionForm(i: StripeSessionInput): string {
   if (i.winbackOfferId) {
     f.set("metadata[paycraft_winback_offer]", i.winbackOfferId)
     if (sub) f.set(`${sub}[metadata][paycraft_winback_offer]`, i.winbackOfferId)
+  }
+  if (i.couponId) {
+    f.set("metadata[paycraft_coupon_id]", i.couponId)
+    if (sub) f.set(`${sub}[metadata][paycraft_coupon_id]`, i.couponId)
   }
   if (i.attemptId) {
     f.set("client_reference_id", i.attemptId)

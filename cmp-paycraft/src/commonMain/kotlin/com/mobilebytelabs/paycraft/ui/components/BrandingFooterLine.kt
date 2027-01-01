@@ -26,6 +26,7 @@ fun BrandingFooterLine(branding: String, customFooter: String?) {
     val tokens = PayCraftTheme
     when (branding) {
         "none" -> Unit
+
         "custom" -> customFooter?.let {
             Text(
                 text = it,
@@ -37,6 +38,7 @@ fun BrandingFooterLine(branding: String, customFooter: String?) {
                 textAlign = TextAlign.Center,
             )
         }
+
         else -> Text(
             text = "Powered by PayCraft by MobileByteSensei",
             color = tokens.colors.onSurfaceVariant,

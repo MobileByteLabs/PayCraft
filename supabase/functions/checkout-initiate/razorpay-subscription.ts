@@ -44,6 +44,8 @@ export interface RazorpaySubscriptionInput {
   attemptId?: string | null
   /** A claimed win-back offer's Razorpay offer, and the offer row it came from. */
   winback?: { razorpayOfferId: string; offerId: string } | null
+  /** A buyer-entered code's Razorpay offer, and the tenant_coupons row it belongs to. */
+  coupon?: { razorpayOfferId: string; couponId: string } | null
 }
 
 export function razorpaySubscriptionPayload(i: RazorpaySubscriptionInput): Record<string, unknown> {
@@ -80,6 +82,10 @@ export function razorpaySubscriptionPayload(i: RazorpaySubscriptionInput): Recor
   if (i.winback) {
     payload.offer_id = i.winback.razorpayOfferId
     notes.paycraft_winback_offer = i.winback.offerId
+  }
+  if (i.coupon) {
+    payload.offer_id = i.coupon.razorpayOfferId
+    notes.paycraft_coupon_id = i.coupon.couponId
   }
   return payload
 }

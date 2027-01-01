@@ -269,6 +269,7 @@ internal fun renderCheckout(
         el.innerHTML = checkoutNoticeHtml(view.notice)
         false
     }
+
     is CheckoutView.Ready -> {
         el.innerHTML = checkoutPageHtml(view.model)
         wireCheckout(pc, el, sku, view.model, survey)

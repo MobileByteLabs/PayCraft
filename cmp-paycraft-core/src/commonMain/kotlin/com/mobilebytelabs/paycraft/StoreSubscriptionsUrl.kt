@@ -19,8 +19,10 @@ internal fun storeSubscriptionsUrlFor(platform: String, provider: String? = null
     if (provider != null && provider.lowercase() !in STORE_PROVIDER_SLUGS) return null
     return when (platform.lowercase()) {
         "android" -> "https://play.google.com/store/account/subscriptions"
+
         // One Apple account page serves both.
         "ios", "macos" -> "https://apps.apple.com/account/subscriptions"
+
         else -> null
     }
 }

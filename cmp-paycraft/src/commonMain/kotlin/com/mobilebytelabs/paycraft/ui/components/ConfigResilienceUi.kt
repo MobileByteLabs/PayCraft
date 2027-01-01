@@ -99,18 +99,22 @@ fun ConfigUnavailable(
             title = stringResource(Res.string.paycraft_offline_title)
             body = stringResource(Res.string.paycraft_offline_body)
         }
+
         ConfigResult.Failed.Reason.HTTP_ERROR -> {
             title = stringResource(Res.string.paycraft_config_failed_title)
             body = stringResource(Res.string.paycraft_config_failed_http_body)
         }
+
         ConfigResult.Failed.Reason.DECODE_ERROR -> {
             title = stringResource(Res.string.paycraft_config_failed_decode_title)
             body = stringResource(Res.string.paycraft_config_failed_decode_body)
         }
+
         ConfigResult.Failed.Reason.NOT_INITIALIZED -> {
             title = stringResource(Res.string.paycraft_config_failed_title)
             body = stringResource(Res.string.paycraft_config_failed_not_initialized_body)
         }
+
         else -> {
             title = stringResource(Res.string.paycraft_config_failed_title)
             body = stringResource(Res.string.paycraft_config_failed_generic_body)
@@ -151,6 +155,7 @@ fun ConfigUnavailable(
                     )
                 }
             }
+
             // Not retryable, but never a dead end — this button always does something real.
             onDismiss != null -> {
                 {
@@ -161,6 +166,7 @@ fun ConfigUnavailable(
                     )
                 }
             }
+
             else -> null
         },
         onRestore = onRestore,

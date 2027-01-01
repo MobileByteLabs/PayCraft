@@ -77,6 +77,7 @@ object ProductMapper {
             interval = parseInterval(dto.interval),
             basePrice = Money(dto.basePriceCents, dto.baseCurrency),
         )
+
         "trial" -> Product.Trial(
             id = dto.id,
             sku = dto.sku,
@@ -86,6 +87,7 @@ object ProductMapper {
                 ?: error("trial product '${dto.id}' missing trial_duration_days"),
             attachesToProductId = dto.attachesToProductId,
         )
+
         // "one_time" is the API's name for it (migration 205); `config` serves it as "lifetime" for older SDKs.
         "lifetime", "one_time" -> Product.Lifetime(
             id = dto.id,
@@ -94,6 +96,7 @@ object ProductMapper {
             displayOrder = dto.displayOrder,
             basePrice = Money(dto.basePriceCents, dto.baseCurrency),
         )
+
         else -> error("unknown product type: ${dto.type}")
     }
 
@@ -104,10 +107,15 @@ object ProductMapper {
         // the right failure for an unknown cadence — a silent fallback to MONTH would bill a
         // weekly subscriber monthly — but a cadence the server can legitimately send must be here.
         "week" -> Product.Subscription.Interval.WEEK
+
         "month" -> Product.Subscription.Interval.MONTH
+
         "quarter" -> Product.Subscription.Interval.QUARTER
+
         "semiannual" -> Product.Subscription.Interval.SEMIANNUAL
+
         "year" -> Product.Subscription.Interval.YEAR
+
         else -> error("unknown subscription interval: $s")
     }
 }

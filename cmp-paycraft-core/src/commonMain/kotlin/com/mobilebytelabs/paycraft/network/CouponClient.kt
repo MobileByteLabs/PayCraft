@@ -50,9 +50,13 @@ class CouponClient(private val httpClient: HttpClient, private val backend: PayC
             }
             when (response.status) {
                 HttpStatusCode.OK -> Result.Ok(response.body<CouponDto>())
+
                 HttpStatusCode.NotFound -> Result.Invalid("Coupon code not recognized")
+
                 HttpStatusCode.Unauthorized -> Result.Error("Invalid API key")
+
                 HttpStatusCode.TooManyRequests -> Result.Error("Too many attempts — try again in a minute")
+
                 else -> {
                     val txt = response.bodyAsText()
                     val parsed = runCatching { Json.decodeFromString<ErrorBody>(txt) }.getOrNull()

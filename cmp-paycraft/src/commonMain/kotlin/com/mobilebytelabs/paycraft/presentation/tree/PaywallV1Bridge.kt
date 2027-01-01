@@ -68,6 +68,7 @@ internal fun PaywallWorkflow.withV1Config(paywall: PaywallDto, isPopularRole: (S
             }
 
         is PaywallNode.Footer -> node.copy(components = node.components.map(::transform))
+
         else -> node
     }
 

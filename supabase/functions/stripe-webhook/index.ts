@@ -5,10 +5,12 @@ import { recordAttempt } from "../_shared/checkout-attempts.ts";
 import { attemptFromSession, invoiceSubscriptionId, skuForStripePrice, stripeEventTenant, subscriptionPeriod, type StripePricedProduct } from "../_shared/stripe-shape.ts";
 import Stripe from "https://esm.sh/stripe@14.0.0?target=deno";
 import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.106.1?target=deno";
-import { handleConsumablePurchase } from "../_shared/consumable-handler.ts";
+import { handleConsumablePurchase, handleConsumableRefund } from "../_shared/consumable-handler.ts";
+import { recordPaidCoupon } from "../_shared/coupon-code.ts";
 import { handleSubscriptionEvent } from "../_shared/subscription-handler.ts";
 import { onPaymentFailed, onPaymentRecovered, onSubscriptionEnded, supabaseIssueStore } from "../_shared/billing-issues.ts";
 import { deliverAlert } from "../_shared/alert-channels.ts";
+import { chargebackAlertDraft, refundAlertDraft } from "../_shared/refund.ts";
 import { sendEmail } from "../_shared/email.ts";
 import {
   attemptBestEffort,
@@ -125,6 +127,7 @@ const ATTRIBUTED_EVENTS = new Set([
   "invoice.paid",
   "invoice.payment_failed",
   "charge.refunded",
+  "charge.dispute.created",
   "checkout.session.expired",
   "checkout.session.async_payment_failed",
 ]);
@@ -257,6 +260,18 @@ serve(withWebhookRateLimit({ bucket: "webhook:stripe" }, async (req) => {
           email = (customer as any).email;
         }
 
+        // A buyer-entered code (checkout-initiate `coupon_code`): counted once per session, on settlement.
+        if (supabase && sessionSettled(session)) {
+          await recordPaidCoupon(supabase, {
+            tenantId,
+            couponId: session.metadata?.paycraft_coupon_id,
+            email: email ?? null,
+            sku: session.metadata?.plan_id ?? null,
+            mode: stripeMode,
+            ref: `stripe:${session.id}`,
+          });
+        }
+
         if (session.mode === "subscription" && email) {
           const sub = await stripeClient.subscriptions.retrieve(
             session.subscription as string,
@@ -350,6 +365,7 @@ serve(withWebhookRateLimit({ bucket: "webhook:stripe" }, async (req) => {
             stableTxnId: (session.payment_intent as string) || `cs-${session.id}`,
             provider: "stripe",
             eventType: event.type,
+            mode: stripeMode,
           });
           if (consumable.granted) {
             console.log(
@@ -544,14 +560,13 @@ serve(withWebhookRateLimit({ bucket: "webhook:stripe" }, async (req) => {
       }
 
       case "charge.refunded": {
-        // Phase 4 of paycraft-v2-production-readiness — full refund flow.
-        // When a charge is fully refunded, locate the related subscription
-        // (via the invoice → subscription chain) and mark it canceled.
-        // Partial refunds keep the subscription active.
+        // M3 refund-parity policy (the same one every other PSP follows via refund.ts): RECORD + ALERT
+        // the owner, but do NOT auto-cancel the subscription. A refund — even a full one — is not a
+        // cancellation; the real cancel arrives on `customer.subscription.deleted`. Stripe used to be
+        // the lone provider that silently revoked here with no alert (the inverse of the chosen policy).
         const charge = event.data.object as Stripe.Charge;
         const isFullRefund =
           charge.refunded === true && charge.amount_refunded >= charge.amount;
-        if (!isFullRefund) break;
 
         let subscriptionId: string | null = null;
         if (charge.invoice) {
@@ -560,22 +575,49 @@ serve(withWebhookRateLimit({ bucket: "webhook:stripe" }, async (req) => {
           );
           subscriptionId = invoiceSubscriptionId(invoice);
         }
-        if (!subscriptionId) break;
 
-        await handleSubscriptionEvent({
-          email: null,
-          provider: "stripe",
-          customerId: charge.customer as string | null,
-          subscriptionId,
-          plan: null,
-          status: "canceled",
-          mode: stripeMode,
-          periodStart: null,
-          periodEnd: null,
-          cancelAtPeriodEnd: false,
-          tenantId,
-          eventType: event.type,
-        });
+        // A fully refunded PACK gives its units back (a negative ledger row; no-op for anything else).
+        // Thrown on failure so Stripe redelivers: the buyer has their money and must not keep the units.
+        if (isFullRefund && tenantId && typeof charge.payment_intent === "string") {
+          const reversed = await handleConsumableRefund({ tenantId, provider: "stripe", stableTxnId: charge.payment_intent });
+          if (reversed > 0) console.log(`[stripe-webhook] reversed the pack credited by ${charge.payment_intent}`);
+        }
+
+        if (supabase && tenantId) {
+          await attemptBestEffort(`stripe refund alert ${charge.id}`, () =>
+            deliverAlert(supabase, refundAlertDraft({
+              provider: "stripe",
+              tenantId,
+              subscriptionRef: subscriptionId,
+              paymentRef: charge.id,
+              amountMinor: charge.amount_refunded,
+              currency: charge.currency,
+              isFull: isFullRefund,
+              mode: stripeMode,
+            })));
+        }
+        break;
+      }
+
+      case "charge.dispute.created": {
+        // A chargeback — funds clawed back, response deadline running. More urgent than a refund and
+        // previously unhandled entirely. Alert critical; do not auto-revoke (a dispute can be won).
+        const dispute = event.data.object as Stripe.Dispute;
+        if (supabase && tenantId) {
+          await attemptBestEffort(`stripe dispute alert ${dispute.id}`, () =>
+            deliverAlert(supabase, chargebackAlertDraft({
+              provider: "stripe",
+              tenantId,
+              paymentRef: (dispute.charge as string | null) ?? dispute.id,
+              amountMinor: dispute.amount,
+              currency: dispute.currency,
+              disputeStatus: dispute.status,
+              respondBy: dispute.evidence_details?.due_by
+                ? new Date(dispute.evidence_details.due_by * 1000)
+                : null,
+              mode: stripeMode,
+            })));
+        }
         break;
       }
 

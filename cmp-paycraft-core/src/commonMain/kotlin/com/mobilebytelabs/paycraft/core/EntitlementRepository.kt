@@ -52,6 +52,7 @@ class EntitlementRepository(
      *    subscription bought on platform A becomes active on platform B (different store account,
      *    same app-user-id).
      */
+
     /**
      * Re-present every purchase the store currently holds to the server under [appUserId] — no store
      * restore prompt, just the store's own cached list (Play `queryPurchasesAsync`, StoreKit current

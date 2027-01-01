@@ -125,6 +125,7 @@ interface PayCraftRepository {
      * Never opens a web checkout for a digital good on Android/iOS; the lane resolution owns that
      * and fails closed rather than committing an anti-steering violation.
      */
+
     /** Re-read [sku]'s balance from the server into [balances]; 0 when it cannot be read. */
     suspend fun refreshBalance(sku: String): Int
 

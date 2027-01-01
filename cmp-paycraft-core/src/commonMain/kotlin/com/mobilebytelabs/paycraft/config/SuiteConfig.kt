@@ -92,6 +92,11 @@ data class ProductDto(
      * whereas a guessed non-zero default would silently credit currency nobody configured.
      */
     @SerialName("grant_quantity") val grantQuantity: Int = 0,
+    /**
+     * Hours of access ONE purchase unlocks (migration 247) — a timed pass, e.g. 24 for a day pass. Served on a
+     * one-time product (`type` "lifetime" on the wire); null = owned forever. Null from an older server too.
+     */
+    @SerialName("access_duration_hours") val accessDurationHours: Int? = null,
     val active: Boolean = true,
     @SerialName("resolved_price") val resolvedPrice: PriceDto? = null,
     /**

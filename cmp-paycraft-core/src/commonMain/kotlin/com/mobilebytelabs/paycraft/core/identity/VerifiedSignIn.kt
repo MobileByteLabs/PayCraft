@@ -145,7 +145,9 @@ internal class IdentityTokenClient(
             response.status.isSuccess() ->
                 PayCraftContract.parseVerifiedEmail(response.body<JsonObject>())
                     ?.let { VerifyOutcome.Verified(it) } ?: VerifyOutcome.Rejected
+
             response.status.value in 400..499 -> VerifyOutcome.Rejected
+
             else -> VerifyOutcome.Network
         }
     } catch (e: CancellationException) {
@@ -159,7 +161,9 @@ internal class IdentityTokenClient(
         val response = post("result") { put("session", session) }
         when {
             response.status == HttpStatusCode.NotFound -> BrowserResult.NotFound
+
             !response.status.isSuccess() -> BrowserResult.Network
+
             else -> {
                 val body = response.body<JsonObject>()
                 val email = body["email"]?.jsonPrimitive?.contentOrNull
@@ -326,6 +330,7 @@ class VerifiedSignIn internal constructor(
     private fun onBrowserReturned(id: String, how: BrowserReturn) {
         when (how) {
             BrowserReturn.Completed -> onForeground()
+
             BrowserReturn.Cancelled -> scope.launch {
                 pollLock.withLock {
                     val waiting = _state.value as? SignInState.WaitingForBrowser ?: return@launch

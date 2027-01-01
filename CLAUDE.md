@@ -119,7 +119,7 @@ tiers; `__tests__/lib/sku.test.ts` fails if the mirror drifts from the migration
   expiring after `offer_hours`), with the lanes the coupon reaches (`_shared/winback-offer.ts#lanesFor`). Claimed,
   it rides into checkout: `checkout-initiate` applies it (Stripe discount / Razorpay offer; 409 `offer_not_usable`
   → retried at full price), Google Play uses the coupon's offer id, the App Store a server-signed promotional offer.
-- **Web:** `cmp-paycraft-web` (≤ 158,500 B, every page) stays free of UI; the checkout page and the survey live in
+- **Web:** `cmp-paycraft-web` (≤ 159,800 B, every page) stays free of UI; the checkout page and the survey live in
   `cmp-paycraft-web-ui` (≤ 20 KB, imported lazily by buyers), which depends on the stdlib only and calls the page's
   `PayCraftWeb` through `PayCraftWebApi` — `infra/web-ui-api-check.sh` keeps the two in step,
   `infra/web-bundle-size.sh` holds both budgets.
@@ -131,6 +131,26 @@ tiers; `__tests__/lib/sku.test.ts` fails if the mirror drifts from the migration
   that `sku`. Tests: `ExitOfferFlowTest`, `supabase/tests/226_exit_offer_test.sql`. Web: `WebExitSurvey.exitOffer`
   → `showExitSurvey` asks `answerSurvey("exit_offer")` first (starts the cap, not an answer) and shows the survey on
   No thanks (`ExitSurveyDialogTest`).
+- **Web abandon recovery (246):** the OUT-of-session, buyer-directed win-back for the web lane (the exit offer/survey
+  above is in-session only; owner alerts go to the owner; this reaches the buyer after they leave). When
+  `attempt-stitch` closes a WEB attempt `abandoned`/recoverable-`payment_failed`, the SAME tick runs `attempt-recover`
+  (`attempt-recover/{run.ts pure, deps.ts real, index.ts entry}`): `recovery_due` → `recover.ts#recoverable`
+  (drops setup/server faults) → mint a win-back offer with the tenant's **dedicated** recovery coupon
+  (`tenant_recovery_config.coupon_id`) → ask the Worker for the copy (`POST /api/ai/recovery-copy`, the ONLY AI step,
+  MBS router `AGENTS` binding — edge can't reach the router; refusal/over-budget/unreachable → `recover.ts#fallbackCopy`,
+  so a missing model never skips a buyer) → send ONE email (`_shared/email.ts#abandonRecoveryEmail`, Resend, tenant
+  verified sender else PayCraft shared — OQ1) whose CTA deep-links to `${checkout_url}?plan=&pc_offer=` (the web SDK's
+  existing `claimOffer`) → `recovery_record` (idempotent on `attempt_ref`). The owner gets an immediate dollar-weighted
+  `high_value_abandon` alert (`attempt-alerts/engine.ts`, floor `alerts_high_value_abandon_min_cents`, per-currency —
+  NOT USD-normalised, the house convention). The loop closes when the buyer subscribes: the `recovery_close_on_subscribe`
+  trigger on `subscriptions` stamps the open recovery `recovered` + revenue. Ledger `attempt_recoveries` (buyer email +
+  AI body live HERE, never in `paywall_events`/`attempt_events` — the PII boundary); opt-out `recovery_optouts` +
+  `recovery-optout` edge fn (the email's unsubscribe link); `recovery_due` excludes premium buyers, the per-buyer cap
+  (`recover_cap_days`) and opt-outs. Default OFF per tenant (`tenant_recovery_config`, saved by
+  `tenant_recovery_config_save`; dashboard mirror `dashboard/lib/recovery.ts`, Settings + funnel at `/recovery`,
+  `/api/recovery`). Knobs: `recover_{lookback_min,cap_days,offer_hours,ai_budget_usd}`, `alerts_high_value_abandon_*`.
+  Not 100%/110% — it maximises *recoverable* recovery; the provider's hosted page stays un-instrumentable. Tests:
+  `246_web_abandon_recovery_test.sql`, `__tests__/{attempt-recover,high-value-abandon}.test.ts`, `__tests__/lib/recovery.test.ts`.
 - **Store coupon periods:** `dashboard/lib/coupon-periods.ts#couponPeriodCount` is the one rule for both stores (Play
   `recurrenceCount`, App Store `numberOfPeriods`): counted in the plan's own period, a plan the duration doesn't fit is
   skipped. App Store coupons are PROMOTIONAL offers (`appstore-coupon-sync.ts`, `subscriptionPromotionalOffers`,
@@ -324,6 +344,29 @@ tiers; `__tests__/lib/sku.test.ts` fails if the mirror drifts from the migration
   `subscription-cancel` / `/v1/subscribers/cancel`. `get_subscription` returns no provider/customer/tenant/subject ids.
   Remaining device-trusting anon RPCs (premium by email, device eviction, win-back, has_active_subscription) need an
   SDK release that sends identity tokens — versioned like 162, never a server-only cut.
+
+## Timed passes and store one-time purchases — single source of truth
+
+- **A timed pass** is a `one_time` product with `access_duration_hours` (migration 247; DB CHECK: one_time only).
+  The window is computed in ONE rule — `GREATEST(now, existing_end) + hours`, so a second pass extends the first:
+  SQL `paycraft_timed_period_end` (web PSPs via `subscription-handler.ts`, UPI via migration 250) and its TS mirror
+  `timedExpiry` in `_shared/one-time-grant.ts` (stores). Never compute a window anywhere else.
+- **A store one-time purchase is one of two things**, decided by the catalogue (`oneTimeKind`): `grant_quantity > 0`
+  → UNITS, a balance credited by `handleConsumablePurchase` from the store notification; otherwise → ACCESS, an
+  `entitlement_records` row with `expires_at` = the window (null = permanent). Migration 203's premium gate reads
+  `expires_at > now()`, which is what lets a pass lapse without any further store event.
+- **Lanes:** `register-play-purchase` (`product_type: "inapp"` → purchases.products) and `register-appstore` (signed
+  `type` Consumable / Non-Consumable) grant ACCESS and answer 422 `not_a_premium_product` for a units product;
+  `google-rtdn` oneTimeProductNotification and Apple `ONE_TIME_CHARGE` take the access branch only for a RESOLVED
+  access product and otherwise run the units path unchanged. Refunds: Play voided `productType 0`, Apple
+  `REFUND` / `REVOKE` and the daily `store-sync` call `refundOneTimeAccess` (no-op for a units product — spent
+  coins are never clawed back). One-time records carry `raw_store_state.kind = "one_time"`; `store-sync` never
+  re-reads them through subscriptionsv2.
+- **Re-buyable:** the SDK consumes a timed pass on finish (`BillingPlan.isRepurchasable`) and the App Store product
+  is created CONSUMABLE (`ascInAppPurchaseType(type, hours)`; immutable at Apple — a pass created before this as
+  NON_CONSUMABLE needs a new product id). `/config` serves a one_time as type "lifetime" plus `access_duration_hours`.
+- Tests: `__tests__/one-time-grant.test.ts`, `_shared/__tests__/store-sync.test.ts`, `supabase/tests/247_*`, `250_*`,
+  `ConsumableCatalogueMappingTest`, `AttemptContractTest`, `dashboard/__tests__/lib/inapp-product-sync.test.ts`.
 
 ## Database Migrations — single source of truth
 

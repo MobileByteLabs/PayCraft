@@ -19,6 +19,7 @@ import {
   Menu,
   X,
   MessageSquareText,
+  MailWarning,
   Package,
   Plug,
   Settings,
@@ -71,6 +72,7 @@ const groups: NavGroup[] = [
     items: [
       { href: "/subscribers", label: "Subscribers", icon: Users },
       { href: "/analytics", label: "Analytics", icon: BarChart3 },
+      { href: "/recovery", label: "Recovery", icon: MailWarning },
       { href: "/live", label: "Live", icon: Activity },
       { href: "/webhooks", label: "Webhooks", icon: Webhook },
       { href: "/alerts", label: "Alerts", icon: Bell, badge: "unread-alerts" },

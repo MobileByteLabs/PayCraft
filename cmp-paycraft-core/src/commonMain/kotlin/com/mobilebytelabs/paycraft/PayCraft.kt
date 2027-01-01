@@ -625,11 +625,13 @@ object PayCraft {
         initOptions.modeOverride?.let { return it }
         return when {
             apiKey.isNullOrBlank() -> Mode.Unknown
+
             // ONE signal, shared with key selection in [initialize], so the credential and the
             // reported mode cannot disagree. BuildKind.Unknown resolves Live deliberately: a silent
             // test-mode checkout charges nobody and the revenue loss is invisible, whereas a wrong
             // Live is caught the first time anyone sees a real charge.
             PlatformInfo.buildKind == BuildKind.Debug -> Mode.Test
+
             else -> Mode.Live
         }
     }
@@ -649,6 +651,7 @@ object PayCraft {
     private var _activeCurrency: String = CurrencyResolver.FALLBACK_CURRENCY
 
     // ─── Phase-4 monetization-mode state (AC-9..AC-12) ───────────────────────
+
     /** The host-supplied init-flag — kept so a fresh SuiteConfig can be re-resolved against it. */
     private var initialMonetizationMode: MonetizationMode = MonetizationMode.AdSupported
 
@@ -1251,6 +1254,7 @@ object PayCraft {
      * carried a "persistent cache is a TODO" note and decoded straight into memory. So the SDK had
      * an offline story on paper and none in practice.
      */
+
     /**
      * Last successfully-resolved ConfigCache.
      *
@@ -1295,6 +1299,7 @@ object PayCraft {
      * This function must not throw. It runs on the failure path, and an exception here would strand
      * the very user it exists to rescue.
      */
+
     /**
      * Clears the resolved-config state so a test can exercise a cold chain.
      *
@@ -1541,6 +1546,7 @@ object PayCraft {
      * Best-effort and safe to call when realtime was never started; the TTL/foreground sync
      * remains the fallback either way.
      */
+
     /**
      * Realtime is best-effort, but resolving it builds the Supabase client — and Koin's getOrNull
      * rethrows a definition that fails to CONSTRUCT. This runs inside [applySuiteConfig], i.e.
@@ -1809,6 +1815,7 @@ object PayCraft {
                 val url = appendCouponParam(baseUrl, appliedCoupons[plan.id]?.code)
                 openUrlReporting(url, plan.sku)
             }
+
             // NativePlay/NativeStoreKit/Misconfigured all delegate to the billing manager: it
             // purchases via the store lane, or (misconfigured product id) sets BillingState.Error
             // WITHOUT ever opening the browser — the anti-steering guarantee on both stores.
@@ -1838,6 +1845,7 @@ object PayCraft {
                 val url = appendCouponParam(baseUrl, appliedCoupons[plan.id]?.code)
                 openUrlReporting(url, plan.sku)
             }
+
             is CheckoutLane.NativePlay,
             is CheckoutLane.NativeStoreKit,
             is CheckoutLane.Misconfigured,
@@ -1878,7 +1886,9 @@ object PayCraft {
         }
         when (lane) {
             is CheckoutLane.NativePlay -> billingManager.purchaseViaPlayBilling(plan, email)
+
             is CheckoutLane.NativeStoreKit -> billingManager.purchaseViaStoreKit(plan, email)
+
             is CheckoutLane.Misconfigured -> {
                 PayCraftLogger.onError("checkout", "${lane.reason} for plan ${plan.id} (native digital)")
                 // Fail closed through the platform-appropriate lane so the anti-steering guard sets
@@ -1890,6 +1900,7 @@ object PayCraft {
                     billingManager.purchaseViaPlayBilling(plan, email)
                 }
             }
+
             is CheckoutLane.Web -> Unit // unreachable — Web is handled by the caller's when-branch.
         }
     }
@@ -2148,6 +2159,7 @@ object PayCraft {
                     trigger = PaywallPresentation.Shown.Trigger.TrialManagedAppOpen,
                 )
             }
+
             MonetizationMode.AdSupported -> {
                 // No auto-present in AdSupported mode (AC-12). The AdFreeEntitlement update
                 // above already reflected the buyer's premium status; the host reads it to
@@ -2348,6 +2360,7 @@ private fun List<ProductDto>.toBillingPlans(
             // and Play finishes those two with different calls.
             isConsumable = dto.type == "consumable",
             grantQuantity = dto.grantQuantity,
+            accessDurationHours = dto.accessDurationHours?.takeIf { it > 0 },
         )
     }
 }
@@ -2377,6 +2390,7 @@ private class SuiteProviderAdapter(private val dto: ProviderDto?) : PaymentProvi
     override fun getCheckoutUrl(plan: BillingPlan, email: String?): String {
         val bySku = when (PayCraft.mode) {
             PayCraft.Mode.Test -> dto?.testPaymentLinksBySku ?: emptyMap()
+
             // Default to live for both Live and Unknown — Unknown can only happen
             // with a Mock backend that has no apiKey, in which case checkout is
             // never reached through the live flow.

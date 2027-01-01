@@ -55,6 +55,8 @@ export const OPENAPI_SPEC = {
       "| `subscribers:read` (also) | `GET /v1/analytics` (joined GA4 + provider-truth report), `GET /v1/analytics/findings` |",
       "| `subscribers:write` | `POST /v1/subscribers/change-plan`, `POST /v1/subscribers/cancel` (server-to-server: change or cancel a subscriber's plan by email) |",
       "| `analytics:write` | `POST`/`PATCH /v1/analytics/findings` (record AI-audit findings; move them suggested → in_progress → implemented → verified, or dismissed) |",
+      "| `balances:read` | `GET /v1/balances` (server-to-server: a buyer's consumable balances by email and mode) |",
+      "| `balances:write` | `POST /v1/balances/claim` (server-to-server: move a buyer's units into your own ledger, once per key) |",
       "| `security:read` | `GET /v1/security` |",
       "| `security:write` | `PUT /v1/security` (409 `confirm_would_refuse` until the 7-day count is echoed) |",
       "| `webhooks:read` | `GET /v1/webhooks` |",
@@ -298,7 +300,7 @@ export const OPENAPI_SPEC = {
           },
         },
         responses: {
-          "200": { description: "The pricing rows as they now stand, read back from the table. `synced: false` always — nothing reached a store.", content: { "application/json": { schema: { type: "object" } } } },
+          "200": { description: "The pricing rows as they now stand, read back from the table. Pushed to every connected provider in the same call; `sync` carries each provider's verdict.", content: { "application/json": { schema: { type: "object" } } } },
           "400": { description: "A malformed row. The price is refused rather than coerced, because a coerced price is a charge nobody authorised.", content: { "application/json": { schema: { $ref: "#/components/schemas/Error" } } } },
           "404": { description: "No such product on this tenant.", content: { "application/json": { schema: { $ref: "#/components/schemas/Error" } } } },
           "401": { $ref: "#/components/responses/Unauthorized" },
@@ -483,6 +485,34 @@ export const OPENAPI_SPEC = {
       },
     },
     "/coupons": {
+      post: {
+        tags: ["Catalogue"],
+        operationId: "saveCoupon",
+        summary: "Create or update a discount code",
+        description:
+          "Creates a code buyers enter at checkout (`checkout-initiate` body `coupon_code`), or updates the one with the same `code`. " +
+          "`skus` limits it to those products. A 100% code is granted by PayCraft with no payment, once per buyer.",
+        security: [{ bearerAuth: ["products:write"] }],
+        requestBody: {
+          required: true,
+          content: { "application/json": { schema: {
+            type: "object", required: ["code", "percent_off"],
+            properties: {
+              code: { type: "string" }, percent_off: { type: "integer", minimum: 1, maximum: 100 },
+              skus: { type: "array", items: { type: "string" } },
+              max_redemptions: { type: "integer", nullable: true }, redeem_by: { type: "string", format: "date-time", nullable: true },
+              duration: { type: "string", enum: ["once", "repeating", "forever"] }, duration_in_months: { type: "integer", nullable: true },
+              name: { type: "string", nullable: true }, active: { type: "boolean" },
+            },
+          } } },
+        },
+        responses: {
+          "200": { description: "The saved code." },
+          "400": { description: "A field is invalid (`code_invalid`, `percent_off_invalid`, `sku_unknown`, …)." },
+          "401": { $ref: "#/components/responses/Unauthorized" },
+          "403": { $ref: "#/components/responses/Forbidden" },
+        },
+      },
       get: {
         tags: ["Catalogue"],
         operationId: "listCoupons",
@@ -640,6 +670,43 @@ export const OPENAPI_SPEC = {
           "400": { description: "Refused — the detail says why.", content: { "application/json": { schema: { $ref: "#/components/schemas/Error" } } } },
           "401": { $ref: "#/components/responses/Unauthorized" },
           "403": { $ref: "#/components/responses/Forbidden" },
+        },
+      },
+    },
+    "/balances": {
+      get: {
+        tags: ["Customers"],
+        operationId: "getBalances",
+        summary: "A buyer's consumable balances",
+        description: "Server-to-server. One entry per currency the buyer has held (a product's `grant_sku`, or its own sku). Strict by mode: `live` never includes a test purchase. A balance can be negative: a pack was refunded after its units were claimed.",
+        security: [{ bearerAuth: ["balances:read"] }],
+        parameters: [
+          { name: "email", in: "query", required: true, schema: { type: "string" } },
+          { name: "mode", in: "query", schema: { type: "string", enum: ["live", "test"], default: "live" } },
+          { name: "sku", in: "query", schema: { type: "string" } },
+        ],
+        responses: {
+          "200": { description: "OK.", content: { "application/json": { schema: { type: "object", properties: { email: { type: "string" }, mode: { type: "string" }, balances: { type: "array", items: { type: "object", properties: { sku: { type: "string" }, balance: { type: "integer" } } } } } } } } },
+          "400": { description: "Refused — the detail says why.", content: { "application/json": { schema: { $ref: "#/components/schemas/Error" } } } },
+          "401": { $ref: "#/components/responses/Unauthorized" },
+          "403": { $ref: "#/components/responses/Forbidden" },
+        },
+      },
+    },
+    "/balances/claim": {
+      post: {
+        tags: ["Customers"],
+        operationId: "claimBalance",
+        summary: "Move a buyer's units into your own ledger",
+        description: "Server-to-server, exactly once per `idempotency_key`. `quantity` omitted claims everything available. A repeat of the same key answers `claimed: 0, duplicate: true` with `previously_claimed`. Never expose this scope to a client.",
+        security: [{ bearerAuth: ["balances:write"] }],
+        requestBody: { required: true, content: { "application/json": { schema: { type: "object", required: ["email", "sku", "idempotency_key"], properties: { email: { type: "string" }, sku: { type: "string" }, idempotency_key: { type: "string" }, quantity: { type: "integer", minimum: 1 }, mode: { type: "string", enum: ["live", "test"], default: "live" } } } } } },
+        responses: {
+          "200": { description: "OK.", content: { "application/json": { schema: { type: "object", properties: { claimed: { type: "integer" }, balance: { type: "integer" }, duplicate: { type: "boolean" }, previously_claimed: { type: "integer" } } } } } },
+          "400": { description: "Refused — the detail says why.", content: { "application/json": { schema: { $ref: "#/components/schemas/Error" } } } },
+          "401": { $ref: "#/components/responses/Unauthorized" },
+          "403": { $ref: "#/components/responses/Forbidden" },
+          "409": { description: "`insufficient_balance` — asked for more than the buyer has.", content: { "application/json": { schema: { $ref: "#/components/schemas/Error" } } } },
         },
       },
     },

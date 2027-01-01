@@ -222,21 +222,25 @@ fun PayCraftPaywallComposable(
                                 onAnswer = viewModel::onSurveyAnswer,
                                 onSkip = viewModel::closeSurvey,
                             )
+
                             is ExitSurveyUi.OfferShown -> WinbackOfferContent(
                                 offer = sv.offer,
                                 plan = sv.plan,
                                 onClaim = viewModel::onClaimOffer,
                                 onDecline = viewModel::closeSurvey,
                             )
+
                             is ExitSurveyUi.MessageShown -> ExitSurveyMessageContent(
                                 message = sv.text,
                                 onBack = viewModel::onSurveyBack,
                                 onClose = viewModel::closeSurvey,
                             )
+
                             null -> {}
                         }
                     }
                 }
+
                 sheetTarget != null -> {
                     {
                         ProviderPickerContent(
@@ -252,6 +256,7 @@ fun PayCraftPaywallComposable(
                         )
                     }
                 }
+
                 emailPrompt != null -> {
                     {
                         CheckoutEmailPromptContent(
@@ -262,6 +267,7 @@ fun PayCraftPaywallComposable(
                         )
                     }
                 }
+
                 restoreVisible -> {
                     {
                         PayCraftRestoreContent(
@@ -271,6 +277,7 @@ fun PayCraftPaywallComposable(
                         )
                     }
                 }
+
                 else -> null
             }
 
@@ -357,6 +364,7 @@ private fun PayCraftPaywallBody(
             onTap = onDismiss,
             modifier = modifier,
         )
+
         DisplayMode.FullScreen -> PayCraftPaywallSurface(
             state = state,
             config = config,
@@ -658,7 +666,9 @@ private fun PayCraftPaywallSurface(
                                             is Product.Subscription ->
                                                 product.monthlyEquivalent()?.let { "${it.format()} $perMonthSuffix" }
                                                     ?: periodLabels[product.interval]
+
                                             is Product.Lifetime -> oneTimeLabel
+
                                             is Product.Trial -> null
                                         },
                                     )
@@ -712,7 +722,9 @@ private fun Product.toBillingPlan(config: SuiteConfig?): BillingPlan {
             Product.Subscription.Interval.SEMIANNUAL -> "6mo"
             Product.Subscription.Interval.YEAR -> "year"
         }
+
         is Product.Trial -> "trial"
+
         is Product.Lifetime -> "lifetime"
     }
     val trialDays = (this as? Product.Trial)?.durationDays

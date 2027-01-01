@@ -50,6 +50,9 @@ export type AlertKind =
   | "paywall_silent"
   | "billing_issue"
   | "channel_health"
+  | "high_value_abandon"
+  | "refund"
+  | "chargeback"
 
 /** An alert to store and deliver. */
 export interface AlertDraft {
@@ -413,6 +416,10 @@ export async function deliverAlert(
   draft: AlertDraft,
   deps: ChannelDeps = {},
 ): Promise<{ alertId: string | null; deliveries: DeliveryOutcome[] }> {
+  // A self-hosted / untenanted event has no owner to alert: recordAlert + channel lookup key on the
+  // tenant, so an empty tenantId makes dedupe meaningless and loadTargets throw tenant_not_found. Skip
+  // cleanly instead — one guard here covers every caller (refund/chargeback/… from self-hosted stacks).
+  if (!draft.tenantId) return { alertId: null, deliveries: [] }
   const now = draft.at ?? (deps.now ?? (() => new Date()))()
   const id = await recordAlert(db, draft, now)
   if (!id) return { alertId: null, deliveries: [] }

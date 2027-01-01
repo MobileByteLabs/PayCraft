@@ -56,6 +56,11 @@ serve(withWebhookRateLimit({ bucket: "webhook:flutterwave" }, async (req) => {
         status: "active",
         mode,
         periodStart: data.created_at ? new Date(data.created_at) : null,
+        // GAP (B1, deferred): `payment_plan` means this is a RECURRING Flutterwave plan, so periodEnd
+        // must be the next billing date (plan interval), NOT a lifetime horizon — a lifetime grant would
+        // never expire when the buyer stops paying. The interval isn't in this payload; computing it
+        // needs the plan looked up (Flutterwave API) or the interval stored at product sync. Until then
+        // this stays null and the buyer reads as not-premium — the honest failure, not a false forever-grant.
         periodEnd: null,
         cancelAtPeriodEnd: false,
         tenantId,

@@ -85,10 +85,14 @@ never initiates messages, so it declines to hold open a stream that would only e
 | `paycraft_subscribers` | Subscription records | `subscribers:read` |
 | `paycraft_entitlements` | Canonical entitlement state | `subscribers:read` |
 | `paycraft_coupons` | Discount codes | `coupons:read` |
+| `paycraft_create_coupon` | Create or update a coupon code (percent_off, skus, max_redemptions, redeem_by) | `products:write` |
 | `paycraft_paywall` | Paywall configuration | `paywall:read` |
 | `paycraft_paywall_apply_template` | **Applies a gallery template to the draft** | `paywall:write` |
 | `paycraft_paywall_save_workflow` | **Saves the draft workflow tree** | `paywall:write` |
 | `paycraft_paywall_update_copy` | **Changes named copy fields** (merged server-side; unknown keys refused; live) | `paywall:write` |
+| `paycraft_razorpay_webhook_ensure` | Creates or repairs the Razorpay webhook in test and live | `providers:write` |
+| `paycraft_set_site_url` | Sets the app's website, where a hosted checkout returns the buyer | `paywall:write` |
+| `paycraft_paywall_add_product` | Adds a product's card to the draft tree; `publish:true` also publishes | `paywall:write` |
 | `paycraft_paywall_publish` | **Publishes the draft** — buyers see it | `paywall:write` |
 | `paycraft_onboarding_state` | Onboarding steps + evidence for the app | `onboarding:read` |
 | `paycraft_onboarding_record` | **Records one step** (`passed`/`failed` need evidence; `blocked` needs a reason) | `onboarding:write` |
@@ -122,10 +126,9 @@ Every step is idempotent, so an interrupted chain is safe to re-run: step 2 retu
 app with `created: false`, step 4 refuses a duplicate SKU unless you pass `upsert`, and step 5
 upserts per locale.
 
-**Steps 1–5 never touch a storefront.** Only step 6 writes to a live provider. A catalogue that
-exists in PayCraft and has not been synced is not on sale, which is why every write response says
-`synced: false` and names the sync call rather than letting the absence of an error read as
-"shipped".
+**A product write reaches the stores in the same call.** Creating a product, changing it, or setting
+its prices pushes it to every connected provider and returns `sync` with each provider's verdict;
+`synced` is true only when none failed. Step 6 remains for a retry or a single provider.
 
 ### Credentials are added once, by a human, in the dashboard
 

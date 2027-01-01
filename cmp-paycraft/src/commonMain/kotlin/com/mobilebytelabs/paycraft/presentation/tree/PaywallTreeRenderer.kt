@@ -141,6 +141,7 @@ fun PaywallTreeContent(
  * [savingsPercent] and [perPeriodNote] are DERIVED from the catalogue rather than authored, so a
  * price change cannot leave a stale "SAVE 50%" chip behind on a live paywall.
  */
+
 /**
  * What a package costs, as the paywall should SAY it.
  *
@@ -264,11 +265,13 @@ private fun RenderNode(
                         else -> Alignment.Start
                     },
                 ) { kids(Modifier.weight(1f)) }
+
                 Axis.HORIZONTAL -> Row(
                     mod,
                     horizontalArrangement = Arrangement.spacedBy(node.spacing.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) { kids(Modifier.weight(1f)) }
+
                 Axis.Z -> Box(mod, contentAlignment = Alignment.Center) { kids(null) }
             }
         }
@@ -559,6 +562,7 @@ internal fun PaywallNode.Package.cardCopy(
     fun walk(n: PaywallNode) {
         when (n) {
             is PaywallNode.Stack -> n.components.forEach(::walk)
+
             is PaywallNode.Text -> {
                 val lid = n.effectiveProperties(context, roleIdentifier)["text_lid"] ?: n.textLid
                 val raw = workflow.resolve(lid, context.locale)
@@ -566,6 +570,7 @@ internal fun PaywallNode.Package.cardCopy(
                     substituteVariables(raw, price).trim().takeIf { it.isNotEmpty() }?.let(copy::add)
                 }
             }
+
             else -> Unit
         }
     }

@@ -350,14 +350,30 @@ internal fun methodsFor(providerKey: String): List<String> = when (providerKey) 
 }
 
 internal fun brandColorFor(providerKey: String): Color = when (providerKey) {
-    "stripe" -> Color(0xFF635BFF) // Stripe purple
-    "razorpay" -> Color(0xFF3395FF) // Razorpay blue
-    "paypal" -> Color(0xFF003087) // PayPal blue
-    "paddle" -> Color(0xFF1A237E) // Paddle dark blue
-    "lemon_squeezy" -> Color(0xFFFFC233) // LS yellow
-    "flutterwave" -> Color(0xFFF1592A) // Flutterwave orange
-    "paystack" -> Color(0xFF00C3F7) // Paystack cyan
-    "midtrans" -> Color(0xFF005DAB) // Midtrans blue
+    "stripe" -> Color(0xFF635BFF)
+
+    // Stripe purple
+    "razorpay" -> Color(0xFF3395FF)
+
+    // Razorpay blue
+    "paypal" -> Color(0xFF003087)
+
+    // PayPal blue
+    "paddle" -> Color(0xFF1A237E)
+
+    // Paddle dark blue
+    "lemon_squeezy" -> Color(0xFFFFC233)
+
+    // LS yellow
+    "flutterwave" -> Color(0xFFF1592A)
+
+    // Flutterwave orange
+    "paystack" -> Color(0xFF00C3F7)
+
+    // Paystack cyan
+    "midtrans" -> Color(0xFF005DAB)
+
+    // Midtrans blue
     else -> Color(0xFF6750A4) // M3 fallback
 }
 
@@ -371,6 +387,7 @@ internal fun recommendedProviderKey(providers: List<ProviderDto>, plan: BillingP
     val keys = providers.map { it.provider }.toSet()
     return when (plan.currency.uppercase()) {
         "INR" -> if ("razorpay" in keys) "razorpay" else null
+
         else -> if ("stripe" in keys) {
             "stripe"
         } else if ("paddle" in keys) {
@@ -388,10 +405,16 @@ internal fun planIntervalSuffix(interval: String): String = when (interval) {
     // Interval enum. The `else` arm echoes the raw value, which for "week" would read "/ week"
     // by luck rather than design — stated explicitly so it stays correct if the wording changes.
     "week" -> "week"
+
     "month" -> "month"
+
     "quarter" -> "quarter"
+
     "semiannual" -> "6 months"
+
     "year" -> "year"
+
     "lifetime" -> "one time"
+
     else -> interval
 }

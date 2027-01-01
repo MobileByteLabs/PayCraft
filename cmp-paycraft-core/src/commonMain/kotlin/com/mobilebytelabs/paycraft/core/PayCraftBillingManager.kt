@@ -7,6 +7,7 @@ import com.mobilebytelabs.paycraft.analytics.PayCraftFailure
 import com.mobilebytelabs.paycraft.analytics.PayCraftFailureStage
 import com.mobilebytelabs.paycraft.analytics.PayCraftStep
 import com.mobilebytelabs.paycraft.billing.NativeBillingClient
+import com.mobilebytelabs.paycraft.billing.NativeProductType
 import com.mobilebytelabs.paycraft.billing.NativePurchase
 import com.mobilebytelabs.paycraft.billing.NativePurchaseResult
 import com.mobilebytelabs.paycraft.debug.PayCraftLogger
@@ -107,10 +108,13 @@ class PayCraftBillingManager(
         get() = when {
             // Build-kind says test: binding. No config load can override it.
             PayCraft.mode == PayCraft.Mode.Test -> "test"
+
             // Explicit host choice on a non-debug build.
             (PayCraft.config?.provider as? StripeProvider)?.isTestMode == true -> "test"
+
             // Only a POSITIVE Live verdict reaches live money.
             PayCraft.mode == PayCraft.Mode.Live -> "live"
+
             // Unknown (no api key yet / indeterminate): never guess live where money is involved.
             else -> "test"
         }
@@ -357,6 +361,10 @@ class PayCraftBillingManager(
                 appUserId = appUserId,
                 packageName = purchase.packageName.orEmpty(),
                 attemptId = attemptId,
+                // A one-time managed product (timed access pass / store lifetime) reads purchases.products
+                // server-side; a subscription reads subscriptionsv2. The server routes the inapp grant by
+                // the catalogue (coin pack → balance lane, access pass → premium).
+                productType = if (plan.nativeProductType == NativeProductType.ONE_TIME) "inapp" else "subs",
             )
         },
     )
@@ -492,7 +500,13 @@ class PayCraftBillingManager(
                         // Acknowledging/finishing earlier drops it from the store's unfinished
                         // queue, so a failed server call would leave a paying customer with no
                         // entitlement and nothing to retry against.
-                        finishPurchaseSafely(native, purchase, tag, consumable = plan.isConsumable)
+                        finishPurchaseSafely(
+                            native,
+                            purchase,
+                            tag,
+                            // The catalogue too: a plan the paywall rebuilt from a Product carries no window.
+                            consumable = plan.isRepurchasable || isRepurchasableStoreProduct(purchase.productId),
+                        )
                     } else if (register != null && entitlement == null) {
                         // A grant endpoint EXISTS but did not confirm — surface the failure.
                         _billingState.value = BillingState.Error(
@@ -713,7 +727,7 @@ class PayCraftBillingManager(
             refreshStatus(force = true)
             return
         }
-        finishPurchaseSafely(native, purchase, tag, consumable = isConsumableStoreProduct(purchase.productId))
+        finishPurchaseSafely(native, purchase, tag, consumable = isRepurchasableStoreProduct(purchase.productId))
         refreshStatus(force = true)
     }
 
@@ -1486,6 +1500,7 @@ class PayCraftBillingManager(
      * left untouched: publishing a 0 here would be indistinguishable from a real zero balance and
      * would make the UI offer a spend that cannot succeed.
      */
+
     /**
      * Read ownership of [sku] from the server into [ownedSkus].
      *

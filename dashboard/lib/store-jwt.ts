@@ -89,12 +89,30 @@ export async function appStoreConnectToken(creds: AppStoreConnectCreds): Promise
     throw new Error("store-jwt: App Store Connect creds missing keyId/issuerId/privateKeyP8")
   }
   const now = Math.floor(Date.now() / 1000)
-  const key = await importPKCS8(creds.privateKeyP8, "ES256")
-  return new SignJWT({})
-    .setProtectedHeader({ alg: "ES256", kid: creds.keyId, typ: "JWT" })
-    .setIssuer(creds.issuerId)
-    .setIssuedAt(now)
-    .setExpirationTime(now + 60 * 15) // 15 min — inside Apple's 20-min ASC-API cap
-    .setAudience("appstoreconnect-v1")
-    .sign(key)
+  // Signed with Web Crypto directly, not `jose`: on the Cloudflare runtime jose takes its Node path and
+  // calls crypto.sign({ key: KeyObject, dsaEncoding }), which workerd rejects ("options.key … Received an
+  // instance of PrivateKey") — every App Store sync failed on it. crypto.subtle is the same on Node and edge,
+  // and its ECDSA signature is already the raw R||S a JWT carries.
+  const der = b64ToBytes(creds.privateKeyP8.replace(/-----[A-Z ]+-----/g, "").replace(/\s+/g, ""))
+  const key = await crypto.subtle.importKey("pkcs8", der, { name: "ECDSA", namedCurve: "P-256" }, false, ["sign"])
+  const enc = (o: object) => bytesToB64Url(new TextEncoder().encode(JSON.stringify(o)))
+  const signingInput =
+    enc({ alg: "ES256", kid: creds.keyId, typ: "JWT" }) +
+    "." +
+    enc({ iss: creds.issuerId, iat: now, exp: now + 60 * 15, aud: "appstoreconnect-v1" }) // 15 min — inside Apple's 20-min cap
+  const sig = await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, new TextEncoder().encode(signingInput))
+  return `${signingInput}.${bytesToB64Url(new Uint8Array(sig))}`
+}
+
+function b64ToBytes(b64: string): Uint8Array<ArrayBuffer> {
+  const bin = atob(b64)
+  const out = new Uint8Array(new ArrayBuffer(bin.length))
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i)
+  return out
+}
+
+function bytesToB64Url(bytes: Uint8Array): string {
+  let bin = ""
+  for (const b of bytes) bin += String.fromCharCode(b)
+  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "")
 }

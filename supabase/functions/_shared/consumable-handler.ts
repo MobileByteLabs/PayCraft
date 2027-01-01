@@ -88,6 +88,12 @@ export interface ConsumablePurchaseEvent {
   provider: string;
   /** Provider event name, for the failure message only. */
   eventType?: string;
+  /**
+   * The mode the purchase was made in (migration 259). A TEST purchase credits a test row, which a live
+   * reader never sees — before this a test-mode pack minted the same balance a real one does. The web PSP
+   * lanes pass it; the store lanes leave it out (recorded live, whatever the build).
+   */
+  mode?: "live" | "test";
 }
 
 export interface ConsumableGrantResult {
@@ -230,6 +236,7 @@ export async function handleConsumablePurchase(
     p_quantity: quantity,
     p_stable_txn_id: stableTxnId,
     p_idempotency_key: idempotencyKey,
+    p_mode: event.mode ?? "live",
   });
 
   if (grantError) {
@@ -237,4 +244,25 @@ export async function handleConsumablePurchase(
   }
 
   return { granted: true, quantity, balance: typeof balance === "number" ? balance : undefined };
+}
+
+/**
+ * Take back the units a REFUNDED purchase credited: one negative `refund` row mirroring the purchase row
+ * (same buyer, currency and mode), keyed so a redelivered refund event is absorbed.
+ *
+ * If the units were already spent or claimed, the balance goes negative on purpose — PayCraft cannot reach
+ * into the app's own ledger, so the app's server reads the negative balance (GET /v1/balances) and decides
+ * what to claw back. Returns how many rows were written: 0 = not a pack PayCraft credited, or already done.
+ */
+export async function handleConsumableRefund(
+  event: { tenantId: string | null; provider: string; stableTxnId: string | null },
+): Promise<number> {
+  if (!event.tenantId || !event.stableTxnId) return 0;
+  const { data, error } = await supabaseAdmin.rpc("entitlement_balance_refund", {
+    p_tenant_id: event.tenantId,
+    p_purchase_key: `${event.provider}:${event.stableTxnId}`,
+    p_refund_key: `${event.provider}:refund:${event.stableTxnId}`,
+  });
+  if (error) throw new Error(`consumable refund failed: ${error.message}`);
+  return typeof data === "number" ? data : 0;
 }

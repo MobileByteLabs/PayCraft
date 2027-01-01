@@ -23,11 +23,11 @@ const MAX_STEP_COST_USD = () => knob("ai_chat_max_step_cost_usd")
 
 /** Read tools the agent calls directly. */
 export const READ_TOOLS = [
-  "paycraft_readiness", "paycraft_tenant", "paycraft_products", "paycraft_product", "paycraft_providers",
+  "paycraft_readiness", "paycraft_platform_status", "paycraft_tenant", "paycraft_products", "paycraft_product", "paycraft_providers",
   "paycraft_provider_accounts", "paycraft_apps", "paycraft_sync_report", "paycraft_sync_events",
   "paycraft_coupons", "paycraft_paywall", "paycraft_onboarding_state", "paycraft_store_readiness",
   "paycraft_webhooks", "paycraft_attempts", "paycraft_attempt", "paycraft_payment_health", "paycraft_funnel",
-  "paycraft_analytics",
+  "paycraft_analytics", "paycraft_revenue",
 ] as const
 
 /** Write tools: the agent may only propose these; the user confirms each one. */

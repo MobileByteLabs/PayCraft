@@ -2,6 +2,7 @@ import { serve } from "https://deno.land/std@0.177.0/http/server.ts";
 import { withWebhookRateLimit } from "../_shared/webhook-rate-limit.ts";
 import { tenantIdFromPath } from "../_shared/webhook-path.ts";
 import { handleSubscriptionEvent } from "../_shared/subscription-handler.ts";
+import { lifetimePeriodEnd } from "../_shared/subscription-period.ts";
 
 /**
  * BTCPay Server Webhook Handler.
@@ -65,7 +66,9 @@ serve(withWebhookRateLimit({ bucket: "webhook:btcpay" }, async (req) => {
           status: "active",
           mode,
           periodStart: new Date(),
-          periodEnd: null, // Bitcoin payments are typically one-time; app logic handles expiry
+          // B1: a one-time Bitcoin payment is perpetual access. A null periodEnd read as not-premium
+          // (`NULL > now()` is false) and locked the paying buyer out; stamp the lifetime horizon.
+          periodEnd: lifetimePeriodEnd(),
           cancelAtPeriodEnd: false,
           tenantId,
           eventType,

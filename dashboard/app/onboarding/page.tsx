@@ -35,11 +35,15 @@ interface CustomerState {
  */
 function deriveStep(state: CustomerState | null): Step {
   if (!state?.tenant) return 1
-  const passed = new Set(
-    (state.app?.steps ?? []).filter((s) => s.status === "passed").map((s) => s.id),
+  const steps = state.app?.steps ?? []
+  const passed = new Set(steps.filter((s) => s.status === "passed").map((s) => s.id))
+  // A2 "reached" means passed (provider connected) OR blocked (the operator skipped — a truthful
+  // not-done, not a false pass). Either way the wizard moves on; A4 still requires a real pass.
+  const reached = new Set(
+    steps.filter((s) => s.status === "passed" || s.status === "blocked").map((s) => s.id),
   )
   if (passed.has("A4")) return 4
-  if (passed.has("A2")) return 3
+  if (reached.has("A2")) return 3
   return 2
 }
 
@@ -79,20 +83,57 @@ export default function OnboardingPage() {
 
   useEffect(() => { void refreshState() }, [refreshState])
 
-  /** Record a step as reached, with the evidence the trigger requires, then re-derive. */
+  /**
+   * Record a step, then re-derive. Returns {ok, error} so a caller can react to a server rejection —
+   * notably A2, which the server now refuses as `passed` unless a provider is actually connected (B4).
+   * Pass `opts.status: "blocked"` + a reason to record a truthful skip (not a false pass).
+   */
   const markStep = useCallback(
-    async (stepId: string, evidence: Record<string, unknown>) => {
+    async (
+      stepId: string,
+      evidence: Record<string, unknown>,
+      opts?: { status?: "passed" | "blocked"; blocked_reason?: string },
+    ): Promise<{ ok: boolean; error?: string }> => {
       const tenantId = serverState?.tenant?.id
-      if (!tenantId) return
-      await fetch("/api/onboarding/state", {
+      if (!tenantId) return { ok: false, error: "no_tenant" }
+      const res = await fetch("/api/onboarding/state", {
         method: "PATCH",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ tenant_id: tenantId, step_id: stepId, evidence }),
+        body: JSON.stringify({
+          tenant_id: tenantId,
+          step_id: stepId,
+          status: opts?.status,
+          blocked_reason: opts?.blocked_reason,
+          // A blocked skip carries no evidence (the trigger requires evidence only for passed/failed).
+          ...(opts?.status === "blocked" ? {} : { evidence }),
+        }),
       })
+      const body = (await res.json().catch(() => ({}))) as { error?: string }
       await refreshState()
+      return { ok: res.ok, error: body?.error }
     },
     [serverState, refreshState],
   )
+  const [a2Error, setA2Error] = useState<string | null>(null)
+
+  /** Step 2 "Continue": attempt the real A2 pass; the server verifies a provider is connected (B4). */
+  const confirmProvider = useCallback(async () => {
+    setA2Error(null)
+    const r = await markStep("A2", { via: "onboarding-wizard", verified: "active-provider" })
+    if (!r.ok) {
+      setA2Error(
+        r.error === "provider_not_connected"
+          ? "No active provider yet. Connect Stripe or add Razorpay keys, then click Continue."
+          : "Couldn't verify your provider connection. Please try again.",
+      )
+    }
+  }, [markStep])
+
+  /** Step 2 "skip for now": record a truthful blocked A2 (not a false pass) and move on. */
+  const skipProvider = useCallback(async () => {
+    setA2Error(null)
+    await markStep("A2", {}, { status: "blocked", blocked_reason: "pending-provider-credential" })
+  }, [markStep])
   const [appName, setAppName] = useState("")
   const [tenant, setTenant] = useState<{
     id: string
@@ -194,9 +235,10 @@ export default function OnboardingPage() {
           )}
           {step === 2 && tenant && (
             <Step2
-              tenant={tenant}
-              onContinue={() => void markStep("A2", { via: "onboarding-wizard", action: "provider-connected" })}
-              onBack={() => void refreshState()}
+              onConnect={() => window.open("/providers", "_blank", "noopener")}
+              onContinue={() => void confirmProvider()}
+              onSkip={() => void skipProvider()}
+              a2Error={a2Error}
             />
           )}
           {step === 3 && tenant && (
@@ -252,7 +294,7 @@ export default function OnboardingPage() {
           {step === 2 && (
             <Button
               type="button"
-              onClick={() => void markStep("A2", { via: "onboarding-wizard", action: "provider-connected" })}
+              onClick={() => void confirmProvider()}
               trailing={<ArrowRight className="w-4 h-4" strokeWidth={2.5} />}
             >
               Continue
@@ -376,12 +418,18 @@ function Step1({
 }
 
 function Step2({
+  onConnect,
   onContinue,
-  onBack,
+  onSkip,
+  a2Error,
 }: {
-  tenant: { id: string }
+  // Opens the real connect surface (/providers) — Stripe OAuth / manual keys / Razorpay keys all live
+  // there, so the wizard reuses it rather than faking a connect button.
+  onConnect: () => void
+  // Verifies and records A2 (the server refuses a pass unless a provider is actually connected).
   onContinue: () => void
-  onBack: () => void
+  onSkip: () => void
+  a2Error: string | null
 }) {
   return (
     <div>
@@ -391,9 +439,16 @@ function Step2({
         </h1>
         <p className="text-ink-500 text-sm">
           We'll route checkout through this provider when your users hit the
-          paywall. You can add more later from your dashboard.
+          paywall. Connect one below, then click Continue — you can add more later
+          from your dashboard.
         </p>
       </header>
+
+      {a2Error && (
+        <div className="mb-6 rounded-lg border border-warning-200 bg-warning-50 px-4 py-3 text-sm text-warning-800">
+          {a2Error}
+        </div>
+      )}
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div className="relative rounded-xl border-2 border-brand-500 bg-white p-5 shadow-lg shadow-brand-500/10">
@@ -416,7 +471,7 @@ function Step2({
             )}
           </ul>
           <Button
-            onClick={onContinue}
+            onClick={onConnect}
             size="lg"
             className="w-full mt-6 justify-center"
             trailing={<ArrowRight className="w-4 h-4" strokeWidth={2.5} />}
@@ -442,7 +497,7 @@ function Step2({
             )}
           </ul>
           <Button
-            onClick={onContinue}
+            onClick={onConnect}
             variant="secondary"
             size="lg"
             className="w-full mt-6 justify-center"
@@ -456,12 +511,13 @@ function Step2({
         Or{" "}
         <button
           type="button"
-          onClick={onContinue}
+          onClick={onSkip}
           className="text-brand-600 hover:text-brand-700 font-medium underline"
         >
           skip for now
         </button>{" "}
-        — connect later from the dashboard.
+        — connect later from the dashboard. You won't be able to take a payment
+        until a provider is connected.
       </div>
     </div>
   )

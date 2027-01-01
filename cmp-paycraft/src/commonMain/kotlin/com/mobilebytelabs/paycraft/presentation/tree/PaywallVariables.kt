@@ -87,18 +87,24 @@ private fun String.withoutOrphanSeparators(): String {
 
 private fun resolveVariable(name: String, price: PackagePrice?): String = when (name) {
     "product.price" -> price?.display.orEmpty()
+
     "product.price_per_period" -> price?.perPeriodNote.orEmpty()
+
     "product.offer_savings" -> price?.savingsPercent?.let { "$it%" }.orEmpty()
+
     // The WHOLE label, including the word, because a literal wrapped around an empty
     // variable survives the variable: "SAVE {{ product.offer_savings }}" on a plan with no
     // saving renders the chip "SAVE" — a badge that promises a discount and names none.
     "product.offer_savings_label" -> price?.savingsPercent?.let { "SAVE $it%" }.orEmpty()
+
     "product.trial_days" -> price?.trialDays?.takeIf { it > 0 }?.toString().orEmpty()
+
     // The WHOLE phrase, for the same reason offer_savings_label is: a literal wrapped
     // around an empty variable survives it, so "{{ product.trial_days }}-day free trial"
     // on a plan with no trial renders "-day free trial" at a paying customer.
     "product.trial_label" -> price?.trialDays?.takeIf { it > 0 }
         ?.let { "$it-day free trial" }.orEmpty()
+
     else -> ""
 }
 
@@ -134,8 +140,11 @@ internal fun PaywallNode.rendersNothing(
 ): Boolean = when (this) {
     is PaywallNode.Text ->
         substituteVariables(workflow.resolve(textLid, context.locale), price).isBlank()
+
     is PaywallNode.Spacer -> true
+
     is PaywallNode.Stack ->
         components.isNotEmpty() && components.all { it.rendersNothing(workflow, context, price) }
+
     else -> false
 }

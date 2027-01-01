@@ -68,17 +68,24 @@ import org.jetbrains.compose.resources.stringResource
 fun BannerPaywall(state: BillingState, onTap: () -> Unit, modifier: Modifier = Modifier) {
     val label: String = when (state) {
         is BillingState.Free -> stringResource(Res.string.paycraft_strip_upgrade)
+
         is BillingState.Premium -> when (val trial = state.trial) {
             null -> stringResource(Res.string.paycraft_strip_premium_active)
             else -> stringResource(Res.string.paycraft_strip_trial_days_left, trial.daysRemaining)
         }
+
         is BillingState.Loading -> stringResource(Res.string.paycraft_strip_checking)
+
         is BillingState.Error -> stringResource(Res.string.paycraft_strip_sync_failed)
+
         // Not an error: the store is still collecting the money. Never invite a second purchase.
         is BillingState.PaymentPending -> stringResource(Res.string.paycraft_strip_payment_pending)
+
         // A failed renewal: premium is paused until the card is fixed — the tap opens the paywall's fix surface.
         is BillingState.BillingIssue -> stringResource(Res.string.paycraft_strip_billing_issue)
+
         is BillingState.DeviceConflict -> stringResource(Res.string.paycraft_strip_verify_ownership)
+
         is BillingState.OwnershipVerified -> stringResource(Res.string.paycraft_strip_manage)
     }
 
@@ -93,8 +100,11 @@ fun BannerPaywall(state: BillingState, onTap: () -> Unit, modifier: Modifier = M
             } else {
                 colors.primaryContainer to colors.onPrimaryContainer
             }
+
         is BillingState.Error, is BillingState.BillingIssue -> colors.errorContainer to colors.onErrorContainer
+
         is BillingState.PaymentPending, is BillingState.Loading -> colors.surfaceVariant to colors.onSurfaceVariant
+
         else -> colors.secondaryContainer to colors.onSecondaryContainer
     }
 

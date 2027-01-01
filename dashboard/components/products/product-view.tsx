@@ -7,6 +7,10 @@ import { useDashboard } from "@/components/app-providers"
 import { ProductSyncPanel } from "@/components/products/product-sync-panel"
 import { ProviderDetailsSection } from "@/components/products/provider-details-section"
 import { PROVIDER_CONNECTED_COLUMNS, isProviderConnected } from "@/lib/provider-connected"
+import { CopyButton } from "@/components/ui/copy-button"
+
+const checkoutLink = (apiKey: string, sku: string) =>
+  `${typeof window === "undefined" ? "" : window.location.origin}/pay/checkout?key=${encodeURIComponent(apiKey)}&sku=${encodeURIComponent(sku)}`
 
 /**
  * Read-only product detail page. The default landing for an existing
@@ -19,7 +23,7 @@ export function ProductView({ productId }: { productId: string }) {
   const query = useQuery({
     queryKey: ["products", tenantId, "view", productId],
     queryFn: async () => {
-      const [productRes, pricingRes, providersRes] = await Promise.all([
+      const [productRes, pricingRes, providersRes, keyRes] = await Promise.all([
         supabase.from("tenant_products").select("*").eq("id", productId).eq("tenant_id", tenantId).maybeSingle(),
         supabase
           .from("tenant_pricing")
@@ -34,12 +38,15 @@ export function ProductView({ productId }: { productId: string }) {
           .from("tenant_providers")
           .select(`${PROVIDER_CONNECTED_COLUMNS}, live_payment_links, test_payment_links`)
           .eq("tenant_id", tenantId),
+        // The publishable key, for this product's hosted checkout link (public by design: it ships in every app).
+        supabase.from("tenants").select("api_key_live").eq("id", tenantId).maybeSingle(),
       ])
       if (productRes.error) throw new Error(productRes.error.message)
       return {
         product: productRes.data as any,
         pricingRows: (pricingRes.data ?? []) as any[],
         providerRows: (providersRes.data ?? []) as any[],
+        apiKey: ((keyRes.data as any)?.api_key_live ?? null) as string | null,
       }
     },
   })
@@ -171,6 +178,21 @@ export function ProductView({ productId }: { productId: string }) {
           </Link>
         </div>
       </div>
+
+      {/* The hosted checkout: one link that shows this product's price and every way to pay for the buyer's country. */}
+      {p.active && query.data.apiKey ? (
+        <div className="rounded-xl border border-ink-200 bg-white p-4">
+          <p className="text-sm font-semibold text-ink-900">Checkout link</p>
+          <p className="mt-1 text-sm text-ink-500">
+            Send a buyer here from your site or app. They see the price in their currency and every payment option
+            available where they are. Add <span className="font-mono text-xs">&amp;return_url=</span> to bring them back.
+          </p>
+          <div className="mt-3 flex items-center gap-2 rounded-lg bg-ink-50 pl-3">
+            <code className="min-w-0 flex-1 truncate font-mono text-xs text-ink-700">{checkoutLink(query.data.apiKey, p.sku)}</code>
+            <CopyButton value={checkoutLink(query.data.apiKey, p.sku)} />
+          </div>
+        </div>
+      ) : null}
 
       {/* Provider sync — first because it's the most-actioned panel after a save */}
       <ProductSyncPanel

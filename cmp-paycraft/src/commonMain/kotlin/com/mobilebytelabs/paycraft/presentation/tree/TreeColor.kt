@@ -25,8 +25,11 @@ import com.mobilebytelabs.paycraft.ui.theme.parseHexColor
 internal fun treeColorOrNull(hex: String?): Color? {
     val raw = hex?.trim()?.removePrefix("#")?.takeIf { it.isNotEmpty() } ?: return null
     val androidOrder = when (raw.length) {
-        8 -> raw.substring(6, 8) + raw.substring(0, 6) // RRGGBBAA → AARRGGBB
+        8 -> raw.substring(6, 8) + raw.substring(0, 6)
+
+        // RRGGBBAA → AARRGGBB
         6 -> raw
+
         else -> return null
     }
     return parseHexColor(androidOrder).takeIf { it != Color.Unspecified }
@@ -48,12 +51,18 @@ internal fun treeColorOrNull(hex: String?): Color? {
 internal fun treeTokenColorOrNull(raw: String?, colors: com.mobilebytelabs.paycraft.ui.theme.PayCraftColors): Color? =
     when (raw?.trim()?.lowercase()) {
         "accent" -> colors.accent
+
         // The 10%-alpha wash behind a selected plan. Derived from the accent rather than authored,
         // so it tracks a tenant's brand instead of drifting from it.
         "accent_soft" -> colors.accent.copy(alpha = 0.10f)
+
         "on_accent" -> colors.onAccent
+
         "surface" -> colors.surface
+
         "on_surface" -> colors.onSurface
+
         "on_surface_variant" -> colors.onSurfaceVariant
+
         else -> null
     }

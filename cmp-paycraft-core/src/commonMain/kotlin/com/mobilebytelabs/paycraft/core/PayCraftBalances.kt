@@ -93,12 +93,16 @@ public class PayCraftBalances internal constructor(
                 mirror.value = mirror.value + (sku to (balanceOf(sku) + quantity))
                 false
             }
-            result == null -> true // queued; reconcile replays it
+
+            result == null -> true
+
+            // queued; reconcile replays it
             result.isSuccess -> {
                 store.dequeueSpend(key)
                 mirror.value = mirror.value + (sku to result.getOrDefault(balanceOf(sku)))
                 true
             }
+
             else -> {
                 // The server REFUSED (insufficient funds server-side). Drop the outbox row — a
                 // retry would be refused identically — and let reconcile restore the true number.

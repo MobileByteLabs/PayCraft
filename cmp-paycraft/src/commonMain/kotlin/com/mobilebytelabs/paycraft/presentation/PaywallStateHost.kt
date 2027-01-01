@@ -169,11 +169,15 @@ fun PaywallStateHost(
                             onRestore = onRestore,
                         )
                     }
+
                 is BillingState.PaymentPending -> PaymentPendingContent(state.productId)
+
                 // A failed renewal: say why premium is paused and offer the one fix. Without a provider payment
                 // page the button falls back to the paywall's restore path, which re-syncs the account.
                 is BillingState.BillingIssue -> BillingIssueContent(state, onManage = onRestore)
+
                 is BillingState.DeviceConflict -> DeviceConflictContent(state, onAction)
+
                 is BillingState.OwnershipVerified -> OwnershipVerifiedContent(state, onAction)
             }
         }
@@ -208,9 +212,11 @@ private fun FreeArm(
                 val sku = paywall.popularPlanSku
                 when {
                     sku.isNullOrBlank() -> false
+
                     // The correct mapping, once a tenant has offerings: the role
                     // fronts a product, and that product has the sku.
                     config.productForRole(role)?.sku == sku -> true
+
                     // Legacy shape. `popularPlanSku` predates roles entirely, and a
                     // v1 tenant has no offerings to map through — so the feature
                     // would be lost for exactly the tenants it was built for. v1

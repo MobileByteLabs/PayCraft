@@ -17,6 +17,8 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.106.1"
 import { runCritical } from "../attempt-alerts/engine.ts"
 import { parseStitchClock, stitchOnce } from "./stitch.ts"
 import { ready as knobsReady } from "../_shared/rconfig.ts"
+import { buildRecoverDeps } from "../attempt-recover/deps.ts"
+import { runRecover } from "../attempt-recover/run.ts"
 
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } })
@@ -44,8 +46,10 @@ export async function handleAttemptStitch(req: Request): Promise<Response> {
     await knobsReady() // cutoffs and alert thresholds are rconfig knobs; a stale or failed load serves the defaults
     const result = await stitchOnce(db, now)
     const alerts = await runCritical(db, now).catch((e) => ({ errors: [(e as Error).message] }))
-    console.log(`[attempt-stitch] at=${now.toISOString()} ${JSON.stringify(result)} alerts=${JSON.stringify(alerts)}`)
-    return json(200, { ok: true, at: now.toISOString(), ...result, alerts })
+    // Buyer win-back for web abandons closed this tick (migration 246); best-effort, never fails the stitch.
+    const recover = await runRecover(buildRecoverDeps(db, now)).catch((e) => ({ errors: [(e as Error).message] }))
+    console.log(`[attempt-stitch] at=${now.toISOString()} ${JSON.stringify(result)} alerts=${JSON.stringify(alerts)} recover=${JSON.stringify(recover)}`)
+    return json(200, { ok: true, at: now.toISOString(), ...result, alerts, recover })
   } catch (e) {
     console.error("[attempt-stitch] failed:", (e as Error).message)
     return json(500, { error: (e as Error).message })

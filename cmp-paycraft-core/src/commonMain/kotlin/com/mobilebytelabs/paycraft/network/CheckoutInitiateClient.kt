@@ -154,15 +154,19 @@ class CheckoutInitiateClient(private val httpClient: HttpClient, private val bac
                         Result.Ok(body.url, body.provider, body.subscriptionId)
                     }
                 }
+
                 HttpStatusCode.Unauthorized -> Result.Error("Invalid API key")
+
                 HttpStatusCode.TooManyRequests ->
                     Result.Rejected("Too many checkout attempts — try again in a minute")
+
                 // 409 is the server saying the request was understood and cannot be served as asked
                 // (no plan for this currency, provider not connected, product is not a subscription).
                 // Those messages are written for a human and are worth passing through verbatim.
                 HttpStatusCode.Conflict, HttpStatusCode.BadRequest, HttpStatusCode.NotFound -> {
                     Result.Rejected(errorOf(response.bodyAsText()) ?: "Checkout is not available for this plan")
                 }
+
                 else -> Result.Error(
                     errorOf(response.bodyAsText()) ?: "Checkout failed (HTTP ${response.status.value})",
                 )

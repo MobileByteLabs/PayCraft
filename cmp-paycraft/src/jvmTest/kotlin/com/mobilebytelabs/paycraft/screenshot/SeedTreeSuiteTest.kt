@@ -160,9 +160,13 @@ class SeedTreeSuiteTest {
                         packages += n
                         walk(n.stack)
                     }
+
                     is PaywallNode.Stack -> n.components.forEach(::walk)
+
                     is PaywallNode.Footer -> n.components.forEach(::walk)
+
                     is PaywallNode.PurchaseButton -> walk(n.stack)
+
                     else -> Unit
                 }
             }

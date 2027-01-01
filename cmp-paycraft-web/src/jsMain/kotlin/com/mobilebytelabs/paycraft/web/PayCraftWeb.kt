@@ -65,16 +65,9 @@ class PayCraftWeb(
     private val anonKey: String = PayCraftBackend.Cloud.supabaseAnonKey,
 ) {
     private val base = (backendUrl ?: PayCraftBackend.Cloud.supabaseUrl).trimEnd('/')
-    private val mode = when (mode?.lowercase()) {
-        "test" -> "test"
-        "live" -> "live"
-        else -> if (apiKey.startsWith("pk_test_")) "test" else "live"
-    }
+    private val mode = resolveMode(apiKey, mode)
     internal val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private val json = Json {
-        ignoreUnknownKeys = true
-        coerceInputValues = true
-    }
+    private val json = webJson
     private var cachedConfig: SuiteConfig? = null
 
     // Seams — replaced by tests; not part of the exported API.
@@ -352,6 +345,9 @@ class PayCraftWeb(
      */
     fun paymentOptions(sku: String, currency: String?): Array<WebPaymentOption> {
         val cfg = cachedConfig ?: return emptyArray()
+        // The server's own list (/config `payment_options`: UPI as its own option, every provider the app has)
+        // for the currency it priced; the local rules below answer for any other currency or an older backend.
+        served(sku, currency)?.let { return webOptions(it) }
         return PayCraftContract.webPaymentOptions(cfg, sku, mode == "test", currency, chargeableBySku[sku].orEmpty())
             .map {
                 val info = paymentMethods(it, currency ?: productCurrency(sku))
@@ -365,6 +361,19 @@ class PayCraftWeb(
                 )
             }
             .toTypedArray()
+    }
+
+    /**
+     * PayCraft's hosted checkout page for [sku]: it shows the price in the buyer's currency and every way this
+     * app can take the payment where they are (UPI, cards, netbanking, wallets, international cards), then
+     * returns them to [returnUrl] (null = this page). The simplest checkout a site can offer — just navigate
+     * to it; no sign-in is needed first, the page asks for the email (pre-filled when one is known).
+     * Null on a self-hosted backend, which has no hosted page.
+     */
+    fun hostedCheckoutUrl(sku: String, returnUrl: String?): String? = if (geoUrl != CLOUD_GEO_URL) {
+        null
+    } else {
+        hostedUrl(apiKey, sku, store.email().orEmpty(), returnUrl ?: currentPage().orEmpty(), mode == "test")
     }
 
     /** [checkoutUrl] with the provider the buyer chose from [paymentOptions] (ignored if it cannot charge). */
@@ -427,13 +436,7 @@ class PayCraftWeb(
         ) {
             return null
         }
-        return WebExitSurvey(
-            cfg.title,
-            cfg.reasons.map {
-                WebSurveyReason(it.code, it.label, it.freeText)
-            }.toTypedArray(),
-            cfg.exitOffer != null,
-        )
+        return cfg.toWeb()
     }
 
     /** The survey is on screen, asked at [step] (`provider`, `checkout`, `paywall`…): starts its cap, records the view. */
@@ -473,6 +476,7 @@ class PayCraftWeb(
     private fun winbackFrom(raw: String?, sku: String?): WebWinback =
         when (val r = raw?.let { PayCraftContract.decodeWinbackForWeb(it, sku) } ?: WinbackResult.None) {
             is WinbackResult.Message -> WebWinback("message", r.text, null)
+
             is WinbackResult.Offer -> {
                 val o = r.offer
                 // Only an offer the web can apply is an offer here (a store-only discount is no use on a website).
@@ -483,6 +487,7 @@ class PayCraftWeb(
                 track(PayCraftEventName.OfferView, PayCraftStep.Offer, sku, null, null, "${o.percentOff}pct", null)
                 WebWinback("offer", null, web)
             }
+
             WinbackResult.None -> WebWinback("none", null, null)
         }
 
@@ -543,6 +548,13 @@ class PayCraftWeb(
 
     private var chargeableBySku: Map<String, Map<String, Set<String>>> = emptyMap()
 
+    // /config's `products[].payment_options`, as sent (supabase/functions/_shared/payment-options.ts).
+    private var servedOptions: Map<String, List<JsonObject>> = emptyMap()
+
+    /** The server's options for [sku], when [currency] is the one it priced them for (null = that one). */
+    private fun served(sku: String, currency: String?): List<JsonObject>? = servedOptions[sku]
+        ?.takeIf { it.isNotEmpty() && (currency == null || currency.equals(productCurrency(sku), true)) }
+
     /** The currency [sku] is shown in for this visitor (their region's price), or null before [config]. */
     internal fun productCurrency(sku: String): String? =
         cachedConfig?.products?.firstOrNull { it.sku == sku }?.toWeb()?.currency
@@ -569,14 +581,17 @@ class PayCraftWeb(
         cachedConfig = cfg
         exitSurvey = PayCraftContract.decodeExitSurvey(res.body)
         // The per-currency price/plan maps the shared model does not carry: which providers can charge what.
+        val served = HashMap<String, List<JsonObject>>()
         chargeableBySku = runCatching {
             val test = mode == "test"
             json.parseToJsonElement(res.body).jsonObject["products"]?.jsonArray.orEmpty().mapNotNull { e ->
                 val o = e as? JsonObject ?: return@mapNotNull null
                 val sku = o["sku"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
+                served[sku] = (o["payment_options"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
                 sku to PayCraftContract.chargeableCurrencies(o, test)
             }.toMap()
         }.getOrDefault(emptyMap())
+        servedOptions = served
         return cfg.toWebConfig()
     }
 
@@ -619,15 +634,6 @@ class PayCraftWeb(
         maxDevicesSeen = reg.maxDevices
         return SignInResult(email, reg.conflict, reg.conflictingDeviceName)
     }
-
-    /** The session's email claim — base64url-decoded with the browser's `atob` (no Base64 code in the bundle). */
-    private fun sessionEmail(accessToken: String): String? = runCatching {
-        val b64 = accessToken.split('.')[1].replace('-', '+').replace('_', '/')
-        val padded = b64 + "=".repeat((base64Block - b64.length % base64Block) % base64Block)
-        PayCraftContract.emailClaim(js("atob")(padded) as String)
-    }.getOrNull()
-
-    private val base64Block = 4 // base64 decodes in 4-character blocks; a JWT segment drops the `=` padding
 
     private var conflictDevices: List<ActiveDevice> = emptyList()
     private var maxDevicesSeen: Int = 1
@@ -705,6 +711,13 @@ class PayCraftWeb(
             loadConfig()
             cachedConfig!!
         }
+        // An option only the server knows how to open (UPI, a provider paid through its link): the local routing
+        // below knows Stripe and Razorpay, which keep their own path (payment links, win-back offers).
+        if (provider != null && provider != "stripe" && provider != "razorpay") {
+            served(sku, currency)?.firstOrNull { it.str("id") == provider }?.let { o ->
+                return o.str("url") ?: serverCheckoutUrl(sku, productCurrency(sku), provider, email, null)
+            }
+        }
         val route = PayCraftContract.routeWebCheckout(
             cfg,
             sku,
@@ -734,6 +747,7 @@ class PayCraftWeb(
                 } else {
                     route.url
                 }
+
             is WebCheckoutRoute.ServerCheckout -> serverCheckoutUrl(
                 sku,
                 route.currency,
@@ -744,6 +758,7 @@ class PayCraftWeb(
                         (route.provider == "razorpay" && it.razorpay)
                 },
             )
+
             is WebCheckoutRoute.Unavailable -> throw PayCraftWebError(route.reason.code(), route.message)
         }
     }
@@ -887,3 +902,67 @@ private val sendBeaconJs: (String, String) -> Boolean = js(
 
 /** The `winback` reason code of the exit offer (migration 226). */
 private const val EXIT_OFFER = "exit_offer"
+
+/** `"test"` or `"live"`: an explicit [mode] wins, otherwise the key's prefix decides. */
+private fun resolveMode(apiKey: String, mode: String?): String = when (mode?.lowercase()) {
+    "test" -> "test"
+
+    "live" -> "live"
+
+    else -> {
+        // A modeless key (`pk_<hex>`, migration 148+) carries no tier signal. The web client has no
+        // build-identity to resolve mode from (the KMP SDK's basis), so an un-prefixed key with no
+        // explicit `mode` resolves to LIVE — which silently transacted real money on staging sites.
+        // Don't flip the default (a prod site relies on it), but make the ambiguity LOUD so the
+        // integrator sets mode explicitly. Passing `mode = "test"` on staging silences this.
+        if (!apiKey.startsWith("pk_test_") && !apiKey.startsWith("pk_live_")) {
+            console.warn(
+                "PayCraftWeb: key has no pk_test_/pk_live_ prefix and no explicit mode — defaulting " +
+                    "to LIVE (real charges). Pass mode = \"test\" on staging/dev to be sure.",
+            )
+        }
+        if (apiKey.startsWith("pk_test_")) "test" else "live"
+    }
+}
+
+private fun JsonObject.str(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull
+
+/** The server's `payment_options` rows as the options a site renders. */
+private fun webOptions(list: List<JsonObject>): Array<WebPaymentOption> = list.map { o ->
+    WebPaymentOption(
+        o.str("id").orEmpty(),
+        o.str("name").orEmpty(),
+        o.str("summary").orEmpty(),
+        (o["methods"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.str("label") }.toTypedArray(),
+        (o["card_brands"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.toTypedArray(),
+        o.str("note"),
+    )
+}.toTypedArray()
+
+// Plain concatenation on purpose: a StringBuilder and a lambda each add classes to a size-capped bundle.
+private fun hostedUrl(apiKey: String, sku: String, email: String, returnUrl: String, test: Boolean): String =
+    CLOUD_GEO_URL.removeSuffix("/api/geo") + "/pay/checkout?key=" + apiKey + "&sku=" + encodeURIComponent(sku) +
+        "&email=" + encodeURIComponent(email) + "&return_url=" + encodeURIComponent(returnUrl) +
+        (if (test) "&mode=test" else "")
+
+/** The session's email claim — base64url-decoded with the browser's `atob` (no Base64 code in the bundle). */
+private fun sessionEmail(accessToken: String): String? = runCatching {
+    val b64 = accessToken.split('.')[1].replace('-', '+').replace('_', '/')
+    val padded = b64 + "=".repeat((BASE64_BLOCK - b64.length % BASE64_BLOCK) % BASE64_BLOCK)
+    PayCraftContract.emailClaim(js("atob")(padded) as String)
+}.getOrNull()
+
+private const val BASE64_BLOCK = 4 // base64 decodes in 4-character blocks; a JWT segment drops the `=` padding
+
+private val webJson = Json {
+    ignoreUnknownKeys = true
+    coerceInputValues = true
+}
+
+private fun ExitSurveyConfig.toWeb() = WebExitSurvey(
+    title,
+    reasons.map { WebSurveyReason(it.code, it.label, it.freeText) }.toTypedArray(),
+    exitOffer != null,
+)
+
+private external fun encodeURIComponent(value: String): String

@@ -42,19 +42,39 @@ import { knob } from "../_shared/rconfig.ts"
 import { preflight, withCors } from "../_shared/cors.ts";
 import { pickByCurrency, returnUrls, stripeSessionForm } from "./stripe-session.ts";
 import { razorpaySubscriptionPayload } from "./razorpay-subscription.ts";
-import { razorpayCheckoutTarget } from "./razorpay-return.ts";
+import { razorpayCheckoutTarget, upiAuthAmount } from "./razorpay-return.ts";
+import { orderAmount, orderNotes, orderPayload } from "./razorpay-order.ts";
 import { buyerRef, type OfferCoupon, offerUsable, type OfferRow } from "../_shared/winback-offer.ts";
 import { effectiveTrial } from "../_shared/trial.ts";
+import {
+  compEnd, COUPON_MESSAGES, couponRefusal, type CouponRow, discounted, grantRef, stripeCouponId,
+} from "../_shared/coupon-code.ts";
+import { handleConsumablePurchase } from "../_shared/consumable-handler.ts";
+import { handleSubscriptionEvent } from "../_shared/subscription-handler.ts";
 import { deviceCaller, identityMode, offerAllowed } from "../_shared/device-caller.ts";
 import {
   attemptBestEffort,
   closeAsFailed,
+  closeAsGranted,
   normaliseAttemptId,
   openAttempt,
   transitionAttempt,
 } from "../_shared/payment-attempts.ts";
 
 const RAZORPAY_API = "https://api.razorpay.com/v1";
+
+/** The amount of one billing cycle of [planId], in minor units — null when Razorpay does not answer. */
+async function razorpayPlanAmount(planId: string, keyId: string, keySecret: string): Promise<number | null> {
+  try {
+    const res = await fetch(`${RAZORPAY_API}/plans/${encodeURIComponent(planId)}`, {
+      headers: { Authorization: "Basic " + btoa(`${keyId}:${keySecret}`) },
+    });
+    const amount = Number((await res.json())?.item?.amount);
+    return res.ok && Number.isInteger(amount) && amount > 0 ? amount : null;
+  } catch {
+    return null;
+  }
+}
 const STRIPE_API = "https://api.stripe.com/v1";
 
 interface CustomerInput {
@@ -177,8 +197,15 @@ async function handleCheckoutInitiateInner(req: Request): Promise<Response> {
   const requestedCurrency = typeof body.currency === "string" ? body.currency : null;
   // Which PSP the SDK routed this buyer to (the provider /config bound for their currency). Absent from
   // older SDKs, which only ever reached this lane for Razorpay.
+  // `upi` is its own way to pay, processed by Razorpay: the same subscription, opened on PayCraft's pay page
+  // with Razorpay Checkout showing UPI only (_shared/payment-options.ts).
+  const upiOnly = body.provider === "upi";
+  // The method the buyer already picked on the checkout page, so Razorpay opens on it instead of asking again.
+  const pickedMethod: string | null = upiOnly
+    ? "upi"
+    : ["card", "netbanking", "wallet"].includes(String(body.method)) ? String(body.method) : null;
   const provider = body.provider === "stripe" ? "stripe" : "razorpay";
-  if (body.provider != null && body.provider !== "stripe" && body.provider !== "razorpay") {
+  if (body.provider != null && body.provider !== "stripe" && body.provider !== "razorpay" && !upiOnly) {
     return json({ error: `provider ${String(body.provider)} has no server checkout` }, 400);
   }
   // The SDK's purchase-attempt id (paycraft-attempt-observability). Optional — older SDKs send none and
@@ -240,7 +267,7 @@ async function handleCheckoutInitiateInner(req: Request): Promise<Response> {
   const attempt = checkoutAttemptCtx(supabase, attemptId, provider);
   try {
     return await checkoutForTenant(supabase, req, body, attempt, {
-      tenantId, mode, provider, sku, productId, customer, requestedCurrency,
+      tenantId, mode, provider, sku, productId, customer, requestedCurrency, upiOnly, pickedMethod,
     });
   } catch (e) {
     // An unexpected throw is a server failure of this attempt too; the outer handler still answers 500.
@@ -271,14 +298,16 @@ async function checkoutForTenant(
     productId: string | null;
     customer: CustomerInput;
     requestedCurrency: string | null;
+    upiOnly: boolean;
+    pickedMethod: string | null;
   },
 ): Promise<Response> {
-  const { tenantId, mode, provider, sku, productId, customer, requestedCurrency } = c;
+  const { tenantId, mode, provider, sku, productId, customer, requestedCurrency, upiOnly, pickedMethod } = c;
   const productQuery = supabase
     .from("tenant_products")
     // One literal: supabase-js types the row from it (a concatenated string types it as an error).
     .select(
-      "id, sku, type, interval, trial_enabled, trial_duration_days, razorpay_plan_id_by_currency, razorpay_plan_id_by_currency_test, display_name, stripe_price_id_by_currency, stripe_price_id_by_currency_test, live_stripe_ids_verified",
+      "id, sku, type, interval, grant_quantity, base_price_cents, base_currency, pricing_mode, global_price_cents, global_currency, trial_enabled, trial_duration_days, razorpay_plan_id_by_currency, razorpay_plan_id_by_currency_test, display_name, stripe_price_id_by_currency, stripe_price_id_by_currency_test, live_stripe_ids_verified",
     )
     .eq("tenant_id", tenantId)
     .eq("active", true);
@@ -294,16 +323,30 @@ async function checkoutForTenant(
     return attempt.refuse(404, { error: "product_not_found" },
       { stage: "server", code: "product_not_found", message: `no active product ${productId ?? sku}` });
   }
+  // A buyer-entered code (`coupon_code`). Checked HERE, against tenant_coupons — and refused by name when it
+  // cannot be used, because a silent full-price checkout after "apply code" is a charge the buyer did not agree to.
+  let coupon: CouponRow | null = null;
+  const couponCode = typeof body.coupon_code === "string" ? body.coupon_code.trim().toUpperCase().slice(0, 64) : "";
+  if (couponCode) {
+    if (typeof body.offerId === "string" && body.offerId.length > 0) return refuseCoupon(attempt, "coupon_with_offer");
+    const { data: row } = await supabase.from("tenant_coupons")
+      .select("id,code,percent_off,duration,duration_in_months,max_redemptions,times_redeemed,redeem_by,applies_to_product_ids,active,razorpay_offer_id")
+      .eq("tenant_id", tenantId).eq("code", couponCode).maybeSingle();
+    const why = couponRefusal(row as CouponRow | null, product.id, Date.now());
+    if (why) return refuseCoupon(attempt, why);
+    coupon = row as CouponRow;
+    // 100% off: nothing to charge (Razorpay refuses a zero amount), so PayCraft grants it itself.
+    if (coupon.percent_off >= 100) {
+      return await couponGrant(supabase, req, body, tenantId, mode, product, customer.email!, coupon, attempt);
+    }
+  }
+
   // A one-time product on Stripe gets a `payment` session: the web SDK sends every Stripe buy from a page
   // through here so the buyer returns to the site (a payment link strands them on Stripe's page), and the
   // 409 this used to return broke every web lifetime purchase (Status Saver pro-lifetime, 2026-11-23).
-  // Razorpay one-time products keep their payment link — this lane creates Razorpay SUBSCRIPTIONS only.
+  // A one-time product on Razorpay (or UPI) gets an ORDER paid on PayCraft's pay page — see razorpay-order.ts.
   if (product.type !== "subscription" && provider !== "stripe") {
-    return attempt.refuse(
-      409,
-      { error: "product is not a subscription — use the payment link from /config for one-time products" },
-      { stage: "server", code: "not_a_subscription", message: `product ${product.sku} is ${product.type}` },
-    );
+    return await razorpayOrderCheckout(supabase, req, body, tenantId, mode, product, customer, requestedCurrency, upiOnly, attempt, pickedMethod, coupon);
   }
 
   // A win-back offer (the exit survey's discount). Refused — not silently dropped — when it is not this
@@ -327,8 +370,10 @@ async function checkoutForTenant(
   }
 
   if (provider === "stripe") {
-    return await stripeCheckout(supabase, req, body, tenantId, mode, product, customer, requestedCurrency, winback, attempt);
+    return await stripeCheckout(supabase, req, body, tenantId, mode, product, customer, requestedCurrency, winback, attempt, coupon);
   }
+  // A Razorpay subscription can only be discounted by an Offer that exists at Razorpay (the coupon's sync).
+  if (coupon && !coupon.razorpay_offer_id) return refuseCoupon(attempt, "coupon_not_supported");
 
   // Plan ids are ACCOUNT-scoped per mode: a test key cannot see a live plan. Sending the live map in
   // test mode answered "The ID provided is invalid or could not be found", so no app could take a
@@ -341,6 +386,12 @@ async function checkoutForTenant(
   );
   if ("error" in resolved) {
     return attempt.refuse(409, { error: resolved.error }, { stage: "server", code: "no_plan_for_currency", message: resolved.error });
+  }
+  // UPI moves rupees only: a plan in another currency cannot be paid by UPI, so say so rather than open a
+  // card-less checkout the buyer cannot complete.
+  if (upiOnly && resolved.currency !== "INR") {
+    return attempt.refuse(409, { error: "upi_needs_inr", currency: resolved.currency },
+      { stage: "server", code: "upi_needs_inr", message: `UPI checkout asked for a ${resolved.currency} plan` });
   }
 
   // `tenant_psp_credential_resolve`, NOT `tenant_providers_decrypt_key`. The latter is the
@@ -379,6 +430,7 @@ async function checkoutForTenant(
     winback: winback?.coupon.razorpay_offer_id
       ? { razorpayOfferId: winback.coupon.razorpay_offer_id, offerId: winback.offer.id }
       : null,
+    coupon: coupon?.razorpay_offer_id ? { razorpayOfferId: coupon.razorpay_offer_id, couponId: coupon.id } : null,
   });
 
   const rzpRes = await fetch(`${RAZORPAY_API}/subscriptions`, {
@@ -439,6 +491,12 @@ async function checkoutForTenant(
     origin: req.headers.get("origin"),
     email: customer.email ?? null,
     productName: (product.display_name as string | null) ?? product.sku,
+    method: pickedMethod,
+    // For the pay page's direct UPI QR: the plan's own amount, asked of Razorpay (never derived from our price).
+    amount: upiOnly
+      ? upiAuthAmount(await razorpayPlanAmount(resolved.planId, keyId, keySecret), effectiveTrial(product).days)
+      : null,
+    contact: customer.phone,
   });
   let checkoutUrl = rzpJson.short_url;
   if (target.row) {
@@ -452,9 +510,112 @@ async function checkoutForTenant(
   return json({
     url: checkoutUrl,
     provider: "razorpay",
-    method: "razorpay",
+    method: upiOnly ? "upi" : "razorpay",
     currency: resolved.currency,
     subscription_id: rzpJson.id,
+    status: rzpJson.status ?? "created",
+  });
+}
+
+/**
+ * The Razorpay one-time lane: an Order for the product's price in the buyer's currency, paid on PayCraft's pay
+ * page (which shows UPI only when the buyer chose UPI) and granted by `razorpay-webhook` on `payment.captured`.
+ */
+async function razorpayOrderCheckout(
+  // deno-lint-ignore no-explicit-any
+  supabase: any,
+  req: Request,
+  body: Record<string, unknown>,
+  tenantId: string,
+  mode: "test" | "live",
+  // deno-lint-ignore no-explicit-any
+  product: any,
+  customer: CustomerInput,
+  requestedCurrency: string | null,
+  upiOnly: boolean,
+  attempt: CheckoutAttemptCtx,
+  pickedMethod: string | null = null,
+  coupon: CouponRow | null = null,
+): Promise<Response> {
+  const currency = (requestedCurrency ?? (upiOnly ? "INR" : product.base_currency ?? "INR")).toUpperCase();
+  if (upiOnly && currency !== "INR") {
+    return attempt.refuse(409, { error: "upi_needs_inr", currency },
+      { stage: "server", code: "upi_needs_inr", message: `UPI checkout asked for ${currency}` });
+  }
+  const { data: pricing } = await supabase
+    .from("tenant_pricing")
+    .select("currency, amount_cents")
+    .eq("tenant_id", tenantId)
+    .eq("product_id", product.id);
+  const price = orderAmount(product, pricing ?? [], currency);
+  if ("error" in price) {
+    return attempt.refuse(409, { error: price.error }, { stage: "server", code: "no_price_for_currency", message: price.error });
+  }
+  if (coupon) {
+    price.amount = discounted(price.amount, coupon.percent_off);
+    // Razorpay's smallest order is 100 minor units (₹1).
+    if (price.amount < 100) return refuseCoupon(attempt, "coupon_amount_too_low");
+  }
+
+  const { data: keys, error: keyErr } = await supabase
+    .rpc("tenant_psp_credential_resolve", { p_tenant_id: tenantId, p_provider: "razorpay", p_mode: mode })
+    .single();
+  const keyId = (keys as { key_id?: string } | null)?.key_id;
+  const keySecret = (keys as { secret_key?: string } | null)?.secret_key;
+  if (keyErr || !keyId || !keySecret) {
+    const error = `razorpay ${mode} credentials not configured for this tenant`;
+    return attempt.refuse(409, { error }, { stage: "server", code: "credentials_missing", message: error });
+  }
+
+  const notes = orderNotes({
+    email: customer.email!, tenantId, productId: product.id, sku: product.sku, mode, attemptId: attempt.attemptId,
+    couponId: coupon?.id ?? null,
+  });
+  const rzpRes = await fetch(`${RAZORPAY_API}/orders`, {
+    method: "POST",
+    headers: { Authorization: "Basic " + btoa(`${keyId}:${keySecret}`), "Content-Type": "application/json" },
+    body: JSON.stringify(orderPayload(price.amount, price.currency, notes, Date.now())),
+  });
+  const rzpJson = await rzpRes.json().catch(() => ({}));
+  if (!rzpRes.ok || !rzpJson?.id) {
+    const detail = rzpJson?.error?.description ?? `razorpay ${rzpRes.status}`;
+    return attempt.refuse(502, { error: `razorpay: ${detail}`, provider: "razorpay" },
+      { stage: "provider", code: rzpJson?.error?.code ?? rzpRes.status, message: detail });
+  }
+
+  const payBase = Deno.env.get("PAYCRAFT_DASHBOARD_URL") || "https://paycraft.mobilebytesensei.com";
+  const target = razorpayCheckoutTarget({
+    subscriptionId: rzpJson.id,
+    shortUrl: `${payBase.replace(/\/+$/, "")}/pay/razorpay/${rzpJson.id}`, // an order has no hosted page; "retry" is this page
+    tenantId,
+    mode,
+    keyId,
+    payBase,
+    returnUrl: typeof body.return_url === "string" ? body.return_url : null,
+    origin: req.headers.get("origin"),
+    email: customer.email ?? null,
+    productName: (product.display_name as string | null) ?? product.sku,
+    method: pickedMethod,
+    notes,
+    amount: price.amount,
+    contact: customer.phone,
+  });
+  // Unlike a subscription there is no fallback page: without the stored row the buyer cannot pay at all.
+  const { error: retErr } = target.row
+    ? await supabase.from("razorpay_checkout_returns").upsert(target.row)
+    : { error: { message: "order id not accepted" } };
+  if (retErr) {
+    return attempt.refuse(500, { error: "checkout_store_failed" },
+      { stage: "server", code: "checkout_store_failed", message: retErr.message });
+  }
+
+  await attempt.opened(rzpJson.id, null);
+  return json({
+    url: target.url,
+    provider: "razorpay",
+    method: upiOnly ? "upi" : "razorpay",
+    currency: price.currency,
+    order_id: rzpJson.id,
     status: rzpJson.status ?? "created",
   });
 }
@@ -476,6 +637,7 @@ async function stripeCheckout(
   requestedCurrency: string | null,
   winback: { offer: OfferRow; coupon: OfferCoupon } | null,
   attempt: CheckoutAttemptCtx,
+  coupon: CouponRow | null = null,
 ): Promise<Response> {
   // Stripe ids are ACCOUNT-scoped per mode (migration 147). A live column not yet verified by a live
   // sync may still hold test ids, which would fail at Stripe with a confusing "No such price".
@@ -505,6 +667,26 @@ async function stripeCheckout(
     return attempt.refuse(409, { error }, { stage: "server", code: "credentials_missing", message: error });
   }
 
+  // The code's Stripe coupon, created on first use in this account (test and live each have their own).
+  const codeCoupon = coupon ? stripeCouponId(coupon) : null;
+  if (coupon && codeCoupon) {
+    const f = new URLSearchParams({ id: codeCoupon, percent_off: String(coupon.percent_off), duration: coupon.duration, name: coupon.code.slice(0, 40) });
+    if (coupon.duration === "repeating") f.set("duration_in_months", String(coupon.duration_in_months ?? 1));
+    const made = await fetch(`${STRIPE_API}/coupons`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${secret}`, "Content-Type": "application/x-www-form-urlencoded" },
+      body: f.toString(),
+    });
+    if (!made.ok) {
+      const err = await made.json().catch(() => ({}));
+      if (err?.error?.code !== "resource_already_exists") {
+        const detail = err?.error?.message ?? `stripe ${made.status}`;
+        return attempt.refuse(502, { error: `stripe: ${detail}`, provider: "stripe" },
+          { stage: "provider", code: err?.error?.code ?? made.status, message: detail });
+      }
+    }
+  }
+
   const res = await fetch(`${STRIPE_API}/checkout/sessions`, {
     method: "POST",
     headers: { Authorization: `Bearer ${secret}`, "Content-Type": "application/x-www-form-urlencoded" },
@@ -521,7 +703,8 @@ async function stripeCheckout(
       cancel: back.cancel,
       discount: winback
         ? { promotionCodeId: winback.coupon.stripe_promotion_code_id, couponId: winback.coupon.stripe_coupon_id }
-        : null,
+        : codeCoupon ? { promotionCodeId: null, couponId: codeCoupon } : null,
+      couponId: coupon?.id ?? null,
       winbackOfferId: winback?.offer.id ?? null,
       attemptId: attempt.attemptId,
     }),
@@ -566,6 +749,104 @@ async function stripeCheckout(
     currency: price.currency,
     session_id: session.id,
     status: session.status ?? "open",
+  });
+}
+
+function refuseCoupon(attempt: CheckoutAttemptCtx, code: string, status = 422): Promise<Response> {
+  return attempt.refuse(status, { error: code, message: COUPON_MESSAGES[code] ?? code },
+    { stage: "server", code, message: COUPON_MESSAGES[code] ?? code });
+}
+
+/**
+ * A 100%-off code: no provider is involved. The redemption is taken first (atomic — one per buyer per code,
+ * and never past max_redemptions), then the product is granted the way a paid purchase of it would be:
+ * units to the balance ledger, access as an entitlement. A failed grant gives the redemption back.
+ */
+async function couponGrant(
+  // deno-lint-ignore no-explicit-any
+  supabase: any,
+  req: Request,
+  body: Record<string, unknown>,
+  tenantId: string,
+  mode: "test" | "live",
+  // deno-lint-ignore no-explicit-any
+  product: any,
+  email: string,
+  coupon: CouponRow,
+  attempt: CheckoutAttemptCtx,
+): Promise<Response> {
+  const isPlan = product.type === "subscription";
+  if (isPlan) {
+    // A comp must not overwrite a subscription a provider is still billing.
+    const { data: live } = await supabase.from("subscriptions").select("id")
+      .eq("tenant_id", tenantId).eq("mode", mode).ilike("email", email)
+      .in("status", ["active", "trialing"]).gt("current_period_end", new Date().toISOString()).limit(1);
+    if (live?.length) return refuseCoupon(attempt, "coupon_already_subscribed", 409);
+  }
+  const ref = grantRef(coupon.id, mode, email);
+  const { data: outcome, error: redeemErr } = await supabase.rpc("tenant_coupon_redeem", {
+    p_tenant_id: tenantId, p_coupon_id: coupon.id, p_email: email, p_sku: product.sku, p_mode: mode, p_kind: "granted", p_ref: ref,
+  });
+  if (redeemErr) {
+    return attempt.refuse(500, { error: "coupon_redeem_failed" }, { stage: "server", code: "coupon_redeem_failed", message: redeemErr.message });
+  }
+  if (outcome === "duplicate") return refuseCoupon(attempt, "coupon_already_used", 409);
+  if (outcome !== "ok") return refuseCoupon(attempt, "coupon_exhausted");
+
+  const units = product.type === "consumable" || Number(product.grant_quantity ?? 0) > 0;
+  let credited: { quantity: number; balance?: number } | null = null;
+  try {
+    if (units) {
+      const g = await handleConsumablePurchase({
+        tenantId, email, productId: product.id, stableTxnId: ref, provider: "coupon", eventType: "coupon.granted", mode,
+      });
+      if (!g.granted) throw new Error(g.reason ?? "grant refused");
+      credited = { quantity: g.quantity, balance: g.balance };
+      if (attempt.attemptId) {
+        await attemptBestEffort(`coupon grant ${attempt.attemptId}`, () => closeAsGranted(supabase, attempt.attemptId!));
+      }
+    } else {
+      const now = new Date();
+      await handleSubscriptionEvent({
+        email,
+        provider: "custom",
+        customerId: null,
+        subscriptionId: ref,
+        plan: product.sku,
+        status: "active",
+        mode,
+        periodStart: now,
+        // A one-time product: the handler turns this into the product's own window (a timed pass) or keeps it (lifetime).
+        periodEnd: isPlan ? compEnd(coupon, product.interval, now) : new Date(now.getTime() + 100 * 365 * 24 * 60 * 60 * 1000),
+        cancelAtPeriodEnd: isPlan,
+        trialStart: null,
+        trialEnd: null,
+        tenantId,
+        eventType: "coupon.granted",
+        attemptId: attempt.attemptId,
+      });
+    }
+  } catch (e) {
+    await supabase.rpc("tenant_coupon_unredeem", { p_tenant_id: tenantId, p_ref: ref }).then(() => {}, () => {});
+    return attempt.refuse(500, { error: "coupon_grant_failed" },
+      { stage: "server", code: "coupon_grant_failed", message: (e as Error).message });
+  }
+
+  await supabase.rpc("audit_log_emit", {
+    p_tenant_id: tenantId, p_actor_user_id: null, p_actor_type: "sdk", p_action: "checkout.coupon_granted",
+    p_resource: `tenant_products:id=${product.id}`,
+    p_after: { coupon_id: coupon.id, code: coupon.code, mode, email, sku: product.sku, units: credited?.quantity ?? null },
+  }).then(() => {}, () => {});
+
+  const back = returnUrls(typeof body.return_url === "string" ? body.return_url : null, req.headers.get("origin"));
+  return json({
+    url: "error" in back ? null : back.success,
+    provider: "coupon",
+    method: "coupon",
+    status: "granted",
+    granted: true,
+    coupon: { code: coupon.code, percent_off: coupon.percent_off },
+    ...(credited ? { quantity: credited.quantity, balance: credited.balance } : {}),
   });
 }
 

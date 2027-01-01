@@ -81,6 +81,7 @@ object PaywallTreeParser {
         val overrides = overrides(obj["overrides"] as? JsonArray)
         return when (obj["type"]?.jsonPrimitive?.contentOrNull) {
             "stack" -> stack(obj, overrides)
+
             "text" -> PaywallNode.Text(
                 textLid = obj.str("text_lid").orEmpty(),
                 fontSize = obj.int("font_size") ?: 14,
@@ -91,6 +92,7 @@ object PaywallTreeParser {
                 margin = obj.edges("margin"),
                 overrides = overrides,
             )
+
             "image" -> PaywallNode.Image(
                 url = obj.str("url"),
                 fitMode = obj.str("fit_mode") ?: "fit",
@@ -101,12 +103,14 @@ object PaywallTreeParser {
                 margin = obj.edges("margin"),
                 overrides = overrides,
             )
+
             "icon" -> PaywallNode.Icon(
                 name = obj.str("icon_name").orEmpty(),
                 size = obj.int("size") ?: 24,
                 tintHex = obj.colorHex("color"),
                 overrides = overrides,
             )
+
             "package" -> PaywallNode.Package(
                 roleIdentifier = obj.str("package_id").orEmpty(),
                 isSelectedByDefault = obj["is_selected_by_default"]?.jsonPrimitive?.booleanOrNull ?: false,
@@ -115,6 +119,7 @@ object PaywallTreeParser {
                     ?: PaywallNode.Stack(),
                 overrides = overrides,
             )
+
             "button" -> {
                 // An unrecognised action degrades the whole node to Unknown rather than rendering a
                 // button that silently does nothing — a dead control on a paywall reads as a broken
@@ -133,17 +138,21 @@ object PaywallTreeParser {
                     )
                 }
             }
+
             "purchase_button" -> PaywallNode.PurchaseButton(
                 labelLid = obj.str("text_lid").orEmpty(),
                 stack = (obj["stack"] as? JsonObject)?.let { stack(it, overrides(it["overrides"] as? JsonArray)) },
                 overrides = overrides,
             )
+
             "restore_purchases" -> PaywallNode.RestorePurchases(obj.str("text_lid").orEmpty(), overrides)
+
             "footer" -> PaywallNode.Footer(
                 components = children(obj),
                 sticky = obj["sticky_footer"]?.jsonPrimitive?.booleanOrNull ?: false,
                 overrides = overrides,
             )
+
             "timeline" -> PaywallNode.Timeline(
                 items = (obj["items"] as? JsonArray).orEmptyArray().mapNotNull {
                     (node(it.jsonObject) as? PaywallNode.TimelineItem)
@@ -151,17 +160,20 @@ object PaywallTreeParser {
                 itemSpacing = obj.int("item_spacing") ?: 12,
                 overrides = overrides,
             )
+
             "timeline_item" -> PaywallNode.TimelineItem(
                 titleLid = obj.str("title_lid") ?: obj.str("text_lid").orEmpty(),
                 descriptionLid = obj.str("description_lid"),
                 icon = (obj["icon"] as? JsonObject)?.let { node(it) as? PaywallNode.Icon },
                 overrides = overrides,
             )
+
             "spacer" -> PaywallNode.Spacer(
                 size = obj.int("size") ?: 8,
                 grow = obj["grow"]?.jsonPrimitive?.booleanOrNull ?: false,
                 overrides = overrides,
             )
+
             // Unknown, or a node with no `type` at all — same treatment either way.
             else -> PaywallNode.Unknown(obj.str("type") ?: "<missing>", overrides)
         }
@@ -178,8 +190,11 @@ object PaywallTreeParser {
             "navigate_to" -> (a.str("destination") ?: a.str("step_id"))
                 ?.takeIf { it.isNotBlank() }
                 ?.let(ButtonAction::NavigateTo)
+
             "purchase" -> ButtonAction.Purchase
+
             "restore" -> ButtonAction.Restore
+
             else -> null
         }
     }
