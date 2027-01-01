@@ -78,7 +78,9 @@ fun resolveCheckoutLane(platform: String, plan: BillingPlan, isDigital: Boolean 
 
     return when (binding.provider.lowercase()) {
         "google_play" -> CheckoutLane.NativePlay(binding.productId)
+
         "app_store" -> CheckoutLane.NativeStoreKit(binding.productId)
+
         // Every other provider is a web PSP (stripe_card, razorpay, cashfree…). The binding's
         // product id is that PSP's price/plan id; the web lane resolves the checkout URL from it.
         else -> CheckoutLane.Web

@@ -353,6 +353,7 @@ private fun PrimaryAction(
                     onClick = onUpgrade,
                 ),
             )
+
         state.canManage -> {
             // Provider-aware: "Cancel or change your plan in Google Play" tells the user where the
             // cancel button actually lives before they tap — the dead end billedThrough guards.
@@ -371,6 +372,7 @@ private fun PrimaryAction(
                 ),
             )
         }
+
         else -> Unit
     }
 }
@@ -549,11 +551,13 @@ private fun StatusChip(state: PlanSectionState) {
             colors.errorContainer,
             colors.onErrorContainer,
         )
+
         state.tier == EntitlementTier.TRIAL -> Triple(
             stringResource(Res.string.paycraft_banner_active_badge),
             colors.tertiaryContainer,
             colors.onTertiaryContainer,
         )
+
         else -> Triple(
             stringResource(Res.string.paycraft_banner_active_badge),
             colors.primaryContainer,

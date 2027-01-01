@@ -81,11 +81,13 @@ fun BuiltInPaywall(
                         product.displayName,
                         product.sessionDisplayPriceFormatted().orEmpty(),
                     )
+
                     is Product.Lifetime -> stringResource(
                         Res.string.paycraft_builtin_priced_label,
                         product.displayName,
                         product.sessionDisplayPriceFormatted().orEmpty(),
                     )
+
                     // The English "-day trial" suffix was concatenated onto a number; it is now a
                     // whole parameterised phrase so a translator can order the units naturally.
                     is Product.Trial -> stringResource(

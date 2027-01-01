@@ -264,6 +264,7 @@ class PayCraftSkeletonScreenshotTest {
      * fixed scheme (this is the exact `config-wins-else-host-inherit` path AC-2
      * documents; a null `config` here means the host-inherit branch is exercised).
      */
+
     /**
      * Theme + config providers WITHOUT the fixed-size opaque box [DeterministicPayCraftTheme]
      * imposes.

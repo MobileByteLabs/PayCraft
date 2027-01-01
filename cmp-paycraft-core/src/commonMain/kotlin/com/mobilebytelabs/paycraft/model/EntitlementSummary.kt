@@ -112,12 +112,15 @@ data class EntitlementSummary(
                 trialEndsAt = state.trial?.endsAt ?: trialEndsAt ?: previous.trialEndsAt,
                 willRenew = state.status.willRenew,
             )
+
             is BillingState.Free -> Free
+
             // Process states — hold the previous tier. See the note above.
             is BillingState.Loading,
             is BillingState.Error,
             is BillingState.PaymentPending,
             -> previous
+
             // Device-flow states are not entitlement statements either; the entitlement they resolve
             // to arrives as a subsequent Premium/Free emission.
             else -> previous

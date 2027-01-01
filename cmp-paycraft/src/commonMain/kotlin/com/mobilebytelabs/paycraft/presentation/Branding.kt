@@ -25,10 +25,13 @@ sealed interface Branding {
     companion object {
         fun parse(s: String): Branding = when (s.lowercase()) {
             "attribution" -> Attribution
+
             "none" -> None
+
             // "custom" value from server carries a separate custom_footer text field;
             // the SDK upgrades to Custom only when that field is non-null (caller's responsibility).
             "custom" -> Attribution
+
             else -> Attribution
         }
     }

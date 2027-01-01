@@ -180,11 +180,11 @@ export function UpiDirect(props: {
           <h1 className="text-2xl font-semibold tabular-nums text-ink-900">{props.recurring ? "Set up UPI AutoPay" : `Pay ${props.price}`}</h1>
           <div className="hidden sm:block">
             <p className="mt-2 text-ink-600">Scan this code with any UPI app.</p>
-            <div
-              role="img"
-              aria-label="UPI QR code for this payment"
+            {/* eslint-disable-next-line @next/next/no-img-element -- an inline data URI, nothing to optimise */}
+            <img
+              alt="UPI QR code for this payment"
               className="mx-auto mt-6 w-60 rounded-xl border border-ink-200 bg-white p-2"
-              dangerouslySetInnerHTML={{ __html: qrSvg(phase.link) }}
+              src={`data:image/svg+xml;utf8,${encodeURIComponent(qrSvg(phase.link))}`}
             />
           </div>
           <p className="mt-2 text-ink-600 sm:hidden">Approve the payment in your UPI app, then return to this page.</p>

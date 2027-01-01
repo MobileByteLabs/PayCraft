@@ -33,11 +33,13 @@ internal suspend fun PayCraftService.registerStorePurchase(
         attemptId = null,
         productType = playRegistrationProductType(purchase.productId),
     )
+
     "ios", "macos" -> registerAppStorePurchase(
         signedTransaction = purchase.purchaseToken,
         appUserId = appUserId,
         productId = purchase.productId,
     )
+
     else -> null
 }
 

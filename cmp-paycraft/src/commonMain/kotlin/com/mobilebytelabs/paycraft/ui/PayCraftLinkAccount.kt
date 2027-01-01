@@ -144,9 +144,11 @@ internal fun PayCraftLinkAccountScreen(
                 Spacer(Modifier.height(24.dp))
                 val (badge, badgeColor) = when {
                     linked != null -> Icons.Filled.Check to colors.activeBadge
+
                     state is SignInState.Failed ->
                         Icons.Filled.PriorityHigh to
                             MaterialTheme.colorScheme.onErrorContainer
+
                     else -> Icons.Filled.Sync to colors.accent
                 }
                 IdentityHeroTile(icon = Icons.Outlined.Devices, badge = badge, badgeColor = badgeColor)
@@ -185,16 +187,19 @@ internal fun PayCraftLinkAccountScreen(
                 when (state) {
                     is SignInState.WaitingForBrowser ->
                         WaitingForBrowserCard(provider = state.provider, onCancel = { signIn?.reset() })
+
                     is SignInState.Failed -> IdentityResultCard(
                         title = stringResource(Res.string.paycraft_sign_in_failed_title),
                         message = stringResource(Res.string.paycraft_link_failed_body),
                         isSuccess = false,
                         testTag = PayCraftTestTags.SIGN_IN_FAILED,
                     )
+
                     is SignInState.Cancelled -> IdentityNote(
                         text = stringResource(Res.string.paycraft_link_cancelled),
                         testTag = PayCraftTestTags.SIGN_IN_CANCELLED,
                     )
+
                     else -> Unit
                 }
             }

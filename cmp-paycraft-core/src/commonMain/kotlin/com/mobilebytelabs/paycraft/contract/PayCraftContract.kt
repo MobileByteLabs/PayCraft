@@ -526,6 +526,7 @@ object PayCraftContract {
     }
 
     /** `check_premium_with_device` / `get_subscription` params: the device token (+ the key). */
+
     /** `active_devices` (register conflict) / `get_active_devices`: rows without a device_ref are skipped. */
     fun parseDevices(a: JsonArray?): List<ActiveDevice> = a.orEmpty().mapNotNull { e ->
         val d = e as? JsonObject ?: return@mapNotNull null

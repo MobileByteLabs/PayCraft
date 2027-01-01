@@ -37,12 +37,14 @@ internal fun paymentMethods(provider: String, currency: String?): PaymentMethodI
                 summary = "International cards",
             )
         }
+
         "stripe" -> PaymentMethodInfo(
             methods = listOf("Cards", "Apple Pay", "Google Pay"),
             cardBrands = listOf("Visa", "Mastercard", "American Express"),
             note = "Apple Pay and Google Pay appear on devices that support them.",
             summary = "Cards, Apple Pay & Google Pay",
         )
+
         else -> PaymentMethodInfo(emptyList(), emptyList(), null, "")
     }
 }

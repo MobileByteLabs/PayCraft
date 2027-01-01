@@ -266,6 +266,7 @@ internal fun rememberSubscriptionSettingsState(
     val todayAt = stringResource(Res.string.paycraft_date_today_at)
     val supporting = when (entitlement.tier) {
         EntitlementTier.FREE -> copy.freeSupporting
+
         EntitlementTier.TRIAL -> {
             val days = daysUntil(entitlement.trialEndsAt)
             when {
@@ -275,6 +276,7 @@ internal fun rememberSubscriptionSettingsState(
                 else -> copy.trialDaysLeft(days)
             }
         }
+
         // No `else`. A tier added later must be named here — in ONE place, inside the SDK, rather
         // than in every consumer's settings screen. That is the whole point of moving this in.
         EntitlementTier.PREMIUM -> {
@@ -401,7 +403,9 @@ internal fun providerFor(tier: EntitlementTier, provider: String?): String? =
  */
 internal fun storeDisplayName(provider: String): String = when (provider) {
     "google_play" -> "Google Play"
+
     "app_store" -> "App Store"
+
     else -> provider.split('_', '-').joinToString(" ") { part ->
         part.replaceFirstChar { it.uppercase() }
     }
@@ -578,6 +582,7 @@ private const val DAY_MS = 24L * 60 * 60 * 1000
  * a worse answer than a stable unambiguous format. A tenant who needs a different shape controls the
  * surrounding sentence through `settings_renews_on`.
  */
+
 /**
  * [formatDate], except a moment that falls on TODAY (device time zone) reads "today, 11:12 PM".
  *

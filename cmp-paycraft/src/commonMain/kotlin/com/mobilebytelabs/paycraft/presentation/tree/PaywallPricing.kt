@@ -73,8 +73,11 @@ internal fun Product.monthlyEquivalent(): Money? {
     val sub = this as? Product.Subscription ?: return null
     val months = when (sub.interval) {
         Product.Subscription.Interval.YEAR -> 12
+
         Product.Subscription.Interval.SEMIANNUAL -> 6
+
         Product.Subscription.Interval.QUARTER -> 3
+
         // WEEK costs MORE per month than monthly; a /mo anchor there would be a false claim.
         Product.Subscription.Interval.WEEK, Product.Subscription.Interval.MONTH -> return null
     }

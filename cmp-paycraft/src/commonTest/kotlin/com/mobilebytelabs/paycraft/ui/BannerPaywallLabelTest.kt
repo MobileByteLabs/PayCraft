@@ -67,14 +67,21 @@ class BannerPaywallLabelTest {
  */
 private fun bannerLabelFor(state: BillingState): String = when (state) {
     is BillingState.Free -> "Upgrade to Premium"
+
     is BillingState.Premium -> when (val trial = state.trial) {
         null -> "Premium active"
         else -> "Free trial — ${trial.daysRemaining} days left"
     }
+
     is BillingState.Loading -> "Checking your subscription…"
+
     is BillingState.Error -> "Couldn't sync — tap to retry"
+
     is BillingState.PaymentPending -> "Payment pending — premium unlocks automatically"
+
     is BillingState.BillingIssue -> "Payment failed — update your card to keep premium"
+
     is BillingState.DeviceConflict -> "Verify ownership to continue"
+
     is BillingState.OwnershipVerified -> "Manage subscription"
 }

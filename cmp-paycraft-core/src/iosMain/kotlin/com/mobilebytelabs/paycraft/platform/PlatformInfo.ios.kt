@@ -47,11 +47,15 @@ actual object PlatformInfo {
             val receipt = receiptUrl?.lastPathComponent?.takeIf { receiptExists }
             when {
                 hasProfile -> BuildKind.Debug to "ios:embedded-provisioning-profile"
+
                 receipt == "sandboxReceipt" -> BuildKind.Debug to "ios:sandbox-receipt"
+
                 receipt == "receipt" -> BuildKind.Release to "ios:app-store-receipt"
+
                 // No embedded profile and no receipt yet: store-processed binaries lose the profile,
                 // so absence points to Release. Fall back to how the framework was compiled.
                 kotlin.native.Platform.isDebugBinary -> BuildKind.Debug to "ios:debug-framework-binary"
+
                 else -> BuildKind.Release to "ios:no-embedded-profile"
             }
         }.getOrElse { BuildKind.Unknown to "ios:bundle-read-failed" }

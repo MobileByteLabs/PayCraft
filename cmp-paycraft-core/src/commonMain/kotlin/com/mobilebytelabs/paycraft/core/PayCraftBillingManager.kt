@@ -108,10 +108,13 @@ class PayCraftBillingManager(
         get() = when {
             // Build-kind says test: binding. No config load can override it.
             PayCraft.mode == PayCraft.Mode.Test -> "test"
+
             // Explicit host choice on a non-debug build.
             (PayCraft.config?.provider as? StripeProvider)?.isTestMode == true -> "test"
+
             // Only a POSITIVE Live verdict reaches live money.
             PayCraft.mode == PayCraft.Mode.Live -> "live"
+
             // Unknown (no api key yet / indeterminate): never guess live where money is involved.
             else -> "test"
         }
@@ -1497,6 +1500,7 @@ class PayCraftBillingManager(
      * left untouched: publishing a 0 here would be indistinguishable from a real zero balance and
      * would make the UI offer a spend that cannot succeed.
      */
+
     /**
      * Read ownership of [sku] from the server into [ownedSkus].
      *

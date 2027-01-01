@@ -248,7 +248,9 @@ class PlayBillingNativeClient(context: Context, private val activityProvider: ()
                     NativePurchaseResult.Success(native)
                 }
             }
+
             BillingResponseCode.USER_CANCELED -> NativePurchaseResult.Cancelled
+
             else -> NativePurchaseResult.Failed(
                 "Purchase failed: ${update.billingResult.debugMessage}",
                 "purchase_${update.billingResult.responseCode}",

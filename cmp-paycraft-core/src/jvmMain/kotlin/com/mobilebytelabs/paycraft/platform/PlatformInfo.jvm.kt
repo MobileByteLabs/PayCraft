@@ -35,12 +35,16 @@ actual object PlatformInfo {
             val location = PlatformInfo::class.java.protectionDomain?.codeSource?.location?.path
             when {
                 location == null -> BuildKind.Unknown to "jvm:no-code-source"
+
                 // Running from compiled classes on disk — a build tree, not a distribution.
                 location.contains("/build/classes/") || location.contains("\\build\\classes\\") ->
                     BuildKind.Debug to "jvm:running-from-build-classes"
+
                 location.contains("/build/install/") || location.contains("/build/compose/") ->
                     BuildKind.Debug to "jvm:running-from-build-output"
+
                 location.endsWith(".jar") -> BuildKind.Release to "jvm:packaged-jar"
+
                 else -> BuildKind.Unknown to "jvm:unrecognised-code-source"
             }
         }.getOrElse { BuildKind.Unknown to "jvm:code-source-read-failed" }

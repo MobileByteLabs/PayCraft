@@ -66,6 +66,7 @@ internal class PaywallFunnelTracker(
                     PaywallPresentation.Shown.Trigger.TrialManagedAppOpen -> "trial_app_open"
                     PaywallPresentation.Shown.Trigger.ResumeNudge -> "resume_nudge"
                 }
+
                 PaywallPresentation.Hidden -> "direct"
             }
     }

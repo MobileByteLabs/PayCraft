@@ -58,9 +58,9 @@ internal fun payCraftSupabaseClient(backend: PayCraftBackend, engine: HttpClient
             // paywall sits on Loading — the "lags a lot / can't resolve the key" symptom. A stall now
             // throws, which the callers' existing fallback paths already handle.
             install(HttpTimeout) {
-                requestTimeoutMillis = 15_000
-                connectTimeoutMillis = 10_000
-                socketTimeoutMillis = 15_000
+                requestTimeoutMillis = REQUEST_TIMEOUT_MS
+                connectTimeoutMillis = CONNECT_TIMEOUT_MS
+                socketTimeoutMillis = REQUEST_TIMEOUT_MS
             }
             defaultRequest { header(PayCraftContract.SDK_HEADER, PayCraftSdkVersion.VALUE) }
         }
@@ -173,9 +173,9 @@ val PayCraftModule = module {
             // Same reason as the Supabase client above: coupon / identity-token / checkout calls must
             // fail loud on a silent host, never hang the flow that opened the sheet.
             install(HttpTimeout) {
-                requestTimeoutMillis = 15_000
-                connectTimeoutMillis = 10_000
-                socketTimeoutMillis = 15_000
+                requestTimeoutMillis = REQUEST_TIMEOUT_MS
+                connectTimeoutMillis = CONNECT_TIMEOUT_MS
+                socketTimeoutMillis = REQUEST_TIMEOUT_MS
             }
             install(ContentNegotiation) {
                 json(
@@ -208,3 +208,6 @@ val PayCraftModule = module {
 
     // The paywall ViewModel is bound by the UI artifact (PayCraftUiModule, registered by the paywall itself).
 }
+
+private const val REQUEST_TIMEOUT_MS = 15_000L
+private const val CONNECT_TIMEOUT_MS = 10_000L

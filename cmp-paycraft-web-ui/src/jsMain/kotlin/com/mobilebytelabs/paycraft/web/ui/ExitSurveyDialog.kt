@@ -118,9 +118,11 @@ private fun openSurvey(
                 pc.answerSurvey(code, step, sku, text).then({ it }, { null }).then { w ->
                     when {
                         w?.action == "offer" && w.offer != null -> showOffer(w.offer!!)
+
                         w?.action == "message" && !w.message.isNullOrBlank() ->
                             dialog.innerHTML =
                                 messageHtml(w.message!!)
+
                         else -> close("answered")
                     }
                 }

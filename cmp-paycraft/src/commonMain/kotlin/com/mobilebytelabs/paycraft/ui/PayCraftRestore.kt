@@ -251,19 +251,25 @@ internal fun PayCraftRestoreContent(
         if (!hasAttemptedRestore) return@LaunchedEffect
         when (billingState) {
             is BillingState.Loading -> { /* status card shown via isRestoring */ }
+
             // A restore never produces a pending payment (nothing is being bought), but the state
             // is reachable if a purchase was mid-flight when the sheet opened. Hold the sheet as-is
             // rather than reporting a restore failure.
             is BillingState.PaymentPending -> {}
+
             is BillingState.Premium -> outcome = RestoreOutcome.Restored
+
             // Close restore sheet — the host screen observing billingState shows the conflict /
             // transfer UI.
             is BillingState.DeviceConflict, is BillingState.OwnershipVerified -> onSuccess()
+
             // The server answered: no subscription for this account.
             is BillingState.Free -> outcome = RestoreOutcome.NotFound
+
             // The account has a subscription, but its renewal failed: nothing active to restore. The host's
             // billingState observer shows the billing-issue surface with the fix.
             is BillingState.BillingIssue -> outcome = RestoreOutcome.NotFound
+
             // The lookup itself failed (network / server) — retryable, not "nothing found".
             is BillingState.Error -> outcome = RestoreOutcome.Failed
         }
@@ -376,12 +382,14 @@ internal fun PayCraftRestoreContent(
                         )
                         if (account != null) SignedInAs(account)
                     }
+
                     RestoreOutcome.NotFound -> IdentityResultCard(
                         title = stringResource(Res.string.paycraft_restore_failed_title),
                         message = account?.let { stringResource(Res.string.paycraft_restore_failed_message, it) },
                         isSuccess = false,
                         testTag = TAG_RESTORE_ERROR,
                     )
+
                     RestoreOutcome.Failed -> {
                         IdentityResultCard(
                             title = stringResource(Res.string.paycraft_restore_network_title),
@@ -404,6 +412,7 @@ internal fun PayCraftRestoreContent(
                         }
                         if (hasOAuth) HorizontalDivider(color = paycraftColors.divider)
                     }
+
                     null -> {}
                 }
 

@@ -66,8 +66,10 @@ actual object PlatformInfo {
                 when {
                     subjects.isEmpty() ->
                         Verdict(BuildKind.Unknown, "android:no-signing-certificate")
+
                     subjects.any { it.contains(DEBUG_KEYSTORE_CN, ignoreCase = true) } ->
                         Verdict(BuildKind.Debug, "android:debug-keystore-signature")
+
                     else ->
                         Verdict(BuildKind.Release, "android:release-signature")
                 }

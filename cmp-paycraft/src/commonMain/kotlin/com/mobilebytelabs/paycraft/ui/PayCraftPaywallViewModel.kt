@@ -284,6 +284,7 @@ internal class PayCraftPaywallViewModel(private val billingManager: BillingManag
                         val planId = billingState.status.plan
                         _state.value.plans.firstOrNull { it.id == planId }?.rank ?: 0
                     }
+
                     else -> 0
                 }
                 _state.update { current ->
@@ -316,37 +317,61 @@ internal class PayCraftPaywallViewModel(private val billingManager: BillingManag
         logD(TAG) { "Action dispatched: $action" }
         when (action) {
             is PayCraftPaywallAction.SelectPlan -> onSelectPlan(action)
+
             is PayCraftPaywallAction.UpdateEmail -> onUpdateEmail(action)
+
             is PayCraftPaywallAction.Subscribe -> onSubscribe()
+
             is PayCraftPaywallAction.ShowProviderSheet -> onShowProviderSheet(action)
+
             is PayCraftPaywallAction.DismissProviderSheet -> onDismissProviderSheet()
+
             is PayCraftPaywallAction.SubmitCheckoutEmail -> onSubmitCheckoutEmail(action.email)
+
             is PayCraftPaywallAction.DismissCheckoutEmailPrompt ->
                 _state.update { it.copy(checkoutEmailPrompt = null, emailError = null, isSubmitting = false) }
+
             is PayCraftPaywallAction.CheckoutWithProvider -> onCheckoutWithProvider(action)
+
             is PayCraftPaywallAction.ManageSubscription -> onManageSubscription()
+
             is PayCraftPaywallAction.LogIn -> onLogIn()
+
             is PayCraftPaywallAction.LogOut -> onLogOut()
+
             is PayCraftPaywallAction.Dismiss -> onDismiss()
+
             is PayCraftPaywallAction.RefreshStatus -> onRefreshStatus()
+
             is PayCraftPaywallAction.ContactSupport -> onContactSupport()
+
             is PayCraftPaywallAction.ClearError -> onClearError()
+
             is PayCraftPaywallAction.RestoreSubscription -> onRestoreSubscription(action)
+
             is PayCraftPaywallAction.ClearRestoreResult -> onClearRestoreResult()
+
             is PayCraftPaywallAction.OpenRestoreSheet -> _state.update { it.copy(isRestoreSheetVisible = true) }
+
             is PayCraftPaywallAction.CloseRestoreSheet -> _state.update {
                 it.copy(isRestoreSheetVisible = false, alreadySubscribedEmail = null)
             }
+
             is PayCraftPaywallAction.SurfaceClosed -> {
                 funnel.abandoned() // a swipe / back press closes the surface without a Dismiss action
                 _state.update {
                     it.copy(isRestoreSheetVisible = false, providerSheetTarget = null, isSubmitting = false)
                 }
             }
+
             is PayCraftPaywallAction.LoginWithOAuth -> onLoginWithOAuth(action)
+
             is PayCraftPaywallAction.ConfirmDeviceTransfer -> onConfirmDeviceTransfer()
+
             is PayCraftPaywallAction.RemoveDeviceAndTransfer -> onConfirmDeviceTransfer(action.deviceRef)
+
             is PayCraftPaywallAction.CancelDeviceTransfer -> onCancelDeviceTransfer()
+
             is PayCraftPaywallAction.ContactSupportManualTransfer -> onContactSupportManualTransfer()
         }
     }
@@ -523,6 +548,7 @@ internal class PayCraftPaywallViewModel(private val billingManager: BillingManag
                     _state.update { it.copy(isSubmitting = false) }
                     _events.send(PayCraftPaywallEvent.CheckoutLaunched(url = r.url))
                 }
+
                 // The server's refusal is written for a human ("no Razorpay plan for currency
                 // USD — this product has plans for INR"), so it reaches the buyer as-is instead
                 // of being flattened into "please try again".
@@ -531,6 +557,7 @@ internal class PayCraftPaywallViewModel(private val billingManager: BillingManag
                     funnel.purchaseFailed(checkoutFailure("checkout_rejected", r.message))
                     _state.update { it.copy(isSubmitting = false, errorMessage = r.message) }
                 }
+
                 is CheckoutInitiateClient.Result.Error -> {
                     logE(TAG) { "checkout error for ${plan.sku}: ${r.message}" }
                     funnel.purchaseFailed(checkoutFailure("checkout_error", r.message))
@@ -672,12 +699,14 @@ internal class PayCraftPaywallViewModel(private val billingManager: BillingManag
                     _state.update { it.copy(restoreResult = null) }
                     _events.send(PayCraftPaywallEvent.Dismissed)
                 }
+
                 is BillingState.DeviceConflict -> {
                     // Dismiss paywall — DeviceConflict is now the active billingState;
                     // the host screen's billingState observer will show the conflict UI.
                     _state.update { it.copy(isRestoring = false, restoreResult = null) }
                     _events.send(PayCraftPaywallEvent.Dismissed)
                 }
+
                 else -> {
                     _state.update { it.copy(isRestoring = false, restoreResult = RestoreResult.Failure) }
                 }
@@ -698,11 +727,13 @@ internal class PayCraftPaywallViewModel(private val billingManager: BillingManag
                     _state.update { it.copy(restoreResult = null) }
                     _events.send(PayCraftPaywallEvent.Dismissed)
                 }
+
                 // OAuth verified ownership — OwnershipVerified state triggers confirmation dialog
                 // billingState observer in observeBillingState() handles the UI update
                 is BillingState.OwnershipVerified, is BillingState.DeviceConflict -> {
                     _state.update { it.copy(isRestoring = false) }
                 }
+
                 else -> {
                     _state.update { it.copy(isRestoring = false, restoreResult = RestoreResult.Failure) }
                 }
@@ -723,6 +754,7 @@ internal class PayCraftPaywallViewModel(private val billingManager: BillingManag
                     _state.update { it.copy(restoreResult = null) }
                     _events.send(PayCraftPaywallEvent.Dismissed)
                 }
+
                 else -> {
                     _state.update { it.copy(isRestoring = false) }
                 }

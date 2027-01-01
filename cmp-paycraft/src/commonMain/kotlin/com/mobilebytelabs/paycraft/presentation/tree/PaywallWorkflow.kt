@@ -82,6 +82,7 @@ fun PaywallNode.effectiveProperties(context: RenderContext, packageRole: String?
         val holds = override.conditions.all { condition ->
             when (condition) {
                 Condition.INTRO_OFFER -> context.hasIntroOffer
+
                 // "selected" is about the package this node belongs to, not a global flag — which is
                 // why the owning role has to be threaded in rather than read from the context alone.
                 Condition.SELECTED -> packageRole != null && packageRole == context.selectedPackageRole
@@ -104,14 +105,20 @@ fun PaywallWorkflow.packageRoles(): List<String> {
     fun walk(node: PaywallNode?) {
         when (node) {
             null -> Unit
+
             is PaywallNode.Package -> {
                 roles += node.roleIdentifier
                 walk(node.stack)
             }
+
             is PaywallNode.Stack -> node.components.forEach(::walk)
+
             is PaywallNode.Footer -> node.components.forEach(::walk)
+
             is PaywallNode.Timeline -> node.items.forEach(::walk)
+
             is PaywallNode.PurchaseButton -> walk(node.stack)
+
             else -> Unit
         }
     }

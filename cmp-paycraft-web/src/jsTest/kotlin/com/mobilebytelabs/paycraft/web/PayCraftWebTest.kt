@@ -241,7 +241,9 @@ class PayCraftWebTest {
         """.trimIndent()
         val net = signedIn()
             .on("/functions/v1/config") { cfg }
-            .on("/functions/v1/checkout-initiate") { """{"url":"https://pay.example/pay/razorpay/sub_1","provider":"razorpay"}""" }
+            .on("/functions/v1/checkout-initiate") {
+                """{"url":"https://pay.example/pay/razorpay/sub_1","provider":"razorpay"}"""
+            }
         val pc = sdk(net)
         pc.doSignIn("google", "t", null)
         pc.loadConfig()

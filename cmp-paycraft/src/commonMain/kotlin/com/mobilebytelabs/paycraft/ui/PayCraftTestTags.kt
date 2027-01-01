@@ -106,6 +106,7 @@ object PayCraftTestTags {
     const val BANNER_LABEL = "paycraft_banner_label"
 
     // Phase 3 — Shimmer skeleton system (AC-5, AC-6, AC-14)
+
     /** Root tag on the paywall Loading-branch skeleton (PaywallSkeleton). */
     const val PAYWALL_SHIMMER = "paywall_shimmer"
 
@@ -119,6 +120,7 @@ object PayCraftTestTags {
     const val BANNER_SHIMMER = "banner_shimmer"
 
     // Phase 3 — Product-list surface (AC-7)
+
     /** Root tag on the ProductList composable — the first-class plans surface. */
     const val PRODUCT_LIST = "product_list"
 
