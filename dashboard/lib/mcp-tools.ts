@@ -320,7 +320,12 @@ export const MCP_TOOLS: McpTool[] = [
     title: "List provider connections",
     description:
       "Connected providers and their payment-link maps. Never credentials — no endpoint returns a " +
-      "provider secret. Requires providers:read.",
+      "provider secret. An EMPTY link map is not a broken provider: a link map holds only reusable " +
+      "static links. A Razorpay SUBSCRIPTION never has one (Razorpay binds each subscription to one " +
+      "buyer), so it is created per buyer by POST checkout-initiate {sku, provider:\"razorpay\", " +
+      "currency:\"INR\", customer:{email}, return_url}, which returns the pay page url. Whether a plan " +
+      "can be sold through Razorpay is its razorpay_plan_id_by_currency in paycraft_products. " +
+      "Requires providers:read.",
     inputSchema: obj({ ...TENANT, provider: { type: "string" }, ...PAGING }),
     invoke: (a, auth, origin) => call(providersGET, "GET", "/api/v1/providers", auth, origin, a),
   },
