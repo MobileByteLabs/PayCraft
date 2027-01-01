@@ -908,6 +908,30 @@ async function findSubscription(
 }
 
 /**
+ * Find a subscription by productId anywhere in the APP: the PayCraft group first, then every other
+ * group. A product made by hand in App Store Connect (or by an earlier setup) sits in the operator's own
+ * group; looking only in ours missed it, and the create that followed was refused by Apple with
+ * "This product ID has already been used" — a product id is unique per app and never freed.
+ */
+async function findSubscriptionInApp(
+  token: string,
+  appId: string,
+  paycraftGroupId: string,
+  productId: string,
+): Promise<string | null> {
+  const own = await findSubscription(token, paycraftGroupId, productId)
+  if (own) return own
+  const listRes = await ascFetch(token, `/v1/apps/${appId}/subscriptionGroups?limit=200`)
+  const list = await jsonOrThrow(listRes, `subscriptionGroups.list(${appId})`)
+  for (const g of list.data ?? []) {
+    if (!g?.id || g.id === paycraftGroupId) continue
+    const found = await findSubscription(token, g.id as string, productId)
+    if (found) return found
+  }
+  return null
+}
+
+/**
  * Resolve the ASC subscription RESOURCE id (opaque, e.g. "6443…") from the
  * stored product REFERENCE id (e.g. "com.app.promonthly"). The ASC API paths
  * (pricePoints, introductoryOffers) key off the resource id, not the reference
@@ -922,7 +946,7 @@ export async function resolveAscSubscriptionId(
   try {
     const appId = await resolveAppId(token, bundleId)
     const groupId = await ensureSubscriptionGroup(token, appId)
-    return await findSubscription(token, groupId, productId)
+    return await findSubscriptionInApp(token, appId, groupId, productId)
   } catch {
     return null
   }
@@ -1162,7 +1186,7 @@ export async function syncProductToAppStore(
 
   const productId = existingAppStoreProductId || sanitizeAscProductId(creds.bundleId, sku)
 
-  const existingId = await findSubscription(token, groupId, productId)
+  const existingId = await findSubscriptionInApp(token, appId, groupId, productId)
 
   // Provision the FREE_TRIAL introductory offer once the subscription exists,
   // in BOTH branches, so re-syncing an existing subscription can add a trial.

@@ -236,3 +236,25 @@ test("only the MISSING territories are created on a re-sync (idempotent)", async
   expect(offerTerritories(fetchMock)).toEqual(["GBR"]) // USA NOT recreated
   expect(result.introductoryOfferActive).toBe(true)
 })
+
+test("a subscription that already exists in the operator's OWN group is adopted, never created again", async () => {
+  // Apple refuses a second create with "This product ID has already been used" — the sync must find the
+  // product in any group of the app, not only in PayCraft's.
+  const fetchMock = jest.fn(async (url: unknown, init: any) => {
+    const u = String(url)
+    if (u.includes("/v1/apps?filter[bundleId]")) return res({ data: [{ id: "APP1" }] })
+    if (u.includes("/subscriptionGroups?limit=200"))
+      return res({ data: [{ id: "PC", attributes: { referenceName: "PayCraft" } }, { id: "OWN", attributes: { referenceName: "Premium" } }] })
+    if (u.includes("/subscriptionGroups/OWN/subscriptions?filter[productId]")) return res({ data: [{ id: "SUB-EXISTING" }] })
+    if (u.includes("/subscriptions?filter[productId]")) return res({ data: [] })
+    if (u.includes("/pricePoints")) return res({ data: [{ id: "PP1", attributes: { customerPrice: "9.99" } }] })
+    return res({ data: [] })
+  })
+  ;(global as unknown as { fetch: unknown }).fetch = fetchMock
+
+  const result = await syncProductToAppStore(CREDS, "prod-1", "pro-monthly", "Pro Monthly", "month", [{ currency: "USD", amountCents: 999 }])
+
+  const created = fetchMock.mock.calls.find(([u, init]) => String(u).endsWith("/v1/subscriptions") && (init as any)?.method === "POST")
+  expect(created).toBeUndefined()
+  expect(result.subscriptionResourceId).toBe("SUB-EXISTING")
+})
