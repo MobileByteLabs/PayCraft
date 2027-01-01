@@ -55,7 +55,7 @@ jest.mock("@/lib/api-v1-helpers", () => ({
 let synced: string[] = []
 jest.mock("@/lib/stripe-route-helper", () => ({
   __esModule: true,
-  syncProductById: async (_admin: unknown, _tenant: string, productId: string) => {
+  syncProductByIdWithin: async (_admin: unknown, _tenant: string, productId: string) => {
     synced.push(productId)
     return { status: "failed", providers: { app_store: { status: "failed", reason: "no bundle_id" } } }
   },

@@ -3,6 +3,7 @@ import { NextResponse } from "next/server"
 import Stripe from "stripe"
 import { createClient } from "@/lib/supabase-server"
 import { requireTenant } from "@/lib/tenant"
+import { missingStripeEvents } from "@/lib/stripe-webhook-events"
 
 /**
  * Probe the tenant's Stripe webhook endpoint registrations and return a
@@ -43,6 +44,8 @@ export async function POST() {
     endpoint_id?: string
     livemode?: boolean
     enabled_events?: string[]
+    /** Events the endpoint lacked and this call subscribed it to (refunds, disputes, expired checkouts). */
+    added_events?: string[]
     message?: string
   }> = []
 
@@ -60,7 +63,11 @@ export async function POST() {
     try {
       const stripe = stripeClient(secret)
       const list = await stripe.webhookEndpoints.list({ limit: 100 })
-      const match = list.data.find((e) => e.url === expectedUrl)
+      // The app's own endpoint, or the shared account's (registered without an app segment).
+      // It may be registered on the edge domain or on the project's own supabase.co host — same function.
+      const pathOf = (u: string) => { try { return new URL(u).pathname } catch { return "" } }
+      const match = list.data.find((e) => pathOf(e.url) === `/functions/v1/stripe-webhook/${tenant.id}`) ??
+        list.data.find((e) => pathOf(e.url) === "/functions/v1/stripe-webhook")
       if (!match) {
         results.push({
           mode,
@@ -69,13 +76,22 @@ export async function POST() {
           message: "Webhook endpoint not registered in Stripe — add it via Stripe Dashboard → Webhooks",
         })
       } else {
+        // An endpoint missing events the webhook acts on is repaired here, not just reported: without
+        // them a refund or dispute never arrives.
+        const missing = missingStripeEvents(match.enabled_events)
+        const events = missing.length > 0
+          ? (await stripe.webhookEndpoints.update(match.id, {
+              enabled_events: [...match.enabled_events, ...missing] as Stripe.WebhookEndpointUpdateParams.EnabledEvent[],
+            })).enabled_events
+          : match.enabled_events
         results.push({
           mode,
-          url: expectedUrl,
+          url: match.url,
           status: "ok",
           endpoint_id: match.id,
           livemode: match.livemode,
-          enabled_events: match.enabled_events,
+          enabled_events: events,
+          ...(missing.length > 0 ? { added_events: missing } : {}),
         })
       }
     } catch (e: any) {

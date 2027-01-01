@@ -6,6 +6,7 @@ import type { PaymentOption } from "@/lib/hosted-checkout"
 import { track } from "./track"
 import { RazorpayPay } from "../razorpay/[id]/razorpay-pay"
 import type { checkoutOptionsFor } from "@/lib/razorpay-pay"
+import { formatPrice } from "@/lib/hosted-checkout"
 
 const ICON: Record<string, typeof CreditCard> = {
   upi: Smartphone,
@@ -72,6 +73,11 @@ export function CheckoutForm(props: {
   returnUrl: string | null
   returnHost: string | null
   payLabel: string
+  amountMinor: number
+  locale: string
+  /** "month", "year"… or null for a one-time purchase. */
+  period: string | null
+  trial: boolean
   termsUrl: string | null
   privacyUrl: string | null
   supportEmail: string | null
@@ -98,6 +104,54 @@ export function CheckoutForm(props: {
   const methodsOf = (o: PaymentOption) => (viaRazorpay(o) && o.id !== "upi" ? o.methods.filter((m) => RAZORPAY_METHODS.has(m.id)) : [])
   const methodFor = (o: PaymentOption) => methodsOf(o).find((m) => m.id === method)?.id ?? methodsOf(o)[0]?.id ?? null
   const phoneId = useId()
+  // A code the buyer holds: hidden until asked for, checked by the server when they pay.
+  const codeId = useId()
+  const [codeOpen, setCodeOpen] = useState(false)
+  const [code, setCode] = useState("")
+  // What the server said the code gives, for the code as typed; cleared when the code changes.
+  const [applied, setApplied] = useState<{ code: string; percent: number; duration: string; months: number | null } | null>(null)
+  const [checking, setChecking] = useState(false)
+  const discountedPrice = applied ? formatPrice(Math.floor((props.amountMinor * (100 - applied.percent)) / 100), props.currency, props.locale) : null
+  // How long the discount lasts, in the buyer's words (a one-time purchase needs no qualifier).
+  const lasts = !applied || !props.period
+    ? ""
+    : applied.duration === "forever"
+    ? ` every ${props.period}`
+    : applied.duration === "repeating" && applied.months
+    ? ` for ${applied.months} month${applied.months === 1 ? "" : "s"}`
+    : " for the first payment"
+
+  async function applyCode() {
+    const coupon = code.trim().toUpperCase()
+    const option = options.find((o) => o.id === picked)
+    if (!coupon || !option) return
+    if (!EMAIL.test(email.trim())) {
+      setProblem("Enter your email address first.")
+      return
+    }
+    setChecking(true)
+    setProblem(null)
+    try {
+      const res = await fetch(`${props.edge}/functions/v1/checkout-initiate?apiKey=${encodeURIComponent(props.apiKey)}`, {
+        method: "POST",
+        headers: { "content-type": "application/json", ...(props.test ? { "x-paycraft-mode": "test" } : {}) },
+        body: JSON.stringify({
+          sku: props.sku, currency: props.currency, provider: option.id,
+          customer: { email: email.trim().toLowerCase() }, coupon_code: coupon, coupon_check: true,
+        }),
+      })
+      const body = (await res.json().catch(() => ({}))) as { coupon?: { code: string; percent_off: number; duration: string; duration_in_months: number | null }; message?: string }
+      if (res.ok && body.coupon) {
+        setApplied({ code: body.coupon.code, percent: body.coupon.percent_off, duration: body.coupon.duration, months: body.coupon.duration_in_months })
+      } else {
+        setApplied(null)
+        setProblem(body.message ?? "This code cannot be used.")
+      }
+    } catch {
+      setProblem("Check your connection and try again.")
+    }
+    setChecking(false)
+  }
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
   const say = (name: Parameters<typeof track>[3], provider?: string) =>
@@ -147,6 +201,12 @@ export function CheckoutForm(props: {
       setProblem("Enter a valid 10-digit mobile number.")
       return
     }
+    const coupon = code.trim().toUpperCase()
+    // A ready-made payment link cannot carry a code; the buyer picks a way to pay that can.
+    if (coupon && option.checkout === "link") {
+      setProblem("This code cannot be used with this way to pay. Choose another one.")
+      return
+    }
     setProblem(null)
     say("paycraft_checkout_start", option.id)
     if (option.checkout === "link" && option.url) {
@@ -171,9 +231,23 @@ export function CheckoutForm(props: {
           currency: props.currency,
           provider: option.id,
           return_url: done.toString(),
+          ...(coupon ? { coupon_code: coupon } : {}),
         }),
       })
-      const body = (await res.json().catch(() => ({}))) as { url?: string; error?: string }
+      const body = (await res.json().catch(() => ({}))) as { url?: string | null; error?: string; message?: string; granted?: boolean }
+      // A code for the whole price: nothing to pay, the purchase is already granted.
+      if (res.ok && body.granted) {
+        done.searchParams.set("paycraft_checkout", "success")
+        window.location.assign(body.url ?? done.toString())
+        return
+      }
+      // A refused code comes with the server's own sentence for the buyer.
+      if (body.error?.startsWith("coupon_")) {
+        setCodeOpen(true)
+        setProblem(body.message ?? "This code cannot be used.")
+        setBusy(false)
+        return
+      }
       if (res.ok && body.url) {
         // PayCraft's own pay step opens right here; anything else (Stripe, a provider's page) is a navigation.
         const own = new URL(body.url, window.location.origin)
@@ -329,6 +403,52 @@ export function CheckoutForm(props: {
         </div>
       </fieldset>
 
+      {codeOpen ? (
+        <div className="mt-6">
+          <label htmlFor={codeId} className="block text-sm font-medium text-ink-800">Discount code</label>
+          <input
+            id={codeId}
+            type="text"
+            autoComplete="off"
+            autoCapitalize="characters"
+            spellCheck={false}
+            value={code}
+            onChange={(e) => {
+              setCode(e.target.value)
+              setApplied(null)
+              setProblem(null)
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault()
+                void applyCode()
+              }
+            }}
+            className="mt-2 block w-full rounded-lg border border-ink-300 bg-white px-4 py-3 text-base uppercase text-ink-900 focus:border-ink-900 focus:outline-none focus:ring-2 focus:ring-ink-900/15"
+          />
+          {applied ? (
+            <p role="status" className="mt-2 text-sm font-medium text-success-700">
+              {applied.percent >= 100
+                ? `${applied.code} applied. Nothing to pay${lasts}.`
+                : `${applied.code} applied: ${applied.percent}% off. You pay ${discountedPrice}${lasts}.`}
+            </p>
+          ) : (
+            <button
+              type="button"
+              onClick={() => void applyCode()}
+              disabled={checking || !code.trim()}
+              className="mt-3 rounded-lg border border-ink-300 px-4 py-2 text-sm font-medium text-ink-800 hover:border-ink-500 disabled:opacity-50"
+            >
+              {checking ? "Checking…" : "Apply code"}
+            </button>
+          )}
+        </div>
+      ) : (
+        <button type="button" onClick={() => setCodeOpen(true)} className="mt-6 text-sm font-medium text-ink-700 underline">
+          Have a discount code?
+        </button>
+      )}
+
       {problem ? (
         <p role="alert" className="mt-5 rounded-lg border border-danger-500/40 bg-danger-50 px-4 py-3 text-sm text-danger-700">{problem}</p>
       ) : null}
@@ -339,7 +459,11 @@ export function CheckoutForm(props: {
         className="mt-6 block w-full rounded-lg px-5 py-3.5 text-base font-semibold transition-opacity focus:outline-none focus-visible:ring-2 focus-visible:ring-ink-900 focus-visible:ring-offset-2 disabled:opacity-60"
         style={{ backgroundColor: props.accent, color: props.ink }}
       >
-        {busy ? "Please wait…" : props.payLabel}
+        {busy
+          ? "Please wait…"
+          : applied && !props.trial
+          ? applied.percent >= 100 ? "Get it free" : `Pay ${discountedPrice}`
+          : props.payLabel}
       </button>
 
       <p className="mt-4 text-sm text-ink-500">

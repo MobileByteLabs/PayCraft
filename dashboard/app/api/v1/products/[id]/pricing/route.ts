@@ -1,5 +1,5 @@
-import { NextResponse } from "next/server"
-import { syncProductById } from "@/lib/stripe-route-helper"
+import { after, NextResponse } from "next/server"
+import { syncProductByIdWithin } from "@/lib/stripe-route-helper"
 import { newRunId } from "@/lib/request-log"
 import { badProductId, withApiKey } from "@/lib/api-v1-helpers"
 import { auditApiAction } from "@/lib/api-key-auth"
@@ -171,7 +171,7 @@ export async function PUT(req: Request, props: { params: Promise<{ id: string }>
     }
 
     // New prices go to every connected provider now; the answer carries each provider's verdict.
-    const sync = await syncProductById(ctx.admin as never, ctx.tenantId, productId, { runId: newRunId() })
+    const sync = await syncProductByIdWithin(ctx.admin as never, ctx.tenantId, productId, { runId: newRunId() }, (w) => after(() => w))
     return NextResponse.json({
       product_id: productId,
       sku: owned.sku,

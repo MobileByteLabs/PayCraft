@@ -2,6 +2,29 @@
 
 ## Unreleased
 
+### Codes on the hosted checkout page, Razorpay plan discounts (migration 262)
+- The hosted checkout page has a discount code field. **Apply** asks `checkout-initiate` (`coupon_check: true`, starts
+  nothing) what the code gives and the page shows the price the buyer will pay; a refused code shows the server's sentence.
+- A code on a Razorpay plan with no Razorpay offer (`_shared/coupon-code.ts#razorpayPlanCode`): `once` charges the first
+  period up front at the discounted price and starts the plan's billing one period later (recorded as a paid period,
+  not a trial); `forever` subscribes the buyer to a discounted copy of the plan, made once and remembered on the coupon.
+  `repeating`, and `once` on a plan with a trial, are still refused with `coupon_not_supported`.
+- Coupons page: the redemption count opens who used the code (`coupon_redemptions`).
+
+### Credit packs: partial refunds and disputes (migration 261)
+- A partial refund takes back its share of a pack's units (rounded down, cumulative); a dispute holds the units still
+  credited and a dispute won returns them (`entitlement_balance_reverse`, `entitlement_balance_dispute_won`).
+- Stripe endpoints are created with refund, dispute and expired-checkout events (`lib/stripe-webhook-events.ts`);
+  Providers ▸ Stripe ▸ Test webhook adds the ones an existing endpoint lacks.
+
+### Store sync
+- App Store Connect tokens are signed with Web Crypto (the Cloudflare runtime rejected jose's Node path).
+- A product write through the API / MCP syncs to every connected provider in the same call; a sync that outlives 45 s
+  answers `status: "syncing"` (202 on the sync route) and keeps running.
+- An existing App Store subscription is adopted from any subscription group of the app. A store that is on but has no
+  bundle id / package name is a failure with what to add, not a skip.
+- A Razorpay subscription is no longer recorded with a seconds-long trial.
+
 ### Coupon codes at checkout (migration 260)
 - `checkout-initiate` takes `coupon_code` (Stripe and Razorpay, one-time and plans), checked on the server. An unusable
   code is refused with 422 `coupon_invalid` / `coupon_expired` / `coupon_exhausted` / `coupon_not_for_product` /

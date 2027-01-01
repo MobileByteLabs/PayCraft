@@ -34,6 +34,9 @@ export interface CheckoutView {
   brand: string
   planName: string
   price: string
+  /** The price in minor units and the locale it is written in, so a discount can be shown the same way. */
+  amountMinor: number
+  locale: string
   /** "month", "6 months", "year"… or null for a one-time purchase. */
   period: string | null
   /** For a one-time purchase with a window: "24 hours", "3 days". */
@@ -99,6 +102,8 @@ export function buildCheckoutView(config: Json, sku: string): CheckoutView | { e
     brand: String(config.app_name || paywall.hero_title || product.display_name || sku),
     planName: String(product.display_name || sku),
     price: formatPrice(price.amount_cents, price.currency, locale),
+    amountMinor: price.amount_cents,
+    locale,
     period: recurring ? PERIODS[String(product.interval)] ?? String(product.interval) : null,
     accessWindow: !recurring && hours > 0 ? windowLabel(hours) : null,
     trialDays: recurring && product.trial_enabled ? Number(product.trial_duration_days) || 0 : 0,

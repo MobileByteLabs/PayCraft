@@ -126,6 +126,10 @@ export default async function HostedCheckoutPage(props: {
             initialEmail={EMAIL.test(one("email")) ? one("email") : ""}
             returnUrl={back ? back.toString() : null}
             returnHost={back ? back.host : null}
+            amountMinor={view.amountMinor}
+            locale={view.locale}
+            period={view.period}
+            trial={view.trialDays > 0}
             payLabel={view.trialDays > 0 ? `Start ${view.trialDays}-day free trial` : `Pay ${view.price}`}
             termsUrl={view.termsUrl}
             privacyUrl={view.privacyUrl}

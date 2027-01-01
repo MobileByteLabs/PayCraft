@@ -14,6 +14,28 @@ export interface CouponRow {
   applies_to_product_ids: string[] | null
   active: boolean
   razorpay_offer_id?: string | null
+  /** Discounted copies of Razorpay plans made for this code (migration 262). */
+  razorpay_discount_plan_ids?: Record<string, string> | null
+}
+
+/**
+ * How a buyer-entered code can discount a Razorpay PLAN, or null when it cannot (checkout answers
+ * `coupon_not_supported`):
+ *   offer            the code has a Razorpay Offer — Razorpay applies it.
+ *   discounted_plan  lasts for the subscription's life: a discounted copy of the plan.
+ *   first_period     the first period only: charged up front at the discounted price, the plan's own
+ *                    billing starting one period later. Not with a trial — nothing is due up front.
+ * A discount for a set number of months has no shape without an Offer.
+ */
+export type RazorpayPlanCode = "offer" | "discounted_plan" | "first_period"
+export function razorpayPlanCode(
+  c: Pick<CouponRow, "duration" | "razorpay_offer_id">,
+  trialDays: number,
+): RazorpayPlanCode | null {
+  if (c.razorpay_offer_id) return "offer"
+  if (c.duration === "forever") return "discounted_plan"
+  if (c.duration === "once" && trialDays <= 0) return "first_period"
+  return null
 }
 
 export type CouponError =

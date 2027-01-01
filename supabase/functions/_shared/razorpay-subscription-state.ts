@@ -34,6 +34,7 @@ export interface RazorpaySubState {
   cancelAtPeriodEnd: boolean;
 }
 
+const MIN_TRIAL_SECONDS = 3600;
 const at = (s?: number | null) => (s ? new Date(s * 1000) : null);
 
 export function razorpaySubscriptionState(
@@ -42,7 +43,13 @@ export function razorpaySubscriptionState(
   nowSec: number = Date.now() / 1000,
 ): RazorpaySubState | null {
   const notes = sub.notes && !Array.isArray(sub.notes) ? sub.notes as Record<string, string> : {};
-  const hasTrial = !!(sub.start_at && sub.created_at && sub.start_at > sub.created_at);
+  // A code that discounts the FIRST period is charged up front (an add-on) and the plan's own billing starts
+  // one period later (checkout-initiate). That gap is a period the buyer PAID for, not a trial.
+  const prepaid = notes.paycraft_first_period_paid === "1" && !!sub.start_at && sub.start_at > nowSec;
+  const hasTrial = !prepaid && notes.paycraft_first_period_paid !== "1" &&
+    // Razorpay stamps start_at a few seconds after created_at on an ordinary subscription; read as a trial,
+    // every buyer was recorded with a 3-second "trial". A real trial is days long.
+    !!(sub.start_at && sub.created_at && sub.start_at - sub.created_at >= MIN_TRIAL_SECONDS);
   const trialStart = hasTrial ? at(sub.created_at) : null;
   const trialEnd = hasTrial ? at(sub.start_at) : null;
   const inTrial = hasTrial && (sub.start_at as number) > nowSec;
@@ -57,6 +64,9 @@ export function razorpaySubscriptionState(
   switch (eventType) {
     case "subscription.authenticated":
       // Without a trial `activated` follows at once and carries the state; with one, this IS the start.
+      if (prepaid) {
+        return { status: "active", ...identity, ...base, periodStart: at(sub.created_at), periodEnd: at(sub.start_at) };
+      }
       if (!inTrial) return null;
       return { status: "trialing", ...identity, periodStart: trialStart, periodEnd: trialEnd, trialStart, trialEnd, cancelAtPeriodEnd: false };
     case "subscription.activated":

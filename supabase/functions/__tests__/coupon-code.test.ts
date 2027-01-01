@@ -1,5 +1,5 @@
 import { assertEquals } from "https://deno.land/std@0.208.0/assert/mod.ts"
-import { compEnd, couponRefusal, type CouponRow, discounted, grantRef, stripeCouponId } from "../_shared/coupon-code.ts"
+import { compEnd, couponRefusal, type CouponRow, discounted, grantRef, razorpayPlanCode, stripeCouponId } from "../_shared/coupon-code.ts"
 
 const NOW = Date.parse("2026-12-29T00:00:00Z")
 const base: CouponRow = {
@@ -43,4 +43,13 @@ Deno.test("a comped plan lasts one period, the repeating months, or a lifetime",
   assertEquals(compEnd(base, "week", from).toISOString(), "2027-01-05T00:00:00.000Z")
   assertEquals(compEnd({ duration: "repeating", duration_in_months: 3 }, "year", from).toISOString(), "2027-03-29T00:00:00.000Z")
   assertEquals(compEnd({ duration: "forever", duration_in_months: null }, "month", from).getUTCFullYear(), 2126)
+})
+
+Deno.test("a Razorpay plan takes a code through an offer, a discounted plan or an up-front first period", () => {
+  assertEquals(razorpayPlanCode({ duration: "repeating", razorpay_offer_id: "offer_1" }, 7), "offer")
+  assertEquals(razorpayPlanCode({ duration: "forever", razorpay_offer_id: null }, 7), "discounted_plan")
+  assertEquals(razorpayPlanCode({ duration: "once", razorpay_offer_id: null }, 0), "first_period")
+  // Nothing is due up front during a trial, and a set number of months has no shape without an offer.
+  assertEquals(razorpayPlanCode({ duration: "once", razorpay_offer_id: null }, 7), null)
+  assertEquals(razorpayPlanCode({ duration: "repeating", razorpay_offer_id: null }, 0), null)
 })

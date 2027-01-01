@@ -62,3 +62,31 @@ Deno.test("events PayCraft does not act on → null", () => {
   assertEquals(razorpaySubscriptionState("subscription.updated", plainSub, NOW), null);
   assertEquals(razorpaySubscriptionState("payment.captured", plainSub, NOW), null);
 });
+
+Deno.test("a first period paid up front with a code is ACTIVE for that period, never a trial", () => {
+  const now = 1_764_000_000
+  const sub = {
+    id: "sub_1", created_at: now, start_at: now + 30 * 86_400,
+    notes: { paycraft_email: "a@b.test", paycraft_plan: "pro-monthly", paycraft_first_period_paid: "1" },
+  }
+  const s = razorpaySubscriptionState("subscription.authenticated", sub, now + 5)!
+  assertEquals(s.status, "active")
+  assertEquals(s.trialStart, null)
+  assertEquals(s.trialEnd, null)
+  assertEquals(s.periodEnd?.getTime(), (now + 30 * 86_400) * 1000)
+  // The plan's own first charge, a period later: still no trial recorded.
+  const later = razorpaySubscriptionState("subscription.activated", { ...sub, current_start: now + 30 * 86_400, current_end: now + 60 * 86_400 }, now + 30 * 86_400 + 5)!
+  assertEquals(later.status, "active")
+  assertEquals(later.trialEnd, null)
+})
+
+Deno.test("the seconds between creating and starting an ordinary subscription are not a trial", () => {
+  const now = 1_764_000_000
+  const s = razorpaySubscriptionState("subscription.activated", {
+    id: "sub_2", created_at: now, start_at: now + 4, current_start: now + 4, current_end: now + 30 * 86_400,
+    notes: { paycraft_email: "a@b.test", paycraft_plan: "pro-monthly" },
+  }, now + 10)!
+  assertEquals(s.status, "active")
+  assertEquals(s.trialStart, null)
+  assertEquals(s.trialEnd, null)
+})

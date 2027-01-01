@@ -47,7 +47,7 @@ import { orderAmount, orderNotes, orderPayload } from "./razorpay-order.ts";
 import { buyerRef, type OfferCoupon, offerUsable, type OfferRow } from "../_shared/winback-offer.ts";
 import { effectiveTrial } from "../_shared/trial.ts";
 import {
-  compEnd, COUPON_MESSAGES, couponRefusal, type CouponRow, discounted, grantRef, stripeCouponId,
+  compEnd, COUPON_MESSAGES, couponRefusal, type CouponRow, discounted, grantRef, razorpayPlanCode, stripeCouponId,
 } from "../_shared/coupon-code.ts";
 import { handleConsumablePurchase } from "../_shared/consumable-handler.ts";
 import { handleSubscriptionEvent } from "../_shared/subscription-handler.ts";
@@ -74,6 +74,43 @@ async function razorpayPlanAmount(planId: string, keyId: string, keySecret: stri
   } catch {
     return null;
   }
+}
+
+/**
+ * The discounted copy of [fullPlanId] for [coupon] (migration 262): the one remembered on the coupon, else
+ * made now — same period and interval, the amount reduced, rounded down — and remembered.
+ */
+async function discountedRazorpayPlan(
+  // deno-lint-ignore no-explicit-any
+  supabase: any, coupon: CouponRow, mode: string, fullPlanId: string, sku: string, keyId: string, keySecret: string,
+): Promise<{ planId: string; amount: number } | { error: string }> {
+  const auth = { Authorization: "Basic " + btoa(`${keyId}:${keySecret}`) };
+  const fullRes = await fetch(`${RAZORPAY_API}/plans/${encodeURIComponent(fullPlanId)}`, { headers: auth });
+  const full = await fullRes.json().catch(() => ({})) as { period?: string; interval?: number; item?: { amount?: number; currency?: string; name?: string } };
+  const fullAmount = Number(full?.item?.amount);
+  if (!fullRes.ok || !full.period || !Number.isInteger(fullAmount) || fullAmount <= 0) return { error: "coupon_not_supported" };
+  const amount = discounted(fullAmount, coupon.percent_off);
+  if (amount < 100) return { error: "coupon_amount_too_low" };
+  const key = `${mode}:${fullPlanId}:${coupon.percent_off}`;
+  const known = coupon.razorpay_discount_plan_ids?.[key];
+  if (known) return { planId: known, amount };
+  const res = await fetch(`${RAZORPAY_API}/plans`, {
+    method: "POST",
+    headers: { ...auth, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      period: full.period,
+      interval: full.interval ?? 1,
+      item: { name: `${full.item?.name ?? sku} (${coupon.code}, ${coupon.percent_off}% off)`.slice(0, 250), amount, currency: full.item?.currency ?? "INR" },
+      notes: { paycraft_coupon_id: coupon.id, paycraft_full_plan: fullPlanId },
+    }),
+  });
+  const made = await res.json().catch(() => ({})) as { id?: string };
+  if (!res.ok || !made.id) return { error: "coupon_not_supported" };
+  // Best-effort: a lost write only means one more copy is made next time.
+  await supabase.from("tenant_coupons")
+    .update({ razorpay_discount_plan_ids: { ...(coupon.razorpay_discount_plan_ids ?? {}), [key]: made.id } })
+    .eq("id", coupon.id);
+  return { planId: made.id, amount };
 }
 const STRIPE_API = "https://api.stripe.com/v1";
 
@@ -330,11 +367,22 @@ async function checkoutForTenant(
   if (couponCode) {
     if (typeof body.offerId === "string" && body.offerId.length > 0) return refuseCoupon(attempt, "coupon_with_offer");
     const { data: row } = await supabase.from("tenant_coupons")
-      .select("id,code,percent_off,duration,duration_in_months,max_redemptions,times_redeemed,redeem_by,applies_to_product_ids,active,razorpay_offer_id")
+      .select("id,code,percent_off,duration,duration_in_months,max_redemptions,times_redeemed,redeem_by,applies_to_product_ids,active,razorpay_offer_id,razorpay_discount_plan_ids")
       .eq("tenant_id", tenantId).eq("code", couponCode).maybeSingle();
     const why = couponRefusal(row as CouponRow | null, product.id, Date.now());
     if (why) return refuseCoupon(attempt, why);
     coupon = row as CouponRow;
+    // "Apply" on the checkout page: say what the code gives and start nothing. The same check the payment
+    // itself passes, so the price the page then shows is the price the buyer is charged.
+    if (body.coupon_check === true) {
+      if (provider === "razorpay" && product.type === "subscription" && coupon.percent_off < 100 &&
+          !razorpayPlanCode(coupon, effectiveTrial(product).days)) {
+        return refuseCoupon(attempt, "coupon_not_supported");
+      }
+      return json({
+        coupon: { code: coupon.code, percent_off: coupon.percent_off, duration: coupon.duration, duration_in_months: coupon.duration_in_months },
+      }, 200);
+    }
     // 100% off: nothing to charge (Razorpay refuses a zero amount), so PayCraft grants it itself.
     if (coupon.percent_off >= 100) {
       return await couponGrant(supabase, req, body, tenantId, mode, product, customer.email!, coupon, attempt);
@@ -372,8 +420,10 @@ async function checkoutForTenant(
   if (provider === "stripe") {
     return await stripeCheckout(supabase, req, body, tenantId, mode, product, customer, requestedCurrency, winback, attempt, coupon);
   }
-  // A Razorpay subscription can only be discounted by an Offer that exists at Razorpay (the coupon's sync).
-  if (coupon && !coupon.razorpay_offer_id) return refuseCoupon(attempt, "coupon_not_supported");
+  // How this code can discount a Razorpay plan (_shared/coupon-code.ts razorpayPlanCode), or not at all.
+  const planCode = coupon ? razorpayPlanCode(coupon, effectiveTrial(product).days) : null;
+  if (coupon && !planCode) return refuseCoupon(attempt, "coupon_not_supported");
+  const firstPeriodCode = planCode === "first_period";
 
   // Plan ids are ACCOUNT-scoped per mode: a test key cannot see a live plan. Sending the live map in
   // test mode answered "The ID provided is invalid or could not be found", so no app could take a
@@ -414,8 +464,37 @@ async function checkoutForTenant(
     return attempt.refuse(409, { error }, { stage: "server", code: "credentials_missing", message: error });
   }
 
+  let firstPeriod: { couponId: string; amountMinor: number; currency: string; label: string; startAt: number } | null = null;
+  if (firstPeriodCode) {
+    // The plan's own amount, read from Razorpay: the price the buyer would otherwise be charged.
+    const planAmount = await razorpayPlanAmount(resolved.planId, keyId, keySecret);
+    if (!planAmount || planAmount <= 0) return refuseCoupon(attempt, "coupon_not_supported");
+    const amountMinor = discounted(planAmount, coupon!.percent_off);
+    if (amountMinor < 100) return refuseCoupon(attempt, "coupon_amount_too_low");
+    const now = new Date();
+    firstPeriod = {
+      couponId: coupon!.id,
+      amountMinor,
+      currency: resolved.currency,
+      label: `${product.sku} first period, ${coupon!.percent_off}% off (${coupon!.code})`,
+      startAt: Math.floor(compEnd({ duration: "once", duration_in_months: null }, String(product.interval ?? "month"), now).getTime() / 1000),
+    };
+  }
+
+  // A code for the subscription's life: a discounted copy of the plan, made at Razorpay once and remembered.
+  let planId = resolved.planId;
+  let discountedPlanAmount: number | null = null;
+  if (planCode === "discounted_plan") {
+    const made = await discountedRazorpayPlan(supabase, coupon!, mode, resolved.planId, product.sku, keyId, keySecret);
+    if ("error" in made) return refuseCoupon(attempt, made.error);
+    planId = made.planId;
+    discountedPlanAmount = made.amount;
+  }
+
   const payload = razorpaySubscriptionPayload({
-    planId: resolved.planId,
+    firstPeriod,
+    couponNote: planCode === "discounted_plan" ? coupon!.id : null,
+    planId,
     interval: String(product.interval ?? "month"),
     email: customer.email!,
     phone: customer.phone,
@@ -493,9 +572,12 @@ async function checkoutForTenant(
     productName: (product.display_name as string | null) ?? product.sku,
     method: pickedMethod,
     // For the pay page's direct UPI QR: the plan's own amount, asked of Razorpay (never derived from our price).
-    amount: upiOnly
-      ? upiAuthAmount(await razorpayPlanAmount(resolved.planId, keyId, keySecret), effectiveTrial(product).days)
-      : null,
+    // A first-period code is charged up front instead: that discounted amount is what is authorised.
+    amount: !upiOnly
+      ? null
+      : firstPeriod
+      ? firstPeriod.amountMinor
+      : upiAuthAmount(discountedPlanAmount ?? await razorpayPlanAmount(resolved.planId, keyId, keySecret), effectiveTrial(product).days),
     contact: customer.phone,
   });
   let checkoutUrl = rzpJson.short_url;
