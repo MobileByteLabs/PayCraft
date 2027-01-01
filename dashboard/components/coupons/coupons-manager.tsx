@@ -1,7 +1,7 @@
 "use client"
 
 import { couponReach } from "@/lib/coupon-reach"
-import { useState } from "react"
+import { Fragment, useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useDashboard } from "@/components/app-providers"
 import { CheckCircle2, Loader2, Plus, Tag, Trash2, X } from "lucide-react"
@@ -40,6 +40,69 @@ interface ProductRef {
   interval: string | null
 }
 
+interface Redemption {
+  id: string
+  email: string
+  sku: string | null
+  mode: string
+  kind: string
+  created_at: string
+}
+
+/** Who used one code: every purchase it discounted (paid) or covered in full (granted), newest first. */
+function CouponRedemptions({ couponId, products }: { couponId: string; products: ProductRef[] }) {
+  const { tenantId, supabase } = useDashboard()
+  const q = useQuery({
+    queryKey: ["coupon-redemptions", tenantId, couponId],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("coupon_redemptions")
+        .select("id, email, sku, mode, kind, created_at")
+        .eq("tenant_id", tenantId)
+        .eq("coupon_id", couponId)
+        .order("created_at", { ascending: false })
+        .limit(100)
+      if (error) throw new Error(error.message)
+      return (data ?? []) as Redemption[]
+    },
+  })
+  if (q.isLoading) return <p className="text-sm text-ink-500">Loading…</p>
+  if (q.error) return <p className="text-sm text-danger-700">Redemptions could not be loaded. {(q.error as Error).message}</p>
+  const rows = q.data ?? []
+  if (rows.length === 0) return <p className="text-sm text-ink-500">Nobody has used this code yet.</p>
+  const nameOf = (sku: string | null) => products.find((p) => p.sku === sku)?.display_name ?? sku ?? "Unknown product"
+  return (
+    <div>
+      <table className="w-full text-sm">
+        <thead>
+          <tr className="text-left text-[11px] font-bold uppercase tracking-wider text-ink-500">
+            <th className="py-1 pr-6">Buyer</th>
+            <th className="py-1 pr-6">Product</th>
+            <th className="py-1 pr-6">How</th>
+            <th className="py-1 pr-6">When</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.id} className="border-t border-ink-100">
+              <td className="py-2 pr-6 text-ink-900">{r.email}</td>
+              <td className="py-2 pr-6 text-ink-700">{nameOf(r.sku)}</td>
+              <td className="py-2 pr-6 text-ink-700">
+                {r.kind === "granted" ? "Free, no payment" : "Paid with discount"}
+                {r.mode === "test" ? <span className="ml-2 rounded-full border border-ink-200 px-2 py-0.5 text-[11px] text-ink-500">Test</span> : null}
+              </td>
+              <td className="py-2 pr-6 tabular-nums text-ink-500">{new Date(r.created_at).toLocaleString()}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="mt-3 text-xs text-ink-500">
+        {rows.length === 100 ? "Showing the latest 100. " : ""}Test purchases are listed but do not count toward the limit.
+      </p>
+    </div>
+  )
+}
+
 export function CouponsManager() {
   const { tenantId, supabase } = useDashboard()
   const queryClient = useQueryClient()
@@ -73,6 +136,7 @@ export function CouponsManager() {
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["coupons", tenantId] }),
   })
+  const [openCoupon, setOpenCoupon] = useState<string | null>(null)
   const [creating, setCreating] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [draft, setDraft] = useState<{
@@ -424,7 +488,8 @@ export function CouponsManager() {
                       ? { label: "Exhausted", className: "bg-warning-100 text-warning-800" }
                       : { label: "Active", className: "bg-success-100 text-success-800" }
                 return (
-                  <tr key={c.id} className="hover:bg-ink-50/50">
+                  <Fragment key={c.id}>
+                  <tr className="hover:bg-ink-50/50">
                     <td className="px-6 py-3 font-mono font-bold text-ink-900">{c.code}</td>
                     <td className="px-6 py-3 text-ink-700">{c.percent_off}% off</td>
                     <td className="px-6 py-3 text-ink-500">
@@ -440,8 +505,16 @@ export function CouponsManager() {
                         : `${c.applies_to_product_ids.length} product${c.applies_to_product_ids.length === 1 ? "" : "s"}`}
                     </td>
                     <td className="px-6 py-3 text-ink-700 font-mono text-xs">
-                      {c.times_redeemed}
-                      {c.max_redemptions !== null && ` / ${c.max_redemptions}`}
+                      <button
+                        type="button"
+                        onClick={() => setOpenCoupon(openCoupon === c.id ? null : c.id)}
+                        aria-expanded={openCoupon === c.id}
+                        className="underline decoration-dotted underline-offset-4 hover:text-ink-900"
+                        title="Show who used this code"
+                      >
+                        {c.times_redeemed}
+                        {c.max_redemptions !== null && ` / ${c.max_redemptions}`}
+                      </button>
                     </td>
                     {/* AT PROVIDER. A code no provider knows is inert at checkout: the customer types it,
                         nothing happens, and no error is raised anywhere — so it says so in words. NEUTRAL
@@ -459,7 +532,7 @@ export function CouponsManager() {
                       ) : (
                         <span
                           className="inline-flex items-center gap-1.5 rounded-full border border-ink-200 px-2 py-0.5 text-[11px] text-ink-500"
-                          title="This code exists in PayCraft but not at any provider, so it will not apply a discount at checkout."
+                          title="Not created at a provider yet. At web checkout it still applies to card payments and one-time Razorpay payments; a Razorpay plan and the app stores need it synced."
                         >
                           Not synced
                         </span>
@@ -490,6 +563,14 @@ export function CouponsManager() {
                       )}
                     </td>
                   </tr>
+                  {openCoupon === c.id ? (
+                    <tr>
+                      <td colSpan={8} className="bg-ink-50/60 px-6 py-4">
+                        <CouponRedemptions couponId={c.id} products={products} />
+                      </td>
+                    </tr>
+                  ) : null}
+                  </Fragment>
                 )
               })}
             </tbody>
