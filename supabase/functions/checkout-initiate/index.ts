@@ -372,8 +372,14 @@ async function checkoutForTenant(
   if (provider === "stripe") {
     return await stripeCheckout(supabase, req, body, tenantId, mode, product, customer, requestedCurrency, winback, attempt, coupon);
   }
-  // A Razorpay subscription can only be discounted by an Offer that exists at Razorpay (the coupon's sync).
-  if (coupon && !coupon.razorpay_offer_id) return refuseCoupon(attempt, "coupon_not_supported");
+  // A Razorpay subscription is discounted by an Offer that exists at Razorpay (the coupon's sync). Without
+  // one, a code for the FIRST period only is still honoured: that period is charged up front at the
+  // discounted price and the plan's own billing starts one period later. A longer discount, or a plan with
+  // a trial (nothing is due up front), has no such shape and is refused.
+  const firstPeriodCode = !!coupon && !coupon.razorpay_offer_id;
+  if (firstPeriodCode && (coupon!.duration !== "once" || effectiveTrial(product).days > 0)) {
+    return refuseCoupon(attempt, "coupon_not_supported");
+  }
 
   // Plan ids are ACCOUNT-scoped per mode: a test key cannot see a live plan. Sending the live map in
   // test mode answered "The ID provided is invalid or could not be found", so no app could take a
@@ -414,7 +420,25 @@ async function checkoutForTenant(
     return attempt.refuse(409, { error }, { stage: "server", code: "credentials_missing", message: error });
   }
 
+  let firstPeriod: { couponId: string; amountMinor: number; currency: string; label: string; startAt: number } | null = null;
+  if (firstPeriodCode) {
+    // The plan's own amount, read from Razorpay: the price the buyer would otherwise be charged.
+    const planAmount = await razorpayPlanAmount(resolved.planId, keyId, keySecret);
+    if (!planAmount || planAmount <= 0) return refuseCoupon(attempt, "coupon_not_supported");
+    const amountMinor = discounted(planAmount, coupon!.percent_off);
+    if (amountMinor < 100) return refuseCoupon(attempt, "coupon_amount_too_low");
+    const now = new Date();
+    firstPeriod = {
+      couponId: coupon!.id,
+      amountMinor,
+      currency: resolved.currency,
+      label: `${product.sku} first period, ${coupon!.percent_off}% off (${coupon!.code})`,
+      startAt: Math.floor(compEnd({ duration: "once", duration_in_months: null }, String(product.interval ?? "month"), now).getTime() / 1000),
+    };
+  }
+
   const payload = razorpaySubscriptionPayload({
+    firstPeriod,
     planId: resolved.planId,
     interval: String(product.interval ?? "month"),
     email: customer.email!,
@@ -493,9 +517,12 @@ async function checkoutForTenant(
     productName: (product.display_name as string | null) ?? product.sku,
     method: pickedMethod,
     // For the pay page's direct UPI QR: the plan's own amount, asked of Razorpay (never derived from our price).
-    amount: upiOnly
-      ? upiAuthAmount(await razorpayPlanAmount(resolved.planId, keyId, keySecret), effectiveTrial(product).days)
-      : null,
+    // A first-period code is charged up front instead: that discounted amount is what is authorised.
+    amount: !upiOnly
+      ? null
+      : firstPeriod
+      ? firstPeriod.amountMinor
+      : upiAuthAmount(await razorpayPlanAmount(resolved.planId, keyId, keySecret), effectiveTrial(product).days),
     contact: customer.phone,
   });
   let checkoutUrl = rzpJson.short_url;

@@ -46,6 +46,11 @@ export interface RazorpaySubscriptionInput {
   winback?: { razorpayOfferId: string; offerId: string } | null
   /** A buyer-entered code's Razorpay offer, and the tenant_coupons row it belongs to. */
   coupon?: { razorpayOfferId: string; couponId: string } | null
+  /**
+   * A buyer-entered code with NO Razorpay offer, discounting the first period only: that period is charged
+   * now as an upfront add-on at the discounted price, and the plan's own billing starts at [startAt].
+   */
+  firstPeriod?: { couponId: string; amountMinor: number; currency: string; label: string; startAt: number } | null
 }
 
 export function razorpaySubscriptionPayload(i: RazorpaySubscriptionInput): Record<string, unknown> {
@@ -86,6 +91,13 @@ export function razorpaySubscriptionPayload(i: RazorpaySubscriptionInput): Recor
   if (i.coupon) {
     payload.offer_id = i.coupon.razorpayOfferId
     notes.paycraft_coupon_id = i.coupon.couponId
+  }
+  if (i.firstPeriod) {
+    payload.addons = [{ item: { name: i.firstPeriod.label, amount: i.firstPeriod.amountMinor, currency: i.firstPeriod.currency } }]
+    payload.start_at = i.firstPeriod.startAt
+    notes.paycraft_coupon_id = i.firstPeriod.couponId
+    // Tells the webhook the gap before start_at was paid for — it is not a trial.
+    notes.paycraft_first_period_paid = "1"
   }
   return payload
 }

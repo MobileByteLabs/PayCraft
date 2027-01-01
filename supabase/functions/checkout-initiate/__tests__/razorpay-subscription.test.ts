@@ -58,3 +58,16 @@ Deno.test("totalCountFor: ~10 years inside Razorpay's per-period caps", () => {
   assertEquals(totalCountFor("quarter"), 40)
   assertEquals(totalCountFor("month"), 120)
 })
+
+Deno.test("razorpaySubscriptionPayload: a first-period code charges that period up front and starts the plan one period later", () => {
+  const p = razorpaySubscriptionPayload({
+    ...base,
+    firstPeriod: { couponId: "c1", amountMinor: 84950, currency: "INR", label: "pro-monthly first period, 50% off (HALF)", startAt: 1_766_592_000 },
+  })
+  assertEquals(p.addons, [{ item: { name: "pro-monthly first period, 50% off (HALF)", amount: 84950, currency: "INR" } }])
+  assertEquals(p.start_at, 1_766_592_000)
+  assertEquals(p.offer_id, undefined)
+  const notes = p.notes as Record<string, string>
+  assertEquals(notes.paycraft_coupon_id, "c1")
+  assertEquals(notes.paycraft_first_period_paid, "1")
+})
