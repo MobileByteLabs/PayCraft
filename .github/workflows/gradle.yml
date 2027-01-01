@@ -22,10 +22,13 @@ concurrency:
 
 jobs:
   ci:
-    # Same pin as pr-check.yml: from v1.12 the macOS job honours the repository variable CI_RUNNER_MAC.
-    uses: MobileByteLabs/mbl-actionhub/.github/workflows/ci-kmp-library.yml@v1.12.1
+    # Same pin as pr-check.yml.
+    uses: MobileByteLabs/mbl-actionhub/.github/workflows/ci-kmp-library.yml@v1.12.4
     with:
       module-pattern: 'cmp-'
+      # An input, not only the CI_RUNNER_MAC variable: a pull request from a fork did not receive the variable and
+      # stayed on macos-15, whose arm64 pool left jobs unassigned until GitHub cancelled them.
+      mac-runner: 'macos-15-intel'
       java-version: '21'
       java-distribution: 'zulu'
       run-quality: true

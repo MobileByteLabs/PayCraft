@@ -59,8 +59,10 @@ place. Nothing else runs them before a push: the git hooks are not installed by 
 script skips hooks, which is how 13 of 15 PR Check runs went red on formatting alone. A dashboard-only change
 does not start Gradle. Module tests: `./scripts/ci-local.sh`.
 
-The macOS jobs (PR "Compile Apple Targets") run on the runner named by the repository variable `CI_RUNNER_MAC`
-(`macos-15-intel`): GitHub's arm64 macOS pool left jobs unassigned until they were cancelled.
+The macOS jobs (PR "Compile Apple Targets", publish) run on `macos-15-intel`, passed as the `mac-runner` input in
+`.github/workflows/{pr-check,gradle,publish}.yml`: GitHub's arm64 macOS pool left jobs unassigned until they were
+cancelled, and the `CI_RUNNER_MAC` variable alone did not reach a pull request from a fork. Publishing runs as one
+job for all modules (`aggregate-publish`), so a release is never half on Maven Central.
 
 ## Provider Design
 

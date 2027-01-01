@@ -31,13 +31,17 @@ permissions:
 
 jobs:
   publish:
-    # v1.12.3: the macOS publish job runs on the repository variable CI_RUNNER_MAC (macos-15-intel here). On the
-    # hardcoded macos-15 (arm64) of v1.10.1 the 3.2.0 release left cmp-paycraft-core unpublished twice — GitHub
-    # cancelled the job after 15 minutes with no runner assigned ("capacity constraints") while its two sibling
-    # modules were already on Maven Central. Inputs and secrets are unchanged between the two versions.
-    uses: MobileByteLabs/mbl-actionhub/.github/workflows/publish-kmp-library.yml@v1.12.3
+    # One job for every module (aggregate-publish) on the runner named below. Publishing each module on its own
+    # macos-15 runner left the 3.2.0 release half out: cmp-paycraft and cmp-paycraft-navigation reached Maven
+    # Central while cmp-paycraft-core's job was cancelled twice with no runner assigned ("capacity constraints").
+    # One job needs one runner and publishes all of them or none.
+    uses: MobileByteLabs/mbl-actionhub/.github/workflows/publish-kmp-library.yml@v1.12.4
     with:
       module-pattern: 'cmp-'
+      # An input, not only the CI_RUNNER_MAC variable: a pull request from a fork did not receive the variable and
+      # stayed on macos-15, whose arm64 pool left jobs unassigned until GitHub cancelled them.
+      mac-runner: 'macos-15-intel'
+      aggregate-publish: true
       module: ${{ inputs.module || '' }}
       group-id: 'io.github.mobilebytelabs'
       # artifact-id only drives version lookup + verify-against-maven (resolve.sh requires it); the
