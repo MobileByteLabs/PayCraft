@@ -5,7 +5,7 @@ import { recordAttempt } from "../_shared/checkout-attempts.ts";
 import { attemptFromSession, invoiceSubscriptionId, skuForStripePrice, stripeEventTenant, subscriptionPeriod, type StripePricedProduct } from "../_shared/stripe-shape.ts";
 import Stripe from "https://esm.sh/stripe@14.0.0?target=deno";
 import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.106.1?target=deno";
-import { handleConsumablePurchase, handleConsumableRefund } from "../_shared/consumable-handler.ts";
+import { handleConsumableDispute, handleConsumablePurchase, handleConsumableRefund } from "../_shared/consumable-handler.ts";
 import { recordPaidCoupon } from "../_shared/coupon-code.ts";
 import { handleSubscriptionEvent } from "../_shared/subscription-handler.ts";
 import { onPaymentFailed, onPaymentRecovered, onSubscriptionEnded, supabaseIssueStore } from "../_shared/billing-issues.ts";
@@ -128,6 +128,7 @@ const ATTRIBUTED_EVENTS = new Set([
   "invoice.payment_failed",
   "charge.refunded",
   "charge.dispute.created",
+  "charge.dispute.closed",
   "checkout.session.expired",
   "checkout.session.async_payment_failed",
 ]);
@@ -576,11 +577,14 @@ serve(withWebhookRateLimit({ bucket: "webhook:stripe" }, async (req) => {
           subscriptionId = invoiceSubscriptionId(invoice);
         }
 
-        // A fully refunded PACK gives its units back (a negative ledger row; no-op for anything else).
-        // Thrown on failure so Stripe redelivers: the buyer has their money and must not keep the units.
-        if (isFullRefund && tenantId && typeof charge.payment_intent === "string") {
-          const reversed = await handleConsumableRefund({ tenantId, provider: "stripe", stableTxnId: charge.payment_intent });
-          if (reversed > 0) console.log(`[stripe-webhook] reversed the pack credited by ${charge.payment_intent}`);
+        // A refunded PACK gives its units back, in proportion to the money refunded so far (no-op for
+        // anything else). Thrown on failure so Stripe redelivers: the buyer has their money back.
+        if (tenantId && typeof charge.payment_intent === "string") {
+          const reversed = await handleConsumableRefund({
+            tenantId, provider: "stripe", stableTxnId: charge.payment_intent,
+            refundedMinor: charge.amount_refunded, totalMinor: charge.amount,
+          });
+          if (reversed > 0) console.log(`[stripe-webhook] took back ${reversed} unit(s) credited by ${charge.payment_intent}`);
         }
 
         if (supabase && tenantId) {
@@ -603,6 +607,13 @@ serve(withWebhookRateLimit({ bucket: "webhook:stripe" }, async (req) => {
         // A chargeback — funds clawed back, response deadline running. More urgent than a refund and
         // previously unhandled entirely. Alert critical; do not auto-revoke (a dispute can be won).
         const dispute = event.data.object as Stripe.Dispute;
+        // The bank has pulled the money back: a PACK's units are held until the dispute is decided.
+        if (tenantId && typeof dispute.payment_intent === "string") {
+          const held = await handleConsumableDispute({
+            tenantId, provider: "stripe", stableTxnId: dispute.payment_intent, disputeId: dispute.id, outcome: "opened",
+          });
+          if (held > 0) console.log(`[stripe-webhook] dispute ${dispute.id} holds ${held} unit(s)`);
+        }
         if (supabase && tenantId) {
           await attemptBestEffort(`stripe dispute alert ${dispute.id}`, () =>
             deliverAlert(supabase, chargebackAlertDraft({
@@ -617,6 +628,18 @@ serve(withWebhookRateLimit({ bucket: "webhook:stripe" }, async (req) => {
                 : null,
               mode: stripeMode,
             })));
+        }
+        break;
+      }
+
+      case "charge.dispute.closed": {
+        // Decided. Won: the money stayed, so the units the dispute held go back. Lost: they stay gone.
+        const dispute = event.data.object as Stripe.Dispute;
+        if (tenantId && dispute.status === "won") {
+          const restored = await handleConsumableDispute({
+            tenantId, provider: "stripe", stableTxnId: null, disputeId: dispute.id, outcome: "won",
+          });
+          if (restored > 0) console.log(`[stripe-webhook] dispute ${dispute.id} won: ${restored} unit(s) returned`);
         }
         break;
       }

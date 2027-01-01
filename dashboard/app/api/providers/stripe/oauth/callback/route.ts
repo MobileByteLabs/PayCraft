@@ -3,20 +3,10 @@ import Stripe from "stripe"
 import { createClient } from "@/lib/supabase-server"
 import { verifyState } from "@/lib/stripe-oauth-state"
 import { getPlatformStripeClient, stripeClient } from "@/lib/stripe-client"
+import { STRIPE_WEBHOOK_EVENTS } from "@/lib/stripe-webhook-events"
 
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL!
 const DASHBOARD_URL = process.env.NEXT_PUBLIC_PAYCRAFT_DASHBOARD_URL ?? "http://localhost:3000"
-
-const STRIPE_WEBHOOK_EVENTS: Stripe.WebhookEndpointCreateParams.EnabledEvent[] = [
-  "customer.subscription.created",
-  "customer.subscription.updated",
-  "customer.subscription.deleted",
-  // The webhook acts on `invoice.paid` (renewal → active, billing issue recovered), not payment_succeeded.
-  "invoice.paid",
-  "invoice.payment_succeeded",
-  "invoice.payment_failed",
-  "checkout.session.completed",
-]
 
 export async function GET(req: NextRequest) {
   const code = req.nextUrl.searchParams.get("code")

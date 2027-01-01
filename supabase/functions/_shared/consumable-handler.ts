@@ -247,22 +247,54 @@ export async function handleConsumablePurchase(
 }
 
 /**
- * Take back the units a REFUNDED purchase credited: one negative `refund` row mirroring the purchase row
- * (same buyer, currency and mode), keyed so a redelivered refund event is absorbed.
+ * Take back the units a REFUNDED purchase credited, in proportion to the money refunded SO FAR (migration
+ * 261): a full refund takes every unit, a partial one its share rounded down, and a later refund only the
+ * difference. Keyed on the cumulative amount, so a redelivered event is absorbed.
  *
  * If the units were already spent or claimed, the balance goes negative on purpose — PayCraft cannot reach
  * into the app's own ledger, so the app's server reads the negative balance (GET /v1/balances) and decides
- * what to claw back. Returns how many rows were written: 0 = not a pack PayCraft credited, or already done.
+ * what to claw back. Returns the units taken: 0 = not a pack PayCraft credited, or nothing more to take.
  */
 export async function handleConsumableRefund(
-  event: { tenantId: string | null; provider: string; stableTxnId: string | null },
+  event: { tenantId: string | null; provider: string; stableTxnId: string | null; refundedMinor: number; totalMinor: number },
 ): Promise<number> {
-  if (!event.tenantId || !event.stableTxnId) return 0;
-  const { data, error } = await supabaseAdmin.rpc("entitlement_balance_refund", {
+  if (!event.tenantId || !event.stableTxnId || !(event.refundedMinor > 0) || !(event.totalMinor > 0)) return 0;
+  const { data, error } = await supabaseAdmin.rpc("entitlement_balance_reverse", {
     p_tenant_id: event.tenantId,
     p_purchase_key: `${event.provider}:${event.stableTxnId}`,
-    p_refund_key: `${event.provider}:refund:${event.stableTxnId}`,
+    p_reverse_key: `${event.provider}:refund:${event.stableTxnId}:${Math.floor(event.refundedMinor)}`,
+    p_num: Math.floor(event.refundedMinor),
+    p_den: Math.floor(event.totalMinor),
   });
   if (error) throw new Error(`consumable refund failed: ${error.message}`);
+  return typeof data === "number" ? data : 0;
+}
+
+/**
+ * A dispute (chargeback) on a pack purchase. `opened`: the bank has pulled the money back, so every unit still
+ * credited for that purchase is taken back. `won`: the seller kept the money, so exactly what that dispute took
+ * is returned. A lost dispute needs nothing more — the units are already gone. Returns the units moved.
+ */
+export async function handleConsumableDispute(
+  event: { tenantId: string | null; provider: string; stableTxnId: string | null; disputeId: string | null; outcome: "opened" | "won" },
+): Promise<number> {
+  if (!event.tenantId || !event.disputeId) return 0;
+  const disputeKey = `${event.provider}:dispute:${event.disputeId}`;
+  if (event.outcome === "won") {
+    const { data, error } = await supabaseAdmin.rpc("entitlement_balance_dispute_won", {
+      p_tenant_id: event.tenantId, p_dispute_key: disputeKey, p_won_key: `${event.provider}:dispute_won:${event.disputeId}`,
+    });
+    if (error) throw new Error(`consumable dispute restore failed: ${error.message}`);
+    return typeof data === "number" ? data : 0;
+  }
+  if (!event.stableTxnId) return 0;
+  const { data, error } = await supabaseAdmin.rpc("entitlement_balance_reverse", {
+    p_tenant_id: event.tenantId,
+    p_purchase_key: `${event.provider}:${event.stableTxnId}`,
+    p_reverse_key: disputeKey,
+    p_num: 1,
+    p_den: 1,
+  });
+  if (error) throw new Error(`consumable dispute hold failed: ${error.message}`);
   return typeof data === "number" ? data : 0;
 }

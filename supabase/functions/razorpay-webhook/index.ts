@@ -4,7 +4,7 @@ import { tenantIdFromPath } from "../_shared/webhook-path.ts";
 import { razorpayNotesProductId, razorpayNotesTenantId } from "../_shared/razorpay-tenant.ts";
 import { razorpaySubscriptionState } from "../_shared/razorpay-subscription-state.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.106.1?target=deno";
-import { handleConsumablePurchase, handleConsumableRefund } from "../_shared/consumable-handler.ts";
+import { handleConsumableDispute, handleConsumablePurchase, handleConsumableRefund } from "../_shared/consumable-handler.ts";
 import { recordPaidCoupon } from "../_shared/coupon-code.ts";
 import { handleSubscriptionEvent } from "../_shared/subscription-handler.ts";
 import { deliverAlert } from "../_shared/alert-channels.ts";
@@ -273,13 +273,14 @@ serve(withWebhookRateLimit({ bucket: "webhook:razorpay" }, async (req) => {
     // A fully refunded PACK gives its units back (a negative ledger row; no-op for anything else).
     const refundedPayment = (parsed.payload as { payment?: { entity?: { id?: string; amount?: number; amount_refunded?: number } } })?.payment?.entity;
     const paymentRef = refund?.payment_id ?? refundedPayment?.id ?? null;
-    const fullRefund = refundedPayment?.amount != null
-      ? Number(refundedPayment.amount_refunded ?? 0) >= Number(refundedPayment.amount)
-      : false;
-    if (fullRefund && tenantId && paymentRef) {
+    // In proportion to the money refunded so far: a partial refund takes its share of the units.
+    if (tenantId && paymentRef && refundedPayment?.amount != null) {
       try {
-        const reversed = await handleConsumableRefund({ tenantId, provider: "razorpay", stableTxnId: paymentRef });
-        if (reversed > 0) console.log(`[razorpay-webhook] reversed the pack credited by ${paymentRef}`);
+        const reversed = await handleConsumableRefund({
+          tenantId, provider: "razorpay", stableTxnId: paymentRef,
+          refundedMinor: Number(refundedPayment.amount_refunded ?? 0), totalMinor: Number(refundedPayment.amount),
+        });
+        if (reversed > 0) console.log(`[razorpay-webhook] took back ${reversed} unit(s) credited by ${paymentRef}`);
       } catch (e) {
         // 500 so Razorpay redelivers: the buyer has their money back and must not keep the units.
         console.error(`[razorpay-webhook] ${(e as Error).message}`);
@@ -296,6 +297,25 @@ serve(withWebhookRateLimit({ bucket: "webhook:razorpay" }, async (req) => {
         mode,
       })));
     return new Response(JSON.stringify({ received: true, refund: true }), {
+      status: 200, headers: { "Content-Type": "application/json" },
+    });
+  }
+
+  // A dispute (chargeback) on a PACK: its units are held while the bank holds the money, and returned if the
+  // seller wins. A lost dispute needs nothing more. 500 on failure so Razorpay redelivers.
+  if (eventType === "payment.dispute.created" || eventType === "payment.dispute.won") {
+    const dispute = (parsed.payload as { dispute?: { entity?: { id?: string; payment_id?: string } } })?.dispute?.entity;
+    try {
+      const moved = await handleConsumableDispute({
+        tenantId, provider: "razorpay", stableTxnId: dispute?.payment_id ?? null, disputeId: dispute?.id ?? null,
+        outcome: eventType === "payment.dispute.won" ? "won" : "opened",
+      });
+      if (moved !== 0) console.log(`[razorpay-webhook] dispute ${dispute?.id}: ${moved} unit(s) moved`);
+    } catch (e) {
+      console.error(`[razorpay-webhook] ${(e as Error).message}`);
+      return new Response(`Error: ${(e as Error).message}`, { status: 500 });
+    }
+    return new Response(JSON.stringify({ received: true, dispute: true }), {
       status: 200, headers: { "Content-Type": "application/json" },
     });
   }
