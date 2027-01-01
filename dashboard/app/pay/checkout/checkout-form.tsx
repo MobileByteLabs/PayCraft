@@ -98,6 +98,10 @@ export function CheckoutForm(props: {
   const methodsOf = (o: PaymentOption) => (viaRazorpay(o) && o.id !== "upi" ? o.methods.filter((m) => RAZORPAY_METHODS.has(m.id)) : [])
   const methodFor = (o: PaymentOption) => methodsOf(o).find((m) => m.id === method)?.id ?? methodsOf(o)[0]?.id ?? null
   const phoneId = useId()
+  // A code the buyer holds: hidden until asked for, checked by the server when they pay.
+  const codeId = useId()
+  const [codeOpen, setCodeOpen] = useState(false)
+  const [code, setCode] = useState("")
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
   const say = (name: Parameters<typeof track>[3], provider?: string) =>
@@ -147,6 +151,12 @@ export function CheckoutForm(props: {
       setProblem("Enter a valid 10-digit mobile number.")
       return
     }
+    const coupon = code.trim().toUpperCase()
+    // A ready-made payment link cannot carry a code; the buyer picks a way to pay that can.
+    if (coupon && option.checkout === "link") {
+      setProblem("This code cannot be used with this way to pay. Choose another one.")
+      return
+    }
     setProblem(null)
     say("paycraft_checkout_start", option.id)
     if (option.checkout === "link" && option.url) {
@@ -171,9 +181,23 @@ export function CheckoutForm(props: {
           currency: props.currency,
           provider: option.id,
           return_url: done.toString(),
+          ...(coupon ? { coupon_code: coupon } : {}),
         }),
       })
-      const body = (await res.json().catch(() => ({}))) as { url?: string; error?: string }
+      const body = (await res.json().catch(() => ({}))) as { url?: string | null; error?: string; message?: string; granted?: boolean }
+      // A code for the whole price: nothing to pay, the purchase is already granted.
+      if (res.ok && body.granted) {
+        done.searchParams.set("paycraft_checkout", "success")
+        window.location.assign(body.url ?? done.toString())
+        return
+      }
+      // A refused code comes with the server's own sentence for the buyer.
+      if (body.error?.startsWith("coupon_")) {
+        setCodeOpen(true)
+        setProblem(body.message ?? "This code cannot be used.")
+        setBusy(false)
+        return
+      }
       if (res.ok && body.url) {
         // PayCraft's own pay step opens right here; anything else (Stripe, a provider's page) is a navigation.
         const own = new URL(body.url, window.location.origin)
@@ -328,6 +352,30 @@ export function CheckoutForm(props: {
           })}
         </div>
       </fieldset>
+
+      {codeOpen ? (
+        <div className="mt-6">
+          <label htmlFor={codeId} className="block text-sm font-medium text-ink-800">Discount code</label>
+          <input
+            id={codeId}
+            type="text"
+            autoComplete="off"
+            autoCapitalize="characters"
+            spellCheck={false}
+            value={code}
+            onChange={(e) => {
+              setCode(e.target.value)
+              setProblem(null)
+            }}
+            className="mt-2 block w-full rounded-lg border border-ink-300 bg-white px-4 py-3 text-base uppercase text-ink-900 focus:border-ink-900 focus:outline-none focus:ring-2 focus:ring-ink-900/15"
+          />
+          <p className="mt-2 text-sm text-ink-500">The discount is applied on the next step.</p>
+        </div>
+      ) : (
+        <button type="button" onClick={() => setCodeOpen(true)} className="mt-6 text-sm font-medium text-ink-700 underline">
+          Have a discount code?
+        </button>
+      )}
 
       {problem ? (
         <p role="alert" className="mt-5 rounded-lg border border-danger-500/40 bg-danger-50 px-4 py-3 text-sm text-danger-700">{problem}</p>
