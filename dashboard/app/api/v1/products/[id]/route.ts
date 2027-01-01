@@ -1,7 +1,7 @@
 import { auditApiAction } from "@/lib/api-key-auth"
 import { buildProductRow, PRODUCT_LOOKUP_COLUMNS, toRpcRow } from "@/lib/product-write"
-import { NextResponse } from "next/server"
-import { syncProductById } from "@/lib/stripe-route-helper"
+import { after, NextResponse } from "next/server"
+import { syncProductByIdWithin } from "@/lib/stripe-route-helper"
 import { newRunId } from "@/lib/request-log"
 import { badProductId, withApiKey } from "@/lib/api-v1-helpers"
 import { queryFailed } from "@/lib/api-security"
@@ -120,7 +120,7 @@ export async function PATCH(req: Request, props: { params: Promise<{ id: string 
 
     // A catalogue change IS a storefront change: push it to every connected provider now and answer
     // with each provider's verdict, so the stores never keep serving the previous values.
-    const sync = await syncProductById(ctx.admin as never, ctx.tenantId, productId, { runId: newRunId() })
+    const sync = await syncProductByIdWithin(ctx.admin as never, ctx.tenantId, productId, { runId: newRunId() }, (w) => after(() => w))
     return NextResponse.json({ id: productId, sku: row.sku, updated: changed, synced: sync?.status === "synced", sync })
   })
 }

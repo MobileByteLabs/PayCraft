@@ -953,6 +953,44 @@ export async function syncProductById(
   })
 }
 
+/** What a caller is told when a sync outlives [SYNC_ANSWER_BUDGET_MS]: it is still running, not failed. */
+export interface ProductSyncPending {
+  status: "syncing"
+  providers: Record<string, never>
+  message: string
+}
+
+/** Under the ~60 s at which API and MCP clients give up on a call. */
+export const SYNC_ANSWER_BUDGET_MS = 45_000
+
+/**
+ * [syncProductById], answered within [budgetMs]. A store sync (App Store pricing across 175 territories)
+ * can outlast the caller's own timeout; the caller then saw a transport error for a sync that went on to
+ * succeed. Past the budget the sync keeps running — [keepAlive] is the runtime's hold on it (`after`) — and
+ * the caller is told so, with where to read the result.
+ */
+export async function syncProductByIdWithin(
+  supabase: ReturnType<typeof createClient>,
+  tenantId: string,
+  productId: string,
+  extra: { runId?: string; onlyProvider?: string } = {},
+  keepAlive: (work: Promise<unknown>) => void,
+  budgetMs: number = SYNC_ANSWER_BUDGET_MS,
+): Promise<ProductSyncSummary | ProductSyncPending | null> {
+  const work = syncProductById(supabase, tenantId, productId, extra)
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const late = new Promise<"late">((resolve) => { timer = setTimeout(() => resolve("late"), budgetMs) })
+  const first = await Promise.race([work, late])
+  clearTimeout(timer)
+  if (first !== "late") return first
+  keepAlive(work.catch(() => null))
+  return {
+    status: "syncing",
+    providers: {},
+    message: "The sync is still running. Read the product's sync_state in a minute for each provider's result.",
+  }
+}
+
 export async function runProductSync(
   supabase: ReturnType<typeof createClient>,
   opts: SyncOptions,

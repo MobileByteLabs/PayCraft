@@ -1,5 +1,5 @@
-import { NextResponse } from "next/server"
-import { syncProductById } from "@/lib/stripe-route-helper"
+import { after, NextResponse } from "next/server"
+import { syncProductByIdWithin } from "@/lib/stripe-route-helper"
 import { newRunId } from "@/lib/request-log"
 import { SKU_RULE, isCanonicalSku } from "@/lib/sku"
 import { listResource, withApiKey } from "@/lib/api-v1-helpers"
@@ -113,7 +113,7 @@ export async function POST(req: Request) {
 
     // A catalogue write IS a storefront write: the product goes to every connected provider now, and the
     // answer carries each provider's verdict. `synced` is true only when none failed or is half-done.
-    const sync = await syncProductById(ctx.admin as never, ctx.tenantId, String(id), { runId: newRunId() })
+    const sync = await syncProductByIdWithin(ctx.admin as never, ctx.tenantId, String(id), { runId: newRunId() }, (w) => after(() => w))
     return NextResponse.json(
       { id, sku, created: !existing, synced: sync?.status === "synced", sync },
       { status: existing ? 200 : 201 },
