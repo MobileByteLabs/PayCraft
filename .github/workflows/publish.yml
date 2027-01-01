@@ -31,11 +31,11 @@ permissions:
 
 jobs:
   publish:
-    # v1.10.1, not v1.9.1: v1.9.1 runs the klib publish job on `macos-14`, which GitHub has retired —
-    # run 42370521486 (2.4.10) had both publish jobs cancelled in 1s with no runner assigned. v1.10.1
-    # moves it to macos-15 (and Linux jobs to ubuntu-26.04) with an identical input set; it is also the
-    # pin PR Check + Gradle already use, so CI and release now build on the same images.
-    uses: MobileByteLabs/mbl-actionhub/.github/workflows/publish-kmp-library.yml@v1.10.1
+    # v1.12.3: the macOS publish job runs on the repository variable CI_RUNNER_MAC (macos-15-intel here). On the
+    # hardcoded macos-15 (arm64) of v1.10.1 the 3.2.0 release left cmp-paycraft-core unpublished twice — GitHub
+    # cancelled the job after 15 minutes with no runner assigned ("capacity constraints") while its two sibling
+    # modules were already on Maven Central. Inputs and secrets are unchanged between the two versions.
+    uses: MobileByteLabs/mbl-actionhub/.github/workflows/publish-kmp-library.yml@v1.12.3
     with:
       module-pattern: 'cmp-'
       module: ${{ inputs.module || '' }}

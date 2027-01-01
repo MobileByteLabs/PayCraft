@@ -51,6 +51,17 @@ Webhooks keep Supabase in sync with the payment provider.
 | `/add-plan` | Add a new subscription plan |
 | `/verify` | Test entire setup end-to-end |
 
+## Before every commit
+
+Run `./scripts/ci-changed.sh`. It runs the pull request's own checks for the files the branch changed (Kotlin:
+`spotlessApply` + `detekt`; `dashboard/`: tsc + eslint + jest; always the zero-leak check) and fixes formatting in
+place. Nothing else runs them before a push: the git hooks are not installed by a clone and the session commit
+script skips hooks, which is how 13 of 15 PR Check runs went red on formatting alone. A dashboard-only change
+does not start Gradle. Module tests: `./scripts/ci-local.sh`.
+
+The macOS jobs (PR "Compile Apple Targets") run on the runner named by the repository variable `CI_RUNNER_MAC`
+(`macos-15-intel`): GitHub's arm64 macOS pool left jobs unassigned until they were cancelled.
+
 ## Provider Design
 
 All providers implement `PaymentProvider` interface:
