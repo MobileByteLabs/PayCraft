@@ -1,7 +1,5 @@
 package com.mobilebytelabs.paycraft.ui
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -15,7 +13,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -25,13 +22,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mobilebytelabs.paycraft.LocalPayCraftConfig
@@ -42,7 +36,6 @@ import com.mobilebytelabs.paycraft.config.productForRole
 import com.mobilebytelabs.paycraft.config.roleForSku
 import com.mobilebytelabs.paycraft.di.rememberPayCraftUiModule
 import com.mobilebytelabs.paycraft.generated.resources.Res
-import com.mobilebytelabs.paycraft.generated.resources.paycraft_paywall_test_mode
 import com.mobilebytelabs.paycraft.generated.resources.paycraft_period_lifetime
 import com.mobilebytelabs.paycraft.generated.resources.paycraft_period_month
 import com.mobilebytelabs.paycraft.generated.resources.paycraft_period_month_short
@@ -73,13 +66,13 @@ import com.mobilebytelabs.paycraft.presentation.tree.monthlyEquivalent
 import com.mobilebytelabs.paycraft.presentation.tree.monthlyEquivalentNote
 import com.mobilebytelabs.paycraft.presentation.tree.packageRoles
 import com.mobilebytelabs.paycraft.presentation.tree.savingsVersusMonthly
-import com.mobilebytelabs.paycraft.provider.StripeProvider
 import com.mobilebytelabs.paycraft.ui.components.ConfigUnavailable
 import com.mobilebytelabs.paycraft.ui.components.PaywallErrorBanner
 import com.mobilebytelabs.paycraft.ui.components.PaywallFrame
 import com.mobilebytelabs.paycraft.ui.components.PaywallTopBar
 import com.mobilebytelabs.paycraft.ui.components.PlansUnavailable
 import com.mobilebytelabs.paycraft.ui.components.StaleConfigNotice
+import com.mobilebytelabs.paycraft.ui.components.TestModeBanner
 import com.mobilebytelabs.paycraft.ui.components.skeleton.PaywallSkeleton
 import com.mobilebytelabs.paycraft.ui.survey.ExitSurveyContent
 import com.mobilebytelabs.paycraft.ui.survey.ExitSurveyMessageContent
@@ -421,25 +414,17 @@ private fun PayCraftPaywallSurface(
         topBar = { PaywallTopBar(onClose = { onAction(PayCraftPaywallAction.Dismiss) }) },
         snackbarHost = { SnackbarHost(snackbarHostState) },
     ) { innerPadding ->
-        val isTestMode = (PayCraft.config?.provider as? StripeProvider)?.isTestMode == true
+        // The authoritative test/live signal is PayCraft.mode (debug build → Test, release → Live,
+        // InitOptions.modeOverride wins) — the same one key selection and the `x-paycraft-mode` header
+        // read. The old `(config.provider as? StripeProvider)?.isTestMode` cast showed the marker ONLY
+        // when the primary provider was Stripe, so a debug build paying through Razorpay — or the
+        // built-in sandbox (SDK sandbox switch, part 4), whose provider is never a StripeProvider —
+        // rendered NO marker while taking a test payment. Keying off `mode` marks every test checkout.
+        val isTestMode = PayCraft.mode == PayCraft.Mode.Test
         val contentSizing = if (isSheet) Modifier.fillMaxWidth() else Modifier.fillMaxSize()
         Column(modifier = contentSizing.padding(innerPadding)) {
             if (isTestMode) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(Color(0xFFFF6F00))
-                        .padding(horizontal = 16.dp, vertical = 6.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = stringResource(Res.string.paycraft_paywall_test_mode),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Color.White,
-                        fontWeight = FontWeight.Bold,
-                        textAlign = TextAlign.Center,
-                    )
-                }
+                TestModeBanner()
             }
             // Plan cards come from the cloud /config fetch ([PayCraft.suiteConfigFlow]),
             // which resolves on a SEPARATE signal from [BillingState]. On cold start the

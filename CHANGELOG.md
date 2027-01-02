@@ -2,6 +2,28 @@
 
 ## Unreleased
 
+### Sandbox part 4 — the SDK test-key switch + a visible marker
+- **The sandbox is now a pay option the SDK offers.** `/config` lists a `sandbox` provider in
+  `providers[]` in test mode only, appended last (a configured real provider stays primary; when none is
+  attached, sandbox is the only option — so a debug build exercises checkout before any Stripe/Razorpay
+  account exists). `PayCraft.providersForPlan` offers it in Test mode and never in Live, routing through
+  the existing server-checkout lane to `/pay/sandbox`. Previously the sandbox lived only in
+  `payment_options`, which the SDK does not read, so a native debug build had no test way to pay.
+- **Every test checkout is marked.** The paywall's "TEST MODE — sandbox only, no real charges" banner now
+  keys off `PayCraft.mode` (the authoritative debug→Test / release→Live signal), not a `StripeProvider`
+  cast — so a debug build paying through Razorpay or the sandbox is marked too, not only a Stripe-test one.
+  Extracted to `TestModeBanner` with a render golden.
+
+### MCP is the single source of truth for end-to-end setup
+- **`paycraft_adopt`** — a new MCP tool that returns the whole adoption playbook (the backend tool order
+  AND the client-SDK integration for the target `platform`), so any MCP client — Claude Desktop, Cursor,
+  Claude Code — sets billing up end to end over MCP alone, not only the `/idea-paycraft` coding-agent
+  command. The server's `initialize` instructions and `docs/MCP_SERVER.md` point at it first; the README
+  gains an "Option C: Claude Desktop / any MCP client" connect section.
+- **It stays in step.** `dashboard/lib/adopt-guide.ts` is the one source; `__tests__/lib/adopt-guide.test.ts`
+  fails CI if a guide step names an unregistered tool, if `docs/MCP_SERVER.md` drifts from the step list, or
+  if the client init line diverges.
+
 ### PayCraft sandbox: a built-in test provider and on-demand events
 - **Test payment.** In test mode every product's `payment_options` ends with `sandbox` ("Test payment"), and
   `checkout-initiate` takes `provider: "sandbox"` (refused outside test mode). It sends the buyer to

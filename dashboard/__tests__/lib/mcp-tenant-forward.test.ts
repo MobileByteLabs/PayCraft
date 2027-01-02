@@ -88,7 +88,13 @@ describe("MCP tools forward tenant_id to the underlying route", () => {
   it("EVERY tool advertises tenant_id, so none silently 400s for an account token", async () => {
     // A tool added later that forgets the argument fails here rather than in production, where the
     // symptom is an unexplained 400 from a call whose arguments looked complete.
+    //
+    // Exception: a tool that forwards to NO REST handler — it returns static guidance — has no tenant
+    // to forward and cannot 400. `paycraft_adopt` is the only such tool; advertising a `tenant_id` it
+    // ignores would be the misleading thing. Keep this set tiny and only for genuine no-handler tools.
+    const NO_HANDLER = new Set(["paycraft_adopt"])
     const missing = MCP_TOOLS.filter((t) => {
+      if (NO_HANDLER.has(t.name)) return false
       const props = (t.inputSchema as any)?.properties ?? {}
       return !("tenant_id" in props)
     }).map((t) => t.name)

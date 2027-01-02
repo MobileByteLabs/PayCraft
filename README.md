@@ -121,6 +121,45 @@ No full re-setup. Subscriber data migration included (optional).
 | Stripe → Razorpay | Full provider switch, updates app config |
 | Razorpay → Stripe | Full provider switch, updates app config |
 
+### Option C: Claude Desktop / any MCP client (no repo clone)
+
+PayCraft runs a [Model Context Protocol](https://modelcontextprotocol.io) server over its management
+API. Point **any** MCP client — Claude Desktop, Cursor, or Claude Code — at it, and the assistant can
+set billing up end to end: it calls **`paycraft_adopt`** first, which returns the whole playbook (the
+backend tool order **and** the client-SDK integration for your platform), then drives the rest with
+your key's scopes. You do not hand it to Claude Code to "fix the payment system" — you connect the
+MCP and it sets up for you.
+
+```
+https://mcp.paycraft.mobilebytesensei.com/
+```
+
+**Claude Desktop** — add to `claude_desktop_config.json`:
+
+```json
+{
+  "mcpServers": {
+    "paycraft": {
+      "command": "npx",
+      "args": ["-y", "mcp-remote", "https://mcp.paycraft.mobilebytesensei.com/",
+               "--header", "Authorization: Bearer ${PAYCRAFT_KEY}"],
+      "env": { "PAYCRAFT_KEY": "pcsk_your_key_here" }
+    }
+  }
+}
+```
+
+**Claude Code / any client:**
+
+```bash
+claude mcp add --transport http paycraft https://mcp.paycraft.mobilebytesensei.com/ \
+  --header "Authorization: Bearer $PAYCRAFT_KEY"
+```
+
+Create the `pcsk_` key under **Settings → Developer API** and grant only the scopes the assistant
+needs — a read-only key cannot spend money. Full tool list, scopes and the security model:
+[docs/MCP_SERVER.md](docs/MCP_SERVER.md).
+
 ---
 
 ## Features

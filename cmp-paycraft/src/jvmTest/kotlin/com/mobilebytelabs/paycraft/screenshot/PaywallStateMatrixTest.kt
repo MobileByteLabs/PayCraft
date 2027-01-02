@@ -43,6 +43,7 @@ import com.mobilebytelabs.paycraft.ui.components.EmptyProductsContent
 import com.mobilebytelabs.paycraft.ui.components.OwnershipVerifiedContent
 import com.mobilebytelabs.paycraft.ui.components.PremiumEntitlementActions
 import com.mobilebytelabs.paycraft.ui.components.ProvidePayCraftOAuthHandler
+import com.mobilebytelabs.paycraft.ui.components.TestModeBanner
 import com.mobilebytelabs.paycraft.ui.theme.PayCraftThemeProvider
 import io.github.takahirom.roborazzi.captureRoboImage
 import kotlin.test.Test
@@ -225,6 +226,20 @@ class PaywallStateMatrixTest {
         assertCaptured(P_DARK_CONFLICT)
     }
 
+    /**
+     * SDK sandbox switch (part 4) — the test-mode marker. The paywall shows this banner whenever
+     * `PayCraft.mode` is Test, so a sandbox (or any non-Stripe) test checkout is never mistaken for a
+     * real one. The defining content is the banner tag AND the "no real charges" wording.
+     */
+    @Test
+    fun test_mode_banner_render() = runComposeUiTest {
+        setContent { DeterministicTheme { TestModeBanner() } }
+        onNodeWithTag(PayCraftTestTags.PAYWALL_TEST_MODE_BANNER).assertIsDisplayed()
+        onNodeWithText("no real charges", substring = true).assertIsDisplayed()
+        onRoot().captureRoboImage(P_TEST_MODE)
+        assertCaptured(P_TEST_MODE)
+    }
+
     /** The SHIPPED dark seed — the same artifact a tenant selecting "dark" receives. */
     private fun darkWorkflow() = PaywallTreeParser.parse(
         java.io.File("src/commonMain/composeResources/files/paycraft/seed/dark.json").readText(),
@@ -260,5 +275,6 @@ class PaywallStateMatrixTest {
         const val P_EMPTY = "$DIR/paywall_empty_products.png"
         const val P_PREMIUM_ACTIONS = "$DIR/paywall_premium_actions.png"
         const val P_DARK_CONFLICT = "$DIR/paywall_dark_device_conflict.png"
+        const val P_TEST_MODE = "$DIR/paywall_test_mode_banner.png"
     }
 }

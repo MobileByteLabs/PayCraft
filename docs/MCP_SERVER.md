@@ -66,6 +66,7 @@ never initiates messages, so it declines to hold open a stream that would only e
 
 | Tool | Effect | Scope |
 |---|---|---|
+| `paycraft_adopt` | **START HERE for a fresh app** — the end-to-end playbook (backend tool order + client SDK integration) so any assistant can do the whole setup over MCP | none |
 | `paycraft_apps` | **List the apps this key reaches** — start here with an account key | `apps:read` |
 | `paycraft_create_app` | **Creates an app** and returns its publishable key | `apps:write` |
 | `paycraft_attach_provider` | **Attaches a provider credential the account already holds** | `providers:write` |
@@ -94,6 +95,7 @@ never initiates messages, so it declines to hold open a stream that would only e
 | `paycraft_set_site_url` | Sets the app's website, where a hosted checkout returns the buyer | `paywall:write` |
 | `paycraft_paywall_add_product` | Adds a product's card to the draft tree; `publish:true` also publishes | `paywall:write` |
 | `paycraft_paywall_publish` | **Publishes the draft** — buyers see it | `paywall:write` |
+| `paycraft_sandbox_event` | **Drives the built-in test provider** through the lifecycle (purchase / renew / trial_end / payment_failed / cancel / refund / dispute) — no money moves | `subscribers:write` |
 | `paycraft_onboarding_state` | Onboarding steps + evidence for the app | `onboarding:read` |
 | `paycraft_onboarding_record` | **Records one step** (`passed`/`failed` need evidence; `blocked` needs a reason) | `onboarding:write` |
 | `paycraft_store_readiness` | Are the store products sellable (asked of the stores) | `products:read` |
@@ -108,6 +110,11 @@ The two write tools are annotated `destructiveHint: true`, so clients that surfa
 will flag them before running.
 
 ## Onboarding a fresh app, end to end
+
+Call **`paycraft_adopt`** first and follow what it returns — it is the authoritative playbook (the
+backend sequence below AND the client-SDK integration for your platform), the same setup the
+`/idea-paycraft` coding-agent command drives, so a Claude Desktop user with only this MCP gets the
+whole thing. The backend sequence it prescribes:
 
 One credential for the whole sequence — the account's `pcsk_` key. Nothing else is needed and no
 provider secret ever travels.
