@@ -15,8 +15,13 @@
 - **Refund and dispute alerts now reach the owner (migration 264).** `tenant_alerts` refused the kinds
   `refund`, `chargeback` and `high_value_abandon`, so those alerts were built and silently dropped for every
   provider. Found by firing a sandbox dispute.
-- It proves an app's integration with PayCraft, not a provider's own behaviour. Not yet built: a movable
-  clock, a reset of one app's sandbox data, and the native SDK's sandbox switch.
+- **A clock you can move.** `advance` with `days` moves a sandbox subscriber's dates back by that long and
+  applies what came due, in order: a trial converts (or ends, if cancelled), each period that ran out renews,
+  a plan set not to renew ends. A timed pass lapses by its date.
+- **Reset (migration 265).** `reset` removes every sandbox subscriber, entitlement, unit entry and attempt of
+  one app (`sandbox_reset`). Server key or dashboard only; a publishable key is refused.
+- It proves an app's integration with PayCraft, not a provider's own behaviour. Not yet built: the native
+  SDK's sandbox switch.
 
 ### Plan change reports what Stripe charged
 - `POST /v1/subscribers/change-plan` (and `subscription-change`) adds `charge_status` on Stripe: `paid` with

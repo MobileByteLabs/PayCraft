@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server"
 
-const FIELDS = ["action", "email", "sku", "outcome", "attempt_id", "purchase_id", "percent"] as const
+const FIELDS = ["action", "email", "sku", "outcome", "attempt_id", "purchase_id", "percent", "days"] as const
 
 /**
  * Hand a sandbox event to the `sandbox-event` edge function for [tenantId] — the app the CALLER was resolved to

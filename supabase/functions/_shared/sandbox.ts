@@ -12,7 +12,7 @@ export const SANDBOX = "sandbox";
 
 export const LIFECYCLE_ACTIONS = ["renew", "trial_end", "payment_failed", "cancel", "expire"] as const;
 export type LifecycleAction = typeof LIFECYCLE_ACTIONS[number];
-export const SANDBOX_ACTIONS = ["purchase", ...LIFECYCLE_ACTIONS, "refund", "dispute", "dispute_won"] as const;
+export const SANDBOX_ACTIONS = ["purchase", ...LIFECYCLE_ACTIONS, "advance", "refund", "dispute", "dispute_won", "reset"] as const;
 export type SandboxAction = typeof SANDBOX_ACTIONS[number];
 
 export interface SandboxProduct extends TrialFields {
@@ -23,6 +23,7 @@ export interface SandboxSubscription {
   status: string;
   current_period_end: string | null;
   cancel_at_period_end?: boolean | null;
+  trial_end?: string | null;
 }
 export interface PeriodFields {
   status: string;
@@ -40,7 +41,11 @@ export function addInterval(from: Date, interval: string | null | undefined): Da
   const d = new Date(from.getTime());
   if (interval === "week") return new Date(d.getTime() + 7 * DAY);
   const months = interval === "year" ? 12 : interval === "semiannual" ? 6 : interval === "quarter" ? 3 : 1;
+  const day = d.getUTCDate();
+  d.setUTCDate(1);
   d.setUTCMonth(d.getUTCMonth() + months);
+  // 31 Jan + a month is the last day of February, as the providers bill it — not 3 March.
+  d.setUTCDate(Math.min(day, new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate()));
   return d;
 }
 
@@ -90,4 +95,53 @@ export function lifecycleFields(
     case "expire":
       return { status: "canceled", periodStart: null, periodEnd: now, cancelAtPeriodEnd: true };
   }
+}
+
+export interface ClockStep extends PeriodFields {
+  /** What happened at this point of the moved clock: `shift` (dates only), `trial_end`, `renew`, `expire`. */
+  event: "shift" | "trial_end" | "renew" | "expire";
+}
+
+/**
+ * The movable clock: what [days] passing does to a sandbox subscription. Time itself cannot move (the app
+ * compares dates with the real clock), so the subscription's dates move BACK by [days] and everything that
+ * came due on the way happens in order — a trial converts (or ends, if cancelled), each period that ran out
+ * renews, and a subscription set not to renew ends. A failed payment is not recovered by waiting. A one-time
+ * purchase only has its end moved: a timed pass lapses by its date, with no event.
+ */
+export function clockSteps(
+  sub: SandboxSubscription,
+  interval: string | null | undefined,
+  recurring: boolean,
+  days: number,
+  now: Date,
+): ClockStep[] | { error: string } {
+  if (!(Number.isInteger(days) && days >= 1 && days <= 3660)) return { error: "days must be a whole number from 1 to 3660" };
+  if (!sub.current_period_end) return { error: "no_period" };
+  const back = (iso: string) => new Date(new Date(iso).getTime() - days * DAY);
+  let status = sub.status;
+  let end = back(sub.current_period_end);
+  const keep = sub.cancel_at_period_end === true;
+  const trialEnd = sub.trial_end ? back(sub.trial_end) : null;
+  const steps: ClockStep[] = [{
+    event: "shift", status, periodStart: null, periodEnd: end, cancelAtPeriodEnd: keep,
+    ...(trialEnd ? { trialEnd } : {}),
+  }];
+  if (!recurring) return steps;
+  // ponytail: at most 600 periods (11 years of weeks); the day cap keeps real plans far below it.
+  for (let i = 0; i < 600 && end.getTime() <= now.getTime(); i++) {
+    if (status === "canceled" || status === "unpaid" || status === "past_due") break;
+    if (keep) {
+      steps.push({ event: "expire", status: "canceled", periodStart: null, periodEnd: end, cancelAtPeriodEnd: true });
+      break;
+    }
+    const start = end;
+    end = addInterval(start, interval);
+    steps.push({
+      event: status === "trialing" ? "trial_end" : "renew", status: "active", periodStart: start, periodEnd: end,
+      cancelAtPeriodEnd: false, ...(status === "trialing" ? { trialEnd: start } : {}),
+    });
+    status = "active";
+  }
+  return steps;
 }

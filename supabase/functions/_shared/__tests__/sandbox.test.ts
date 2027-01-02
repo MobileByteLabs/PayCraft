@@ -1,6 +1,6 @@
 // The PayCraft sandbox's decisions. Run: deno test supabase/functions/_shared/__tests__/sandbox.test.ts
 import { assertEquals } from "https://deno.land/std@0.224.0/assert/mod.ts"
-import { addInterval, lifecycleFields, purchaseFields } from "../sandbox.ts"
+import { addInterval, clockSteps, lifecycleFields, purchaseFields } from "../sandbox.ts"
 import { paymentOptions } from "../payment-options.ts"
 
 const now = new Date("2027-01-31T10:00:00Z")
@@ -14,6 +14,8 @@ Deno.test("a period is the plan's interval", () => {
   assertEquals(iso(addInterval(new Date("2027-01-10T00:00:00Z"), "semiannual")), "2027-07-10T00:00:00.000Z")
   assertEquals(iso(addInterval(new Date("2027-01-10T00:00:00Z"), "year")), "2028-01-10T00:00:00.000Z")
   assertEquals(iso(addInterval(new Date("2027-01-10T00:00:00Z"), null)), "2027-02-10T00:00:00.000Z")
+  assertEquals(iso(addInterval(new Date("2027-01-31T00:00:00Z"), "month")), "2027-02-28T00:00:00.000Z")
+  assertEquals(iso(addInterval(new Date("2028-02-29T00:00:00Z"), "year")), "2029-02-28T00:00:00.000Z")
 })
 
 Deno.test("a paid checkout starts the trial the plan has, else the first period", () => {
@@ -56,4 +58,21 @@ Deno.test("test mode offers the sandbox last, and first only when there is no pr
   assertEquals(withProvider.map((o) => [o.id, o.recommended]), [["stripe", true], ["sandbox", false]])
   assertEquals(paymentOptions({ providers: [], currency: "USD", country: "US", sandbox: true }).map((o) => [o.id, o.recommended]), [["sandbox", true]])
   assertEquals(paymentOptions({ providers: stripe, currency: "USD", country: "US" }).map((o) => o.id), ["stripe"])
+})
+
+Deno.test("the clock moves dates back and everything that came due happens in order", () => {
+  const ev = (r: ReturnType<typeof clockSteps>) => ("error" in r ? r.error : r.map((x) => `${x.event}:${x.status}:${iso(x.periodEnd)?.slice(0, 10)}`))
+  const active = { status: "active", current_period_end: "2027-02-10T00:00:00Z", cancel_at_period_end: false }
+  // 5 days: nothing due, only the dates move
+  assertEquals(ev(clockSteps(active, "month", true, 5, now)), ["shift:active:2027-02-05"])
+  // 45 days: the period that ran out on 27 Dec renewed, and so did the one after it
+  assertEquals(ev(clockSteps(active, "month", true, 45, now)), ["shift:active:2026-12-27", "renew:active:2027-01-27", "renew:active:2027-02-27"])
+  // a trial that ran out converts; one the buyer cancelled ends instead
+  const trialing = { status: "trialing", current_period_end: "2027-02-03T10:00:00Z", trial_end: "2027-02-03T10:00:00Z", cancel_at_period_end: false }
+  assertEquals(ev(clockSteps(trialing, "month", true, 4, now)), ["shift:trialing:2027-01-30", "trial_end:active:2027-02-28"])
+  assertEquals(ev(clockSteps({ ...trialing, cancel_at_period_end: true }, "month", true, 4, now)), ["shift:trialing:2027-01-30", "expire:canceled:2027-01-30"])
+  // a failed payment is not fixed by waiting; a one-time pass only lapses by its date
+  assertEquals(ev(clockSteps({ ...active, status: "past_due" }, "month", true, 45, now)), ["shift:past_due:2026-12-27"])
+  assertEquals(ev(clockSteps(active, null, false, 45, now)), ["shift:active:2026-12-27"])
+  assertEquals(ev(clockSteps(active, "month", true, 0, now)), "days must be a whole number from 1 to 3660")
 })

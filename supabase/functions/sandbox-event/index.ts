@@ -8,11 +8,14 @@
 // POST /functions/v1/sandbox-event?apiKey=pk_…            the app's publishable key (the sandbox pay page, a test build)
 // POST /functions/v1/sandbox-event  Authorization: Bearer pcsk_…   { tenant_id? }   the app's server key (subscribers:write)
 // POST /functions/v1/sandbox-event  Authorization: Bearer <service role>  { tenant_id }   PayCraft's dashboard, for a signed-in member
-//   { action, email, sku?, outcome?, attempt_id?, purchase_id?, percent? }
+//   { action, email, sku?, outcome?, attempt_id?, purchase_id?, percent?, days? }
 //     purchase        sku, outcome: "paid" (default) | "failed", attempt_id?   → { status, purchase_id, … }
 //     renew | trial_end | payment_failed | cancel | expire                     → { status, current_period_end, … }
+//     advance         days (1–3660): the movable clock — the subscriber's dates move back by that long and
+//                     whatever came due on the way happens in order           → { events, status, current_period_end }
 //     refund          purchase_id? (a pack's), percent? (1–100, default 100)   → { units_taken, alerted }
 //     dispute | dispute_won   purchase_id                                       → { units_moved, alerted }
+//     reset           (no email; server key or dashboard only) removes every sandbox row of the app → { removed }
 //   4xx { error }
 //
 // The publishable key is enough on purpose: it is what a test build holds, and a sandbox grant is only ever
@@ -27,7 +30,7 @@ import { handleConsumableDispute, handleConsumablePurchase, handleConsumableRefu
 import { attemptBestEffort, closeAsFailed, closeAsGranted, normaliseAttemptId, openAttempt } from "../_shared/payment-attempts.ts";
 import { deliverAlert } from "../_shared/alert-channels.ts";
 import { chargebackAlertDraft, refundAlertDraft } from "../_shared/refund.ts";
-import { LIFECYCLE_ACTIONS, type LifecycleAction, lifecycleFields, purchaseFields, SANDBOX, SANDBOX_ACTIONS, type SandboxAction } from "../_shared/sandbox.ts";
+import { clockSteps, LIFECYCLE_ACTIONS, type LifecycleAction, lifecycleFields, purchaseFields, SANDBOX, SANDBOX_ACTIONS, type SandboxAction } from "../_shared/sandbox.ts";
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
@@ -52,6 +55,7 @@ async function inner(req: Request): Promise<Response> {
   // Who: the app's server key, or its publishable key.
   let tenantId: string;
   let rateKey: string;
+  let publishable = false;
   const serverKey = serverKeyOf(req);
   const bearer = /^Bearer\s+(\S+)$/i.exec(req.headers.get("authorization") ?? "")?.[1] ?? "";
   // Proven by use, not by comparing strings: the dashboard may hold a newer-format service key than this
@@ -77,6 +81,7 @@ async function inner(req: Request): Promise<Response> {
     const { data } = await supabase.rpc("resolve_tenant", { p_api_key: apiKey });
     if (!data) return json({ error: "invalid_apiKey" }, 401);
     tenantId = data as string;
+    publishable = true;
     rateKey = req.headers.get("x-forwarded-for")?.split(",")[0].trim() ?? "unknown";
   }
   try {
@@ -89,6 +94,13 @@ async function inner(req: Request): Promise<Response> {
 
   const action = body.action as SandboxAction;
   if (!SANDBOX_ACTIONS.includes(action)) return json({ error: `action must be one of: ${SANDBOX_ACTIONS.join(", ")}` }, 400);
+  if (action === "reset") {
+    // Wipes every sandbox buyer of the app, so not with the key a shipped build carries.
+    if (publishable) return json({ error: "reset needs the app's server key or the dashboard" }, 403);
+    const { data, error } = await supabase.rpc("sandbox_reset", { p_tenant_id: tenantId });
+    if (error) return json({ error: "reset_failed", detail: error.message }, 500);
+    return json({ reset: true, removed: data, mode: "test" });
+  }
   const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
   if (!email || email.length > 320 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return json({ error: "email is required" }, 400);
   const now = new Date();
@@ -140,12 +152,27 @@ async function inner(req: Request): Promise<Response> {
     return json({ status: f.status, purchase_id: purchaseId, plan: sku, current_period_end: end, trial_end: f.trialEnd?.toISOString() ?? null, mode: "test" });
   }
 
-  if ((LIFECYCLE_ACTIONS as readonly string[]).includes(action)) {
+  if (action === "advance" || (LIFECYCLE_ACTIONS as readonly string[]).includes(action)) {
     const { data: sub } = await supabase.from("subscriptions")
-      .select("provider_subscription_id, plan, status, current_period_end, cancel_at_period_end")
+      .select("provider_subscription_id, plan, status, current_period_end, cancel_at_period_end, trial_end")
       .eq("tenant_id", tenantId).eq("mode", "test").eq("provider", SANDBOX).eq("email", email).maybeSingle();
     if (!sub?.provider_subscription_id) return json({ error: "no_sandbox_subscription" }, 404);
     const product = await productOf(sub.plan);
+    if (action === "advance") {
+      const steps = clockSteps(sub, product?.interval, product?.type === "subscription", Number(body.days), now);
+      if ("error" in steps) return json({ error: steps.error }, 400);
+      for (const { event, ...f } of steps) {
+        await handleSubscriptionEvent({
+          email: null, provider: SANDBOX, customerId: null, subscriptionId: sub.provider_subscription_id, plan: null,
+          mode: "test", tenantId, eventType: `sandbox.advance.${event}`, ...f,
+        });
+      }
+      const last = steps[steps.length - 1];
+      return json({
+        advanced_days: Number(body.days), events: steps.slice(1).map((x) => x.event), status: last.status, plan: sub.plan,
+        cancel_at_period_end: last.cancelAtPeriodEnd, current_period_end: last.periodEnd?.toISOString() ?? null, mode: "test",
+      });
+    }
     if (product?.type !== "subscription") return json({ error: "not_a_subscription" }, 409);
     const f = lifecycleFields(action as LifecycleAction, sub, product.interval, now);
     if ("error" in f) return json({ error: f.error }, 409);

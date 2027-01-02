@@ -472,20 +472,24 @@ export const MCP_TOOLS: McpTool[] = [
       "starts a plan, pack or one-time product; `renew`, `trial_end`, `payment_failed`, `cancel` (at period " +
       "end) and `expire` move a sandbox subscription; `refund`, `dispute` and `dispute_won` act on a purchase " +
       "(pass the purchase_id a paid purchase returned — a pack's units move; a subscription's access is NOT " +
-      "changed by a refund, as with every provider). Events go through the same handlers real webhooks use, " +
+      "changed by a refund, as with every provider). `advance` moves the clock: the subscriber's dates go back by " +
+      "`days` and whatever came due happens in order (a trial converts, periods renew, a cancelled plan ends). " +
+      "`reset` removes EVERY sandbox subscriber, entitlement, unit and attempt of the app (no email needed; " +
+      "sandbox rows only). Events go through the same handlers real webhooks use, " +
       "so the app sees what it would in production. Test mode only — it proves PayCraft and the app's " +
       "integration, not a provider's own behaviour. Requires subscribers:write.",
     inputSchema: obj(
       {
         ...TENANT,
-        action: { type: "string", enum: ["purchase", "renew", "trial_end", "payment_failed", "cancel", "expire", "refund", "dispute", "dispute_won"] },
-        email: { type: "string", description: "The test subscriber." },
+        action: { type: "string", enum: ["purchase", "renew", "trial_end", "payment_failed", "cancel", "expire", "advance", "refund", "dispute", "dispute_won", "reset"] },
+        email: { type: "string", description: "The test subscriber. Not needed for reset." },
+        days: { type: "integer", minimum: 1, maximum: 3660, description: "advance: how far to move the clock." },
         sku: { type: "string", description: "purchase: the product to buy." },
         outcome: { type: "string", enum: ["paid", "failed"], description: "purchase: default paid." },
         purchase_id: { type: "string", description: "refund / dispute / dispute_won: the `purchase_id` of a paid sandbox purchase." },
         percent: { type: "integer", minimum: 1, maximum: 100, description: "refund: share refunded, default 100." },
       },
-      ["action", "email"],
+      ["action"],
     ),
     invoke: (a, auth, origin) => {
       const { tenant_id: _t, ...body } = a

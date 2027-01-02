@@ -28,6 +28,12 @@ const LIFECYCLE: { action: string; label: string; when: (s: SandboxSub) => boole
   { action: "expire", label: "End now", when: (s) => s.status !== "canceled" },
 ]
 
+const CLOCK: { days: number; label: string }[] = [
+  { days: 1, label: "1 day" },
+  { days: 7, label: "1 week" },
+  { days: 31, label: "1 month" },
+]
+
 const STATUS: Record<string, string> = {
   active: "Active", trialing: "In trial", past_due: "Payment failed", canceled: "Ended", unpaid: "Ended",
 }
@@ -147,7 +153,24 @@ export function SandboxConsole() {
       ) : null}
 
       <section className="mt-6 rounded-xl border border-ink-200 bg-white">
-        <h3 className="px-6 pt-6 text-base font-semibold text-ink-900">Sandbox subscribers</h3>
+        <div className="flex flex-wrap items-center justify-between gap-3 px-6 pt-6">
+          <h3 className="text-base font-semibold text-ink-900">Sandbox subscribers</h3>
+          <button
+            className={quiet}
+            disabled={busy !== null}
+            onClick={() => {
+              if (confirm("Remove every sandbox subscriber, entitlement, unit and attempt of this app? Live data and other providers' test data are not touched.")) {
+                setPurchase(null)
+                fire("Reset sandbox", { action: "reset" })
+              }
+            }}
+          >
+            Reset sandbox
+          </button>
+        </div>
+        <p className="px-6 pt-2 text-xs text-ink-500">
+          Moving time forward shifts a subscriber's dates back and applies what came due: a trial converts, a period renews, a cancelled plan ends.
+        </p>
         {subs.isLoading ? (
           <p className="p-6 text-sm text-ink-500">Loading…</p>
         ) : subs.error ? (
@@ -164,6 +187,7 @@ export function SandboxConsole() {
                   <th className="px-6 py-2">Status</th>
                   <th className="px-6 py-2">Period ends</th>
                   <th className="px-6 py-2">Make happen</th>
+                  <th className="px-6 py-2">Move time forward</th>
                 </tr>
               </thead>
               <tbody>
@@ -183,6 +207,15 @@ export function SandboxConsole() {
                         {LIFECYCLE.filter((l) => l.when(s)).map((l) => (
                           <button key={l.action} className={quiet} disabled={busy !== null} onClick={() => fire(`${l.label} for ${s.email}`, { action: l.action, email: s.email })}>
                             {l.label}
+                          </button>
+                        ))}
+                      </div>
+                    </td>
+                    <td className="px-6 py-3">
+                      <div className="flex flex-wrap gap-2">
+                        {CLOCK.map((c) => (
+                          <button key={c.days} className={quiet} disabled={busy !== null} onClick={() => fire(`${c.label} later for ${s.email}`, { action: "advance", email: s.email, days: c.days })}>
+                            {c.label}
                           </button>
                         ))}
                       </div>
