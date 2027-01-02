@@ -257,4 +257,53 @@ class ProviderCheckoutPathTest {
         v.dispatch(PayCraftPaywallAction.CheckoutWithProvider(plan, stripe))
         assertEquals(listOf("https://buy.stripe.com/inr"), opened)
     }
+
+    // ── the sandbox switch (part 4) ───────────────────────────────────────────────────────────────
+
+    private val sandbox = ProviderDto("sandbox") // no links, no prices — a server-minted test checkout
+
+    /** `/config` serves the sandbox provider LAST, and only in test mode. `mode` pins it for the test. */
+    private fun bootSandbox(shownCurrency: String, mode: PayCraft.Mode) {
+        PayCraft.initialize(
+            apiKey = "pk_test_sandbox-path",
+            backend = PayCraftBackend.Mock(
+                staticConfig = SuiteConfig(
+                    tenantId = "t-sandbox-path",
+                    products = listOf(product(shownCurrency)),
+                    providers = listOf(stripe, sandbox),
+                ),
+            ),
+            options = com.mobilebytelabs.paycraft.InitOptions(modeOverride = mode),
+        )
+    }
+
+    @Test fun test_mode_offers_the_sandbox_as_a_pay_option_and_live_mode_never_does() {
+        bootSandbox("USD", PayCraft.Mode.Test)
+        assertEquals(listOf("stripe", "sandbox"), PayCraft.providersForPlan(plan).map { it.provider })
+        bootSandbox("USD", PayCraft.Mode.Live)
+        assertEquals(listOf("stripe"), PayCraft.providersForPlan(plan).map { it.provider })
+    }
+
+    @Test fun the_sandbox_has_no_link_so_it_is_minted_on_the_server() {
+        bootSandbox("USD", PayCraft.Mode.Test)
+        assertTrue(PayCraft.requiresServerCheckout(plan, "sandbox"))
+    }
+
+    @Test fun picking_the_sandbox_mints_the_test_page_on_the_server_and_opens_it() {
+        bootSandbox("USD", PayCraft.Mode.Test)
+        var seen: Seen? = null
+        PayCraft.serverCheckoutOverride = { p, email, provider ->
+            seen = Seen(p, email, provider)
+            CheckoutInitiateClient.Result.Ok("https://pay.test/sandbox", "sandbox", "sub_sbx")
+        }
+        val v = vm()
+        v.onShown()
+        v.dispatch(PayCraftPaywallAction.UpdateEmail("buyer@x.test"))
+        v.dispatch(PayCraftPaywallAction.CheckoutWithProvider(plan, sandbox))
+        assertEquals("sandbox", seen?.provider)
+        assertEquals("pro-monthly", seen?.plan?.sku)
+        assertEquals(listOf("https://pay.test/sandbox"), opened)
+        assertEquals("sandbox", events.first { it.name == PayCraftEventName.CheckoutStart }.provider)
+        assertTrue(events.none { it.name == PayCraftEventName.PurchaseFail })
+    }
 }

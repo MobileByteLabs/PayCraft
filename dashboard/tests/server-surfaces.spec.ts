@@ -34,6 +34,7 @@ const ROUTES = [
   "/providers/google-play",
   "/providers/app-store",
   "/coupons",
+  "/sandbox",
   "/team",
   "/settings",
   "/settings/api-keys",

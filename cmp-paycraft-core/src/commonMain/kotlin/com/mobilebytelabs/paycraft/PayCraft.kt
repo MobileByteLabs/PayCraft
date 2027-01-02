@@ -1663,7 +1663,15 @@ object PayCraft {
         return suite.providers.filter { p ->
             p.provider !in NATIVE_STORES &&
                 (
-                    p.provider == bound ||
+                    // The test-mode sandbox (SDK sandbox switch, part 4). `/config` lists it in
+                    // `providers[]` ONLY in test mode, but it carries no payment links and no
+                    // chargeable currency — it is a server-minted test checkout valid for any
+                    // currency — so it would fail every clause below. Offer it whenever the config
+                    // served it and we are in Test mode: that is what lets a debug build exercise
+                    // checkout with no real provider attached. Ordered last by the server, so a real
+                    // provider is still the default pick.
+                    (p.provider == SANDBOX_PROVIDER && test) ||
+                        p.provider == bound ||
                         PayCraftContract.paymentLinks(suite, p.provider, plan.sku, test).keys.any {
                             it.equals(currency, true)
                         } ||
@@ -1673,6 +1681,9 @@ object PayCraft {
     }
 
     private val NATIVE_STORES = setOf("google_play", "app_store")
+
+    /** The built-in test-payment provider `/config` serves in test mode (SDK sandbox switch, part 4). */
+    private const val SANDBOX_PROVIDER = "sandbox"
 
     /**
      * Replaces the checkout-initiate call in tests: `(plan, email, provider) -> Result`. Null in production.

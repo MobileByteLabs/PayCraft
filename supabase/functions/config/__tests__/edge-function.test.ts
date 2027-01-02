@@ -40,6 +40,7 @@ interface StubProduct {
   global_price_cents?: number | null;
   global_currency?: string | null;
   type?: string;
+  stripe_product_id?: string | null;
 }
 
 interface StubOpts {
@@ -179,11 +180,14 @@ function installFetchStub(
   };
 }
 
-function buildRequest(opts: { acceptLanguage?: string | null } = {}): Request {
+function buildRequest(
+  opts: { acceptLanguage?: string | null; mode?: "test" | "live" } = {},
+): Request {
   const headers = new Headers();
   if (opts.acceptLanguage !== undefined && opts.acceptLanguage !== null) {
     headers.set("accept-language", opts.acceptLanguage);
   }
+  if (opts.mode) headers.set("x-paycraft-mode", opts.mode);
   return new Request("https://test.local/functions/v1/config?apiKey=pk_test_xyz", {
     method: "GET",
     headers,
@@ -192,6 +196,67 @@ function buildRequest(opts: { acceptLanguage?: string | null } = {}): Request {
 
 // ──────────────────────────────────────────────────────────────────────────────
 // Tests
+
+Deno.test({
+  sanitizeOps: false,
+  sanitizeResources: false,
+  name: "sandbox switch: test mode appends a `sandbox` provider LAST so the SDK can offer a test payment",
+  async fn() {
+    const { restore } = installFetchStub({
+      providers: [{ provider: "stripe", supported_locales: null }],
+      products: [{ id: "p1", name: "Pro", type: "subscription", pricing_mode: "manual", base_price_cents: 999, base_currency: "USD", stripe_product_id: "prod_test" }],
+    });
+    try {
+      const body = await (await handler(buildRequest({ acceptLanguage: "en-US", mode: "test" }))).json();
+      const ids = body.providers.map((p: { provider: string }) => p.provider);
+      assertEquals(ids.includes("sandbox"), true);
+      // Appended last: a configured real provider stays primary (providers[0]).
+      assertEquals(ids[ids.length - 1], "sandbox");
+      assertEquals(ids[0], "stripe");
+    } finally {
+      restore();
+    }
+  },
+});
+
+Deno.test({
+  sanitizeOps: false,
+  sanitizeResources: false,
+  name: "sandbox switch: test mode with NO real provider makes sandbox the only/primary option",
+  async fn() {
+    const { restore } = installFetchStub({
+      providers: [],
+      products: [{ id: "p1", name: "Pro", type: "subscription", pricing_mode: "manual", base_price_cents: 999, base_currency: "USD" }],
+    });
+    try {
+      const body = await (await handler(buildRequest({ acceptLanguage: "en-US", mode: "test" }))).json();
+      const ids = body.providers.map((p: { provider: string }) => p.provider);
+      assertEquals(ids, ["sandbox"]);
+    } finally {
+      restore();
+    }
+  },
+});
+
+Deno.test({
+  sanitizeOps: false,
+  sanitizeResources: false,
+  name: "sandbox switch: live mode NEVER exposes the sandbox provider",
+  async fn() {
+    const { restore } = installFetchStub({
+      providers: [{ provider: "stripe", supported_locales: null }],
+      products: [{ id: "p1", name: "Pro", type: "subscription", pricing_mode: "manual", base_price_cents: 999, base_currency: "USD", stripe_product_id: "prod_test" }],
+    });
+    try {
+      const body = await (await handler(buildRequest({ acceptLanguage: "en-US", mode: "live" }))).json();
+      const ids = body.providers.map((p: { provider: string }) => p.provider);
+      assertEquals(ids.includes("stripe"), true);
+      assertEquals(ids.includes("sandbox"), false);
+    } finally {
+      restore();
+    }
+  },
+});
 
 Deno.test({
   sanitizeOps: false,

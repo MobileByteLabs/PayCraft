@@ -53,7 +53,7 @@ export const OPENAPI_SPEC = {
       "| `products:write` (also) | `PUT /v1/allowance` (monthly free allowance of a metered action) |",
       "| `allowance:refund` | `POST /v1/allowance/refund` (server-to-server: give back a use your server failed to deliver) |",
       "| `subscribers:read` (also) | `GET /v1/analytics` (joined GA4 + provider-truth report), `GET /v1/analytics/findings` |",
-      "| `subscribers:write` | `POST /v1/subscribers/change-plan`, `POST /v1/subscribers/cancel` (server-to-server: change or cancel a subscriber's plan by email) |",
+      "| `subscribers:write` | `POST /v1/subscribers/change-plan`, `POST /v1/subscribers/cancel` (server-to-server: change or cancel a subscriber's plan by email), `POST /v1/sandbox/events` (fire a sandbox event at a test subscriber) |",
       "| `analytics:write` | `POST`/`PATCH /v1/analytics/findings` (record AI-audit findings; move them suggested → in_progress → implemented → verified, or dismissed) |",
       "| `balances:read` | `GET /v1/balances` (server-to-server: a buyer's consumable balances by email and mode) |",
       "| `balances:write` | `POST /v1/balances/claim` (server-to-server: move a buyer's units into your own ledger, once per key) |",
@@ -710,6 +710,23 @@ export const OPENAPI_SPEC = {
         },
       },
     },
+    "/sandbox/events": {
+      post: {
+        tags: ["Customers"],
+        operationId: "fireSandboxEvent",
+        summary: "Fire a sandbox event at a test subscriber",
+        description: "The PayCraft sandbox is a built-in test provider: no provider account, no money. `purchase` (outcome `paid` or `failed`) starts a plan, a pack or a one-time product for a test subscriber; `renew`, `trial_end`, `payment_failed`, `cancel` (at period end) and `expire` move a sandbox subscription; `refund`, `dispute` and `dispute_won` act on a purchase (a pack's units move and the owner is alerted; a subscription's access is not changed by a refund, as with every provider). `advance` moves the clock: the subscriber's dates go back by `days` and whatever came due happens in order (a trial converts, each period that ran out renews, a cancelled plan ends). `reset` (no `email`) removes every sandbox subscriber, entitlement, unit and attempt of the app. Events go through the same handlers provider webhooks use. Test mode only: it proves your integration with PayCraft, not a provider's own behaviour.",
+        security: [{ bearerAuth: ["subscribers:write"] }],
+        requestBody: { required: true, content: { "application/json": { schema: { type: "object", required: ["action"], properties: { days: { type: "integer", minimum: 1, maximum: 3660, description: "`advance`: how far to move the clock." }, action: { type: "string", enum: ["purchase", "renew", "trial_end", "payment_failed", "cancel", "expire", "advance", "refund", "dispute", "dispute_won", "reset"] }, email: { type: "string" }, sku: { type: "string", description: "`purchase`: the product SKU." }, outcome: { type: "string", enum: ["paid", "failed"], default: "paid" }, purchase_id: { type: "string", description: "`refund`, `dispute`, `dispute_won`: the `purchase_id` a paid purchase returned." }, percent: { type: "integer", minimum: 1, maximum: 100, default: 100 } } } } } },
+        responses: {
+          "200": { description: "Recorded.", content: { "application/json": { schema: { type: "object", properties: { status: { type: "string" }, purchase_id: { type: "string" }, plan: { type: "string" }, current_period_end: { type: "string", nullable: true }, mode: { type: "string", enum: ["test"] } } } } } },
+          "400": { description: "Refused — the detail says why.", content: { "application/json": { schema: { $ref: "#/components/schemas/Error" } } } },
+          "401": { $ref: "#/components/responses/Unauthorized" },
+          "403": { $ref: "#/components/responses/Forbidden" },
+          "404": { description: "No such product, or the email has no sandbox subscription.", content: { "application/json": { schema: { $ref: "#/components/schemas/Error" } } } },
+        },
+      },
+    },
     "/subscribers/change-plan": {
       post: {
         tags: ["Customers"],
@@ -719,7 +736,7 @@ export const OPENAPI_SPEC = {
         security: [{ bearerAuth: ["subscribers:write"] }],
         requestBody: { required: true, content: { "application/json": { schema: { type: "object", required: ["email", "plan"], properties: { email: { type: "string" }, plan: { type: "string", description: "Target product SKU" }, mode: { type: "string", enum: ["live", "test"], default: "live" } } } } } },
         responses: {
-          "200": { description: "Changed.", content: { "application/json": { schema: { type: "object", properties: { plan: { type: "string" }, effective: { type: "string" }, cancelled: { type: "string" } } } } } },
+          "200": { description: "Changed.", content: { "application/json": { schema: { type: "object", properties: { plan: { type: "string" }, effective: { type: "string" }, cancelled: { type: "string" }, charge_status: { type: "string", enum: ["paid", "none", "unpaid"], description: "Stripe only. `paid`: the prorated difference was taken (see `charged`). `none`: nothing was charged (a smaller plan becomes a credit). `unpaid`: the invoice is open or the payment failed." }, charged: { type: "object", description: "Present only when `charge_status` is `paid`.", properties: { amount_minor: { type: "integer" }, currency: { type: "string" }, receipt_url: { type: "string", nullable: true } } } } } } } },
           "400": { description: "Refused — the detail says why.", content: { "application/json": { schema: { $ref: "#/components/schemas/Error" } } } },
           "401": { $ref: "#/components/responses/Unauthorized" },
           "403": { $ref: "#/components/responses/Forbidden" },

@@ -241,8 +241,9 @@ async function handleCheckoutInitiateInner(req: Request): Promise<Response> {
   const pickedMethod: string | null = upiOnly
     ? "upi"
     : ["card", "netbanking", "wallet"].includes(String(body.method)) ? String(body.method) : null;
+  const sandbox = body.provider === "sandbox";
   const provider = body.provider === "stripe" ? "stripe" : "razorpay";
-  if (body.provider != null && body.provider !== "stripe" && body.provider !== "razorpay" && !upiOnly) {
+  if (body.provider != null && body.provider !== "stripe" && body.provider !== "razorpay" && !upiOnly && !sandbox) {
     return json({ error: `provider ${String(body.provider)} has no server checkout` }, 400);
   }
   // The SDK's purchase-attempt id (paycraft-attempt-observability). Optional — older SDKs send none and
@@ -287,6 +288,27 @@ async function handleCheckoutInitiateInner(req: Request): Promise<Response> {
   const mode: "test" | "live" = modeHeader === "test" ? "test"
     : modeHeader === "live" ? "live"
     : apiKey.startsWith("pk_test_") ? "test" : "live";
+
+  // PayCraft's own test payment (_shared/sandbox.ts): no provider, no credentials. The buyer is sent to the
+  // sandbox pay page, where the tester picks the outcome; `sandbox-event` opens and closes the attempt.
+  if (sandbox) {
+    if (mode !== "test") return json({ error: "sandbox_is_test_only" }, 400);
+    const { data: found } = await (productId
+      ? supabase.from("tenant_products").select("sku").eq("tenant_id", tenantId).eq("active", true).eq("id", productId)
+      : supabase.from("tenant_products").select("sku").eq("tenant_id", tenantId).eq("active", true).eq("sku", sku!)).maybeSingle();
+    if (!found) return json({ error: "product_not_found" }, 404);
+    const back = returnUrls(typeof body.return_url === "string" ? body.return_url : null, req.headers.get("origin"));
+    const page = new URL("/pay/sandbox", Deno.env.get("PAYCRAFT_DASHBOARD_URL") || "https://paycraft.mobilebytesensei.com");
+    page.searchParams.set("key", apiKey);
+    page.searchParams.set("sku", found.sku);
+    page.searchParams.set("email", customer.email);
+    if (attemptId) page.searchParams.set("attempt", attemptId);
+    if (!("error" in back)) {
+      page.searchParams.set("success_url", back.success);
+      page.searchParams.set("cancel_url", back.cancel);
+    }
+    return json({ url: page.toString(), provider: "sandbox", method: "sandbox", status: "created" });
+  }
 
   // The attempt opens here — the app and the mode are known — so every refusal from now on is recorded
   // against it. A retried request finds it already open and leaves it as it is.

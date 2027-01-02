@@ -149,7 +149,7 @@ const CAPABILITIES: Record<string, { name: string; offer: (currency: string) => 
 }
 
 /** The providers checkout-initiate can open a per-customer page for (everything else pays through a link). */
-export const SERVER_CHECKOUT = new Set(["stripe", "razorpay", "upi"])
+export const SERVER_CHECKOUT = new Set(["stripe", "razorpay", "upi", "sandbox"])
 
 /** "UPI, cards & netbanking" — the methods as one phrase. */
 export function methodSummary(methods: PaymentMethod[]): string {
@@ -177,6 +177,8 @@ export function paymentOptions(i: {
   providers: ChargeableProvider[]
   currency: string
   country: string | null
+  /** Test mode: add PayCraft's own test payment (the sandbox), which needs no provider account. */
+  sandbox?: boolean
 }): PaymentOption[] {
   const cur = i.currency.toUpperCase()
   const out: PaymentOption[] = []
@@ -221,6 +223,15 @@ export function paymentOptions(i: {
   if (i.country === "IN" && cur === "INR") {
     const rank = (o: PaymentOption) => (o.id === "upi" ? 0 : o.methods.some((m) => m.id === "upi") ? 1 : 2)
     out.sort((a, b) => rank(a) - rank(b))
+  }
+  // Last, and never the recommended one while a real provider's test mode is there: existing test flows keep
+  // opening the provider they always did. With no provider at all it is the only option, so it leads.
+  if (i.sandbox) {
+    out.push({
+      id: "sandbox", via: "sandbox", name: "Test payment", methods: [], card_brands: [], international: true,
+      note: "PayCraft sandbox. You choose the outcome; no money moves.", summary: "PayCraft sandbox",
+      recommended: false, checkout: "server", url: null,
+    })
   }
   if (out[0]) out[0].recommended = true
   return out

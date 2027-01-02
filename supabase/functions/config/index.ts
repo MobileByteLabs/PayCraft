@@ -781,6 +781,24 @@ async function handleConfigRequestInner(req: Request): Promise<Response> {
       PAYCRAFT_TERMS_URL,
   }
 
+  // Test-mode sandbox as a first-class provider (SDK sandbox switch, part 4). `payment_options`
+  // already offers the sandbox "Test payment" per product (the `sandbox: isTestMode` flag below),
+  // but the Kotlin SDK's provider sheet + primary-provider pick read `providers[]`, NOT
+  // `payment_options` — so a debug build with no real provider attached had no test way to pay.
+  // Appended LAST, so a configured real provider stays primary; when none is attached yet, sandbox
+  // becomes the only option, which is exactly what lets a fresh app exercise checkout before any
+  // Stripe/Razorpay account exists. Never added in live mode. `chargeableProviders(…,
+  // orderedProviders, …)` below keeps reading the REAL providers only, so payment_options is not
+  // double-counted.
+  const SANDBOX_PROVIDER = {
+    provider: "sandbox",
+    test_payment_links: {},
+    live_payment_links: {},
+    supported_locales: null,
+    platform: callerPlatform,
+  }
+  const providersForSdk = isTestMode ? [...orderedProviders, SANDBOX_PROVIDER] : orderedProviders
+
   const experiment = await loadExperiment(supabase, tenantId) as { key?: string; variants?: ArmRow[] } | null
   const body = {
     tenant_id: tenantId,
@@ -800,11 +818,12 @@ async function handleConfigRequestInner(req: Request): Promise<Response> {
             providers: chargeableProviders(p, orderedProviders, currency, isTestMode),
             currency,
             country: effectiveCountry.country,
+            sandbox: isTestMode,
           }),
         }
         : p
     }),
-    providers: orderedProviders,
+    providers: providersForSdk,
     paywall: paywallWithLegal,
     // D8/AC-11 — offerings→packages→skus, so a component tree's `package` nodes resolve by ROLE.
     // Degrades to [] rather than failing the response: a tenant who never created an offering is

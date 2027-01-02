@@ -31,6 +31,7 @@ import { GET as paymentHealthGET } from "@/app/api/v1/payment-health/route"
 import { GET as funnelGET } from "@/app/api/v1/funnel/route"
 import { GET as analyticsGET } from "@/app/api/v1/analytics/route"
 import { GET as securityGET, PUT as securityPUT } from "@/app/api/v1/security/route"
+import { POST as sandboxEventPOST } from "@/app/api/v1/sandbox/events/route"
 import type { SupabaseClient } from "@supabase/supabase-js"
 import {
   analyticsResponse,
@@ -42,6 +43,7 @@ import {
 import { paycraftGa4Account } from "@/lib/ga4"
 import { ATTEMPT_STAGES, ATTEMPT_STATES } from "@/lib/attempts"
 import { BLOCKED_REASONS, STATUSES } from "@/lib/onboarding-state"
+import { buildAdoptGuide } from "@/lib/adopt-guide"
 
 /**
  * MCP tools, defined as a thin mapping onto the REST handlers.
@@ -184,6 +186,31 @@ const obj = (props: Record<string, unknown>, required: string[] = []) => ({
 })
 
 export const MCP_TOOLS: McpTool[] = [
+  {
+    name: "paycraft_adopt",
+    title: "Adopt PayCraft — end-to-end setup guide",
+    description:
+      "START HERE to wire subscription billing into an app end to end, over MCP alone. Returns the " +
+      "authoritative playbook: the ordered BACKEND tool sequence (create_app → attach_provider → " +
+      "products → pricing → paywall → publish → readiness) AND the CLIENT SDK integration for the " +
+      "target platform, plus how to prove it with the built-in sandbox before charging anyone. This " +
+      "is the same setup the `/idea-paycraft` coding-agent command drives — so a Claude Desktop user " +
+      "with only this MCP gets the whole thing. Needs no scope; pass `platform` to tailor the client half.",
+    inputSchema: obj({
+      platform: {
+        type: "string",
+        enum: ["kmp", "android", "ios", "web", "desktop"],
+        description: "Tailors the client-SDK half. Omit for KMP (Android/iOS/desktop via Compose), the default.",
+      },
+    }),
+    invoke: (a) =>
+      Promise.resolve(
+        new Response(buildAdoptGuide(typeof a.platform === "string" ? a.platform : undefined), {
+          status: 200,
+          headers: { "content-type": "text/markdown" },
+        }),
+      ),
+  },
   {
     name: "paycraft_readiness",
     title: "Provider readiness",
@@ -460,6 +487,39 @@ export const MCP_TOOLS: McpTool[] = [
       return call(productPATCH, "PATCH", `/api/v1/products/${id}`, auth, origin, undefined, body, {
         id: String(id),
       })
+    },
+  },
+  {
+    name: "paycraft_sandbox_event",
+    title: "Fire a sandbox event at a test subscriber",
+    description:
+      "The PayCraft sandbox: a built-in test provider that needs no provider account. Makes something happen " +
+      "to a TEST subscriber right now instead of waiting for a provider: `purchase` (outcome paid or failed) " +
+      "starts a plan, pack or one-time product; `renew`, `trial_end`, `payment_failed`, `cancel` (at period " +
+      "end) and `expire` move a sandbox subscription; `refund`, `dispute` and `dispute_won` act on a purchase " +
+      "(pass the purchase_id a paid purchase returned — a pack's units move; a subscription's access is NOT " +
+      "changed by a refund, as with every provider). `advance` moves the clock: the subscriber's dates go back by " +
+      "`days` and whatever came due happens in order (a trial converts, periods renew, a cancelled plan ends). " +
+      "`reset` removes EVERY sandbox subscriber, entitlement, unit and attempt of the app (no email needed; " +
+      "sandbox rows only). Events go through the same handlers real webhooks use, " +
+      "so the app sees what it would in production. Test mode only — it proves PayCraft and the app's " +
+      "integration, not a provider's own behaviour. Requires subscribers:write.",
+    inputSchema: obj(
+      {
+        ...TENANT,
+        action: { type: "string", enum: ["purchase", "renew", "trial_end", "payment_failed", "cancel", "expire", "advance", "refund", "dispute", "dispute_won", "reset"] },
+        email: { type: "string", description: "The test subscriber. Not needed for reset." },
+        days: { type: "integer", minimum: 1, maximum: 3660, description: "advance: how far to move the clock." },
+        sku: { type: "string", description: "purchase: the product to buy." },
+        outcome: { type: "string", enum: ["paid", "failed"], description: "purchase: default paid." },
+        purchase_id: { type: "string", description: "refund / dispute / dispute_won: the `purchase_id` of a paid sandbox purchase." },
+        percent: { type: "integer", minimum: 1, maximum: 100, description: "refund: share refunded, default 100." },
+      },
+      ["action"],
+    ),
+    invoke: (a, auth, origin) => {
+      const { tenant_id: _t, ...body } = a
+      return call(sandboxEventPOST, "POST", "/api/v1/sandbox/events", auth, origin, undefined, body)
     },
   },
   {

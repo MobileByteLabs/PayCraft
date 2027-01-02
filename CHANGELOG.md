@@ -2,6 +2,58 @@
 
 ## Unreleased
 
+### Sandbox part 4 — the SDK test-key switch + a visible marker
+- **The sandbox is now a pay option the SDK offers.** `/config` lists a `sandbox` provider in
+  `providers[]` in test mode only, appended last (a configured real provider stays primary; when none is
+  attached, sandbox is the only option — so a debug build exercises checkout before any Stripe/Razorpay
+  account exists). `PayCraft.providersForPlan` offers it in Test mode and never in Live, routing through
+  the existing server-checkout lane to `/pay/sandbox`. Previously the sandbox lived only in
+  `payment_options`, which the SDK does not read, so a native debug build had no test way to pay.
+- **Every test checkout is marked.** The paywall's "TEST MODE — sandbox only, no real charges" banner now
+  keys off `PayCraft.mode` (the authoritative debug→Test / release→Live signal), not a `StripeProvider`
+  cast — so a debug build paying through Razorpay or the sandbox is marked too, not only a Stripe-test one.
+  Extracted to `TestModeBanner` with a render golden.
+
+### MCP is the single source of truth for end-to-end setup
+- **`paycraft_adopt`** — a new MCP tool that returns the whole adoption playbook (the backend tool order
+  AND the client-SDK integration for the target `platform`), so any MCP client — Claude Desktop, Cursor,
+  Claude Code — sets billing up end to end over MCP alone, not only the `/idea-paycraft` coding-agent
+  command. The server's `initialize` instructions and `docs/MCP_SERVER.md` point at it first; the README
+  gains an "Option C: Claude Desktop / any MCP client" connect section.
+- **It stays in step.** `dashboard/lib/adopt-guide.ts` is the one source; `__tests__/lib/adopt-guide.test.ts`
+  fails CI if a guide step names an unregistered tool, if `docs/MCP_SERVER.md` drifts from the step list, or
+  if the client init line diverges.
+
+### PayCraft sandbox: a built-in test provider and on-demand events
+- **Test payment.** In test mode every product's `payment_options` ends with `sandbox` ("Test payment"), and
+  `checkout-initiate` takes `provider: "sandbox"` (refused outside test mode). It sends the buyer to
+  `/pay/sandbox`, where the tester chooses "Pay successfully" or "Decline the payment". No provider account
+  is needed and no money moves; a real provider's test mode stays the recommended option when one is connected.
+- **Events on demand.** `sandbox-event` (edge function), `POST /v1/sandbox/events` (scope `subscribers:write`),
+  the MCP tool `paycraft_sandbox_event` and the dashboard's Sandbox screen fire `purchase`, `renew`, `trial_end`,
+  `payment_failed`, `cancel`, `expire`, `refund`, `dispute` and `dispute_won` at a test subscriber. Each goes
+  through the handlers provider webhooks use (`_shared/sandbox.ts` decides the fields), recorded as provider
+  `sandbox`, mode `test`.
+- **Refund and dispute alerts now reach the owner (migration 264).** `tenant_alerts` refused the kinds
+  `refund`, `chargeback` and `high_value_abandon`, so those alerts were built and silently dropped for every
+  provider. Found by firing a sandbox dispute.
+- **A clock you can move.** `advance` with `days` moves a sandbox subscriber's dates back by that long and
+  applies what came due, in order: a trial converts (or ends, if cancelled), each period that ran out renews,
+  a plan set not to renew ends. A timed pass lapses by its date.
+- **Reset (migration 265).** `reset` removes every sandbox subscriber, entitlement, unit entry and attempt of
+  one app (`sandbox_reset`). Server key or dashboard only; a publishable key is refused.
+- It proves an app's integration with PayCraft, not a provider's own behaviour. Not yet built: the native
+  SDK's sandbox switch.
+
+### Plan change reports what Stripe charged
+- `POST /v1/subscribers/change-plan` (and `subscription-change`) adds `charge_status` on Stripe: `paid` with
+  `charged { amount_minor, currency, receipt_url }`, `none` (a smaller plan: credit, nothing taken) or `unpaid`
+  (invoice open or payment failed). Razorpay changes at the end of the period and adds nothing. Existing fields unchanged.
+
+### Definer functions closed to the public key (migration 263)
+- `rotate_api_key`, `billing_canary_webhook_verdicts`, `tenant_api_key_verify` and the internal `entitlement_*` helpers
+  are service-role only. `tenant_revenue_metrics` and `tenant_providers_mode_readiness` require a member of the app.
+
 ### Codes on the hosted checkout page, Razorpay plan discounts (migration 262)
 - The hosted checkout page has a discount code field. **Apply** asks `checkout-initiate` (`coupon_check: true`, starts
   nothing) what the code gives and the page shows the price the buyer will pay; a refused code shows the server's sentence.

@@ -25,6 +25,7 @@ import {
   Settings,
   ShieldCheck,
   FlaskConical,
+  TestTube2,
   Sparkles,
   Tag,
   Users,
@@ -65,6 +66,7 @@ const groups: NavGroup[] = [
       { href: "/paywall", label: "Paywall", icon: LayoutGrid },
       { href: "/paywall/exit-survey", label: "Exit survey", icon: MessageSquareText },
       { href: "/paywall/experiments", label: "Experiments", icon: FlaskConical },
+      { href: "/sandbox", label: "Sandbox", icon: TestTube2 },
     ],
   },
   {

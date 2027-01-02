@@ -47,7 +47,28 @@ export function stripeChangeForm(itemId: string, priceId: string, sku: string): 
     "items[0][price]": priceId,
     proration_behavior: "always_invoice",
     "metadata[plan_id]": sku,
+    "expand[]": "latest_invoice", // the proration invoice, read back by stripeCharge
   })
+}
+
+export interface StripeInvoice {
+  id?: string
+  status?: string
+  amount_paid?: number
+  currency?: string
+  hosted_invoice_url?: string | null
+}
+export type ChargeOutcome =
+  | { charge_status: "paid"; charged: { amount_minor: number; currency: string; receipt_url: string | null } }
+  | { charge_status: "none" | "unpaid" }
+
+/** What Stripe took for the change. `previousInvoiceId` is the subscription's latest invoice BEFORE the change:
+ *  the same id afterwards means the change made no invoice, so an older payment is never reported as this one. */
+export function stripeCharge(invoice: StripeInvoice | string | null | undefined, previousInvoiceId: string | null): ChargeOutcome {
+  if (!invoice || typeof invoice === "string" || !invoice.id || invoice.id === previousInvoiceId) return { charge_status: "none" }
+  if (invoice.status === "open" || invoice.status === "draft" || invoice.status === "uncollectible") return { charge_status: "unpaid" }
+  if (invoice.status !== "paid" || !(Number(invoice.amount_paid) > 0)) return { charge_status: "none" } // a smaller plan: credit, nothing taken
+  return { charge_status: "paid", charged: { amount_minor: invoice.amount_paid!, currency: (invoice.currency ?? "").toUpperCase(), receipt_url: invoice.hosted_invoice_url ?? null } }
 }
 
 /** Razorpay: swap the plan at the end of the current cycle — mid-cycle proration is not documented. */

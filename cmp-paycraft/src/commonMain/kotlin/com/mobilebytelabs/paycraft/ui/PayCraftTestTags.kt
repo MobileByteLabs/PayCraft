@@ -22,6 +22,9 @@ object PayCraftTestTags {
     const val BILLING_ISSUE = "paycraft_billing_issue"
     const val BILLING_ISSUE_CTA = "paycraft_billing_issue_cta"
 
+    /** The "TEST MODE — sandbox only" banner, shown whenever PayCraft.mode is Test (SDK sandbox switch). */
+    const val PAYWALL_TEST_MODE_BANNER = "paycraft_paywall_test_mode_banner"
+
     /** The email prompt a server-minted checkout opens when no address is known. */
     const val CHECKOUT_EMAIL_PROMPT = "paycraft_checkout_email_prompt"
     const val CHECKOUT_EMAIL_FIELD = "paycraft_checkout_email_field"

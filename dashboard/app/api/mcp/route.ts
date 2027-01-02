@@ -36,7 +36,10 @@ const SERVER_INFO = {
 const INSTRUCTIONS = [
   "PayCraft manages subscription billing across Stripe, Razorpay, Cashfree, Google Play and the App Store.",
   "",
-  "Start with paycraft_readiness to see whether each provider can transact, live and in test.",
+  "To wire billing into an app from scratch, call paycraft_adopt FIRST — it returns the whole",
+  "end-to-end playbook (the backend tool order AND the client SDK integration) so you can do the full",
+  "setup over MCP alone. For an app that is already set up, start with paycraft_readiness to see",
+  "whether each provider can transact, live and in test.",
   "",
   "Before running a sync: call paycraft_sync_report, read confirm_count, then pass that exact number",
   "to paycraft_sync_run. The count is a safety gate — it proves the write acts on a set that was",
