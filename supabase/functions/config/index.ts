@@ -800,6 +800,7 @@ async function handleConfigRequestInner(req: Request): Promise<Response> {
             providers: chargeableProviders(p, orderedProviders, currency, isTestMode),
             currency,
             country: effectiveCountry.country,
+            sandbox: isTestMode,
           }),
         }
         : p

@@ -31,6 +31,7 @@ import { GET as paymentHealthGET } from "@/app/api/v1/payment-health/route"
 import { GET as funnelGET } from "@/app/api/v1/funnel/route"
 import { GET as analyticsGET } from "@/app/api/v1/analytics/route"
 import { GET as securityGET, PUT as securityPUT } from "@/app/api/v1/security/route"
+import { POST as sandboxEventPOST } from "@/app/api/v1/sandbox/events/route"
 import type { SupabaseClient } from "@supabase/supabase-js"
 import {
   analyticsResponse,
@@ -460,6 +461,35 @@ export const MCP_TOOLS: McpTool[] = [
       return call(productPATCH, "PATCH", `/api/v1/products/${id}`, auth, origin, undefined, body, {
         id: String(id),
       })
+    },
+  },
+  {
+    name: "paycraft_sandbox_event",
+    title: "Fire a sandbox event at a test subscriber",
+    description:
+      "The PayCraft sandbox: a built-in test provider that needs no provider account. Makes something happen " +
+      "to a TEST subscriber right now instead of waiting for a provider: `purchase` (outcome paid or failed) " +
+      "starts a plan, pack or one-time product; `renew`, `trial_end`, `payment_failed`, `cancel` (at period " +
+      "end) and `expire` move a sandbox subscription; `refund`, `dispute` and `dispute_won` act on a purchase " +
+      "(pass the purchase_id a paid purchase returned — a pack's units move; a subscription's access is NOT " +
+      "changed by a refund, as with every provider). Events go through the same handlers real webhooks use, " +
+      "so the app sees what it would in production. Test mode only — it proves PayCraft and the app's " +
+      "integration, not a provider's own behaviour. Requires subscribers:write.",
+    inputSchema: obj(
+      {
+        ...TENANT,
+        action: { type: "string", enum: ["purchase", "renew", "trial_end", "payment_failed", "cancel", "expire", "refund", "dispute", "dispute_won"] },
+        email: { type: "string", description: "The test subscriber." },
+        sku: { type: "string", description: "purchase: the product to buy." },
+        outcome: { type: "string", enum: ["paid", "failed"], description: "purchase: default paid." },
+        purchase_id: { type: "string", description: "refund / dispute / dispute_won: the `purchase_id` of a paid sandbox purchase." },
+        percent: { type: "integer", minimum: 1, maximum: 100, description: "refund: share refunded, default 100." },
+      },
+      ["action", "email"],
+    ),
+    invoke: (a, auth, origin) => {
+      const { tenant_id: _t, ...body } = a
+      return call(sandboxEventPOST, "POST", "/api/v1/sandbox/events", auth, origin, undefined, body)
     },
   },
   {

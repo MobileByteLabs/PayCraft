@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+### PayCraft sandbox: a built-in test provider and on-demand events
+- **Test payment.** In test mode every product's `payment_options` ends with `sandbox` ("Test payment"), and
+  `checkout-initiate` takes `provider: "sandbox"` (refused outside test mode). It sends the buyer to
+  `/pay/sandbox`, where the tester chooses "Pay successfully" or "Decline the payment". No provider account
+  is needed and no money moves; a real provider's test mode stays the recommended option when one is connected.
+- **Events on demand.** `sandbox-event` (edge function), `POST /v1/sandbox/events` (scope `subscribers:write`),
+  the MCP tool `paycraft_sandbox_event` and the dashboard's Sandbox screen fire `purchase`, `renew`, `trial_end`,
+  `payment_failed`, `cancel`, `expire`, `refund`, `dispute` and `dispute_won` at a test subscriber. Each goes
+  through the handlers provider webhooks use (`_shared/sandbox.ts` decides the fields), recorded as provider
+  `sandbox`, mode `test`.
+- **Refund and dispute alerts now reach the owner (migration 264).** `tenant_alerts` refused the kinds
+  `refund`, `chargeback` and `high_value_abandon`, so those alerts were built and silently dropped for every
+  provider. Found by firing a sandbox dispute.
+- It proves an app's integration with PayCraft, not a provider's own behaviour. Not yet built: a movable
+  clock, a reset of one app's sandbox data, and the native SDK's sandbox switch.
+
 ### Plan change reports what Stripe charged
 - `POST /v1/subscribers/change-plan` (and `subscription-change`) adds `charge_status` on Stripe: `paid` with
   `charged { amount_minor, currency, receipt_url }`, `none` (a smaller plan: credit, nothing taken) or `unpaid`

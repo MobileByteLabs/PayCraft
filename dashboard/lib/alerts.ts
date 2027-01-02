@@ -54,6 +54,9 @@ export const ALERT_KIND_LABEL: Record<string, string> = {
   paywall_silent: "Paywall silent",
   billing_issue: "Billing issue",
   channel_health: "Alerts not delivering",
+  refund: "Refund",
+  chargeback: "Dispute opened",
+  high_value_abandon: "High-value checkout abandoned",
 }
 export const alertKindLabel = (kind: string) => ALERT_KIND_LABEL[kind] ?? kind.replace(/_/g, " ")
 

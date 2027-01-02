@@ -18,6 +18,7 @@ export const SPA_SEGMENTS: ReadonlySet<string> = new Set([
   "products",
   "providers",
   "recovery",
+  "sandbox",
   "settings",
   "subscribers",
   "team",

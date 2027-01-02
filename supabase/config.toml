@@ -513,6 +513,9 @@ verify_jwt = false
 [functions.subscription-cancel]
 # Same auth as subscription-change: publishable api key + the caller's device token.
 verify_jwt = false
+[functions.sandbox-event]
+# The PayCraft sandbox: authenticated by the publishable api key or a pcsk_ server key; writes test mode only.
+verify_jwt = false
 [functions.events]
 verify_jwt = false
 [functions.winback]
