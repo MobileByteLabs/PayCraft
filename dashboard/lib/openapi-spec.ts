@@ -719,7 +719,7 @@ export const OPENAPI_SPEC = {
         security: [{ bearerAuth: ["subscribers:write"] }],
         requestBody: { required: true, content: { "application/json": { schema: { type: "object", required: ["email", "plan"], properties: { email: { type: "string" }, plan: { type: "string", description: "Target product SKU" }, mode: { type: "string", enum: ["live", "test"], default: "live" } } } } } },
         responses: {
-          "200": { description: "Changed.", content: { "application/json": { schema: { type: "object", properties: { plan: { type: "string" }, effective: { type: "string" }, cancelled: { type: "string" } } } } } },
+          "200": { description: "Changed.", content: { "application/json": { schema: { type: "object", properties: { plan: { type: "string" }, effective: { type: "string" }, cancelled: { type: "string" }, charge_status: { type: "string", enum: ["paid", "none", "unpaid"], description: "Stripe only. `paid`: the prorated difference was taken (see `charged`). `none`: nothing was charged (a smaller plan becomes a credit). `unpaid`: the invoice is open or the payment failed." }, charged: { type: "object", description: "Present only when `charge_status` is `paid`.", properties: { amount_minor: { type: "integer" }, currency: { type: "string" }, receipt_url: { type: "string", nullable: true } } } } } } } },
           "400": { description: "Refused — the detail says why.", content: { "application/json": { schema: { $ref: "#/components/schemas/Error" } } } },
           "401": { $ref: "#/components/responses/Unauthorized" },
           "403": { $ref: "#/components/responses/Forbidden" },

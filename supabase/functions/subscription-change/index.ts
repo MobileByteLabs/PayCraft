@@ -1,7 +1,8 @@
 // supabase/functions/subscription-change/index.ts
 //
 // POST /functions/v1/subscription-change?apiKey=pk_live_…   { token: <VERIFIED device token>, plan: <target sku> }  (235: unverified → 403 identity_not_verified)
-//   → 200 { plan, effective: "now" | <ISO date>, cancelled?: <sku> } | 4xx/501 { error }
+//   → 200 { plan, effective: "now" | <ISO date>, cancelled?: <sku>, charge_status?, charged? } | 4xx/501 { error }
+//     Stripe only: charge_status "paid" (with charged { amount_minor, currency, receipt_url }) | "none" | "unpaid".
 // POST /functions/v1/subscription-change   Authorization: Bearer pcsk_…   { email, plan, mode?: live|test (default live), tenant_id? }
 //   the app's SERVER (237): key re-verified here, needs scope subscribers:write; the subscription is found by
 //   tenant + email. Reached through the Management API: POST /v1/subscribers/change-plan.
@@ -24,7 +25,7 @@ import { knob } from "../_shared/rconfig.ts"
 import { preflight, withCors } from "../_shared/cors.ts";
 import { resolveMutationCaller } from "../_shared/mutation-caller.ts";
 import { pickByCurrency } from "../checkout-initiate/stripe-session.ts";
-import { changeKind, currencyOf, razorpayChangeBody, refusal, stripeChangeForm } from "./change.ts";
+import { changeKind, currencyOf, razorpayChangeBody, refusal, stripeChangeForm, stripeCharge, type StripeInvoice } from "./change.ts";
 
 const RAZORPAY_API = "https://api.razorpay.com/v1";
 const STRIPE_API = "https://api.stripe.com/v1";
@@ -87,7 +88,7 @@ export async function handleSubscriptionChange(req: Request): Promise<Response> 
     const auth = { Authorization: `Bearer ${k.secret_key}` };
     const sres = await fetch(`${STRIPE_API}/subscriptions/${encodeURIComponent(sub!.provider_subscription_id)}`, { headers: auth });
     if (!sres.ok) return json({ error: "provider_lookup_failed" }, 502);
-    const s = (await sres.json()) as { items?: { data?: { id: string; price?: { currency?: string } }[] } };
+    const s = (await sres.json()) as { latest_invoice?: string | { id?: string } | null; items?: { data?: { id: string; price?: { currency?: string } }[] } };
     const item = s.items?.data?.[0];
     if (!item || (s.items?.data?.length ?? 0) !== 1) return json({ error: "change_unsupported_for_provider" }, 501);
     const priceMap = (mode === "test" ? target!.stripe_price_id_by_currency_test : target!.stripe_price_id_by_currency) as Record<string, string>;
@@ -100,7 +101,9 @@ export async function handleSubscriptionChange(req: Request): Promise<Response> 
     });
     if (!ures.ok) return json({ error: "provider_change_failed", detail: ((await ures.json().catch(() => ({}))) as { error?: { message?: string } }).error?.message ?? null }, 502);
     await supabase.rpc("subscription_set_pending_plan", { p_subscription_id: sub!.subscription_id, p_plan: sku, p_changes_at: null });
-    return json({ plan: sku, effective: "now" });
+    const previousInvoiceId = typeof s.latest_invoice === "string" ? s.latest_invoice : s.latest_invoice?.id ?? null;
+    const updated = (await ures.json().catch(() => ({}))) as { latest_invoice?: StripeInvoice | string | null };
+    return json({ plan: sku, effective: "now", ...stripeCharge(updated.latest_invoice, previousInvoiceId) });
   }
 
   // Razorpay

@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic"
 /**
  * POST /v1/subscribers/change-plan — `{ email, plan, mode? }` (scope `subscribers:write`, migration 237).
  * Moves the subscriber's live subscription to another plan of this app. Stripe: now, prorated difference invoiced.
- * Razorpay: at the end of the current cycle. → 200 `{ plan, effective }` — see lib/subscriber-mutation.ts.
+ * Razorpay: at the end of the current cycle. → 200 `{ plan, effective, charge_status?, charged? }` — see lib/subscriber-mutation.ts.
  */
 export async function POST(req: Request) {
   return withApiKey(req, "subscribers:write", (ctx) => forwardSubscriberMutation(req, ctx, ctx.tenantId, "subscription-change"))

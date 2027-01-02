@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Plan change reports what Stripe charged
+- `POST /v1/subscribers/change-plan` (and `subscription-change`) adds `charge_status` on Stripe: `paid` with
+  `charged { amount_minor, currency, receipt_url }`, `none` (a smaller plan: credit, nothing taken) or `unpaid`
+  (invoice open or payment failed). Razorpay changes at the end of the period and adds nothing. Existing fields unchanged.
+
+### Definer functions closed to the public key (migration 263)
+- `rotate_api_key`, `billing_canary_webhook_verdicts`, `tenant_api_key_verify` and the internal `entitlement_*` helpers
+  are service-role only. `tenant_revenue_metrics` and `tenant_providers_mode_readiness` require a member of the app.
+
 ### Codes on the hosted checkout page, Razorpay plan discounts (migration 262)
 - The hosted checkout page has a discount code field. **Apply** asks `checkout-initiate` (`coupon_check: true`, starts
   nothing) what the code gives and the page shows the price the buyer will pay; a refused code shows the server's sentence.
